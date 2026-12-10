@@ -1,0 +1,71 @@
+# Expense Tracker
+
+Offline-first personal expense and budget tracking for Android and iOS. The app is an Expo/React
+Native TypeScript workspace backed by local SQLite and an immutable double-entry ledger.
+
+## Status
+
+The repository delivers a production-quality Phase 1 foundation described in `docs/roadmap.md`.
+Income/expense entry, local workspaces, account balances, dashboard, reports, transaction history,
+CSV export, exact double-entry accounting, backups, and a no-network sync boundary are executable.
+The plan's advanced workflows are retained as tested packages or contracts where a complete,
+reviewable mobile workflow is not yet connected; the roadmap identifies each status rather than
+presenting a placeholder control as complete.
+
+## Requirements
+
+- Node.js 22+
+- pnpm 10+
+- Expo Go or an Android/iOS development environment
+
+## Commands
+
+```text
+pnpm install
+pnpm typecheck
+pnpm lint
+pnpm test
+pnpm test:accounting
+pnpm dev
+pnpm android
+pnpm ios
+pnpm build
+```
+
+## Packages
+
+```text
+apps/mobile             Expo application and workflow composition
+packages/domain         Durable types, money, currencies, and domain errors
+packages/validation      Input and schema validation
+packages/ledger         Posting builders, journal invariants, balances, accounting policy
+packages/database       SQLite schema, migrations, repositories, atomic persistence
+packages/reporting      Ledger-derived report queries and typed parameters
+packages/import-export  CSV workflow, export, backup, and restore validation
+packages/sync-contracts  Provider-neutral operation/snapshot sync boundary
+packages/ui             Accessible theme primitives
+docs                     Accounting, architecture, migrations, import, and roadmap
+tests                   Cross-package integration fixtures
+```
+
+Dependency direction is inward: the UI may use all packages; persistence and reporting depend on
+domain/ledger; domain and validation do not depend on React Native or storage.
+
+## Offline model
+
+Transactions, reports, imports, exports, balances, and backups use only the local database. No
+remote URL or sync control is present in the MVP. `DisabledSyncAdapter` demonstrates a testable sync
+boundary without claiming network behavior.
+
+## Financial limitations
+
+- The app stores exact integer minor units and a rational exchange rate; no JavaScript
+  floating-point money is permitted.
+- User edits to posted transactions are represented by reversal and replacement journals.
+- Refunds reduce expense in the original transaction period by default; report filters can request
+  refund-date attribution.
+- Backups are unencrypted and are explicitly labeled as such. Encrypt storage externally.
+- The MVP uses one device and does not provide authentication, cloud backup, or multi-device conflict
+  resolution.
+
+See `docs/architecture.md`, `docs/accounting-rules.md`, and `docs/roadmap.md`.

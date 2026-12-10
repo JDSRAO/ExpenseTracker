@@ -1,0 +1,47 @@
+# Accounting rules
+
+All amounts are exact integer minor units. Currency scale is fixed by an allow-listed ISO 4217
+catalog. A journal is accepted only when it has at least two postings, belongs to one workspace, has
+valid account classifications, and its reporting-currency debits equal credits.
+
+| Action | Debit | Credit | Income/expense effect |
+| --- | --- | --- | --- |
+| Income | receiving asset | income category | income |
+| Expense | expense category | paying asset or card liability | expense |
+| Same-currency transfer | destination asset | source asset | none |
+| Transfer fee | fee expense | paying asset | expense |
+| Card purchase | expense category | card liability | expense |
+| Card repayment | card liability | paying asset | none |
+| Card interest/fee | expense category | card liability | expense |
+| Opening balance | asset or liability opposite side | opening-equity | none |
+| Purchase refund | original cash/liability posting | expense category | negative expense; never income |
+
+## Posting sign convention
+
+Asset/expense debit increases the account. Liability/income/equity debit decreases it. Ledger
+functions expose normalised signed balances so reports never reimplement classification rules.
+
+## Splits, transfers, and exchange
+
+Split category amounts must be positive and sum exactly to the parent amount. A split cannot mix
+income and expense categories. Cross-currency transfers preserve source and destination minor
+amounts, require a non-invented rational exchange rate, and post any known rounding difference to a
+workspace FX account. A transfer and its fee are one atomic command.
+
+## Corrections and deletion
+
+Posted rows are immutable. Corrections create a complete reversal referencing the original entry,
+then a replacement. Archival adds a tombstone to UI state and an operation-log record; it does not
+delete ledger history.
+
+## Refund reporting policy
+
+The default category report assigns a refund against the original transaction period. A report can
+request the alternative refund-date policy. In either policy, a purchase refund is never counted as
+income and cannot exceed the remaining refundable original-currency amount.
+
+## Budgets and cards
+
+Budgets sum only expense-category postings, including splits and refund corrections. Transfers and
+card repayments are excluded. Card outstanding and available credit derive from the linked
+liability account and never from a copied balance.

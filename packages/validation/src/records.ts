@@ -1,0 +1,101 @@
+import type { Account, DurableRecord, Transaction, Workspace } from "@expense/domain";
+import { ACCOUNT_CLASSIFICATIONS } from "@expense/domain";
+import { assertCurrencyCode, assertMoney } from "./currency.js";
+import { fail } from "./errors.js";
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const FINANCIAL_DATE_PATTERN = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+
+export function assertUuid(value: unknown, field = "id"): asserts value is string {
+  if (typeof value !== "string" || !UUID_PATTERN.test(value)) fail(`${field} must be a UUID`);
+}
+
+export function assertUtcTimestamp(value: unknown, field = "timestamp"): asserts value is string {
+  if (
+    typeof value !== "string" ||
+    !/Z$/.test(value) ||
+    !Number.isFinite(Date.parse(value)) ||
+    new Date(value).toISOString() !== value
+  ) {
+    fail(`${field} must be a canonical UTC ISO timestamp`);
+  }
+}
+
+export function assertFinancialDate(value: unknown, field = "financialDate"): asserts value is string {
+  if (typeof value !== "string" || !FINANCIAL_DATE_PATTERN.test(value)) {
+    fail(`${field} must use YYYY-MM-DD`);
+  }
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  if (!Number.isFinite(parsed.valueOf()) || parsed.toISOString().slice(0, 10) !== value) {
+    fail(`${field} must be a valid calendar date`);
+  }
+}
+
+export function assertDurableRecord(record: DurableRecord): void {
+  assertUuid(record.id);
+  assertUuid(record.workspaceId, "workspaceId");
+  assertUtcTimestamp(record.createdAt, "createdAt");
+  assertUtcTimestamp(record.updatedAt, "updatedAt");
+  if (!Number.isSafeInteger(record.schemaVersion) || record.schemaVersion < 1) {
+    fail("schemaVersion must be a positive integer");
+  }
+  if (record.createdAt > record.updatedAt) fail("updatedAt may not precede createdAt");
+  if (!record.source.trim()) fail("source is required");
+  assertUuid(record.sync.changeId, "sync.changeId");
+  assertUuid(record.sync.originClientId, "sync.originClientId");
+  assertUuid(record.sync.updatedByClientId, "sync.updatedByClientId");
+  if (!Number.isSafeInteger(record.sync.revision) || record.sync.revision < 0) {
+    fail("sync.revision must be a non-negative integer");
+  }
+  for (const changeId of record.sync.dependsOnChangeIds) assertUuid(changeId, "sync dependency");
+  if (record.correlationId !== undefined) assertUuid(record.correlationId, "correlationId");
+  if (record.archivedAt !== undefined) assertUtcTimestamp(record.archivedAt, "archivedAt");
+  if (record.deletedAt !== undefined) assertUtcTimestamp(record.deletedAt, "deletedAt");
+}
+
+export function assertWorkspace(workspace: Workspace): void {
+  assertDurableRecord(workspace);
+  assertCurrencyCode(workspace.reportingCurrency, "reportingCurrency");
+  if (!workspace.name.trim()) fail("workspace name is required");
+  if (!workspace.locale.trim() || !workspace.timeZone.trim()) fail("locale and timeZone are required");
+}
+
+export function assertAccount(account: Account): void {
+  assertDurableRecord(account);
+  assertCurrencyCode(account.currency);
+  if (!account.name.trim()) fail("account name is required");
+  const expectedClassification = ACCOUNT_CLASSIFICATIONS[account.type];
+  if (expectedClassification !== undefined && account.classification !== expectedClassification) {
+    fail("account classification does not match account type");
+  }
+  if (account.openingBalance !== undefined) {
+    assertMoney(account.openingBalance, "openingBalance", false);
+    if (account.openingBalanceDate === undefined) fail("openingBalanceDate is required with openingBalance");
+  }
+  if (account.openingBalanceDate !== undefined) assertFinancialDate(account.openingBalanceDate, "openingBalanceDate");
+}
+
+export function assertTransaction(transaction: Transaction): void {
+  assertDurableRecord(transaction);
+  assertFinancialDate(transaction.financialDate);
+  assertMoney(transaction.amount, "amount");
+  if (!transaction.description.trim()) fail("description is required");
+  if (!transaction.idempotencyKey.trim()) fail("idempotencyKey is required");
+  const splitTotal = transaction.splits.reduce((total, split) => total + BigInt(split.amount.amountMinor), 0n);
+  for (const split of transaction.splits) {
+    assertDurableRecord(split);
+    if (split.workspaceId !== transaction.workspaceId) fail("split belongs to another workspace");
+    assertUuid(split.categoryId, "split.categoryId");
+    assertMoney(split.amount, "split.amount");
+    if (split.amount.amountMinor === 0) fail("split amount must be positive");
+    if (split.amount.currency !== transaction.amount.currency) {
+      fail("split currency must match transaction currency");
+    }
+  }
+  if (transaction.splits.length > 0 && splitTotal !== BigInt(transaction.amount.amountMinor)) {
+    fail("split amounts must equal transaction amount");
+  }
+  const categoryTypes = new Set(transaction.splits.map((split) => split.categoryType));
+  if (categoryTypes.size > 1) fail("a transaction may not mix income and expense categories");
+}

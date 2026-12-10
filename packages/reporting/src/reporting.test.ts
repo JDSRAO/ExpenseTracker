@@ -1,0 +1,220 @@
+import { describe, expect, it } from "vitest";
+import type {
+  Account,
+  Budget,
+  CreditCard,
+  DurableRecord,
+  Money,
+  Transaction,
+} from "@expense/domain";
+import type { JournalEntry } from "@expense/ledger";
+import {
+  generateBudgetActualReport,
+  generateCategoryReport,
+  generateAccountActivityReport,
+  generateCashFlowReport,
+  generateCreditCardOutstandingReport,
+  generateCurrencyExposureReport,
+  generateExpenseReport,
+  generateIncomeReport,
+  generateMonthlyComparison,
+  generateNetWorthReport,
+  generatePaymentModeReport,
+  generateReport,
+  generateYearlyComparison,
+  type ReportingInput,
+} from "./index.js";
+
+const timestamp = "2026-01-15T12:00:00.000Z";
+const workspaceId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const clientId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+let id = 0;
+
+function record(): DurableRecord {
+  id += 1;
+  return {
+    id: `00000000-0000-4000-8000-${id.toString(16).padStart(12, "0")}`,
+    workspaceId,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+    schemaVersion: 1,
+    source: "report-test",
+    sync: {
+      revision: 0,
+      originClientId: clientId,
+      updatedByClientId: clientId,
+      changeId: `10000000-0000-4000-8000-${id.toString(16).padStart(12, "0")}`,
+      status: "local-only",
+      dependsOnChangeIds: [],
+    },
+  };
+}
+
+const usd = (amountMinor: number): Money => ({ amountMinor, currency: "USD", scale: 2 });
+const accounts: Account[] = [
+  { ...record(), name: "Bank", type: "CURRENT", classification: "ASSET", currency: "USD", scale: 2, active: true },
+  { ...record(), name: "Food", type: "EXPENSE", classification: "EXPENSE", currency: "USD", scale: 2, active: true },
+  { ...record(), name: "Salary", type: "INCOME", classification: "INCOME", currency: "USD", scale: 2, active: true },
+  { ...record(), name: "Card", type: "CREDIT_CARD", classification: "LIABILITY", currency: "USD", scale: 2, active: true },
+];
+
+function posting(account: Account, side: "DEBIT" | "CREDIT", amountMinor: number) {
+  return {
+    ...record(),
+    accountId: account.id,
+    side,
+    originalAmount: usd(amountMinor),
+    accountAmount: usd(amountMinor),
+    reportingAmount: usd(amountMinor),
+  };
+}
+
+function entry(
+  kind: JournalEntry["kind"],
+  financialDate: string,
+  transactionId: string,
+  postings: JournalEntry["postings"],
+): JournalEntry {
+  return {
+    ...record(),
+    transactionId,
+    financialDate,
+    postedAt: timestamp,
+    status: "POSTED",
+    reportingCurrency: "USD",
+    postings,
+    kind,
+  };
+}
+
+const expenseTransactionId = "20000000-0000-4000-8000-000000000001";
+const incomeTransactionId = "20000000-0000-4000-8000-000000000002";
+const expense = entry("EXPENSE", "2026-01-05", expenseTransactionId, [
+  posting(accounts[1]!, "DEBIT", 1250),
+  posting(accounts[0]!, "CREDIT", 1250),
+]);
+const income = entry("INCOME", "2026-02-01", incomeTransactionId, [
+  posting(accounts[0]!, "DEBIT", 5000),
+  posting(accounts[2]!, "CREDIT", 5000),
+]);
+const transaction = (item: {
+  id: string;
+  date: string;
+  amount: number;
+  paymentModeId: string;
+}): Transaction => ({
+  ...record(),
+  id: item.id,
+  type: item.id === expenseTransactionId ? "EXPENSE" : "INCOME",
+  financialDate: item.date,
+  description: "Test",
+  amount: usd(item.amount),
+  paymentModeId: item.paymentModeId,
+  accountId: accounts[0]!.id,
+  splits: [],
+  journalEntryIds: [],
+  idempotencyKey: `tx:${item.id}`,
+});
+const transactions = [
+  transaction({ id: expenseTransactionId, date: "2026-01-05", amount: 1250, paymentModeId: "card" }),
+  transaction({ id: incomeTransactionId, date: "2026-02-01", amount: 5000, paymentModeId: "bank" }),
+];
+const parameters = {
+  workspaceId,
+  kind: "CASH_FLOW" as const,
+  dateRange: { preset: "ALL_TIME" as const },
+  reportingCurrency: "USD",
+};
+const input: ReportingInput = {
+  entries: [expense, income],
+  accounts,
+  transactions,
+  paymentModes: new Map([["card", "Credit card"], ["bank", "Bank transfer"]]),
+  asOf: "2026-12-31",
+  generatedAt: timestamp,
+};
+
+describe("ledger-derived reporting", () => {
+  it("produces exact income, expense, and cash-flow totals from postings", () => {
+    expect(generateIncomeReport(parameters, input).summary.income?.amountMinor).toBe(5000);
+    expect(generateExpenseReport(parameters, input).summary.expenses?.amountMinor).toBe(1250);
+    expect(generateCashFlowReport(parameters, input).summary).toMatchObject({
+      income: { amountMinor: 5000 },
+      expenses: { amountMinor: 1250 },
+      netCashFlow: { amountMinor: 3750 },
+    });
+  });
+
+  it("reports payment modes, account activity, exposure, and periods deterministically", () => {
+    expect(generatePaymentModeReport(parameters, input).rows.map((row) => row.label)).toEqual([
+      "Bank transfer",
+      "Credit card",
+    ]);
+    expect(generateAccountActivityReport(parameters, input).rows).toHaveLength(4);
+    expect(generateCurrencyExposureReport(parameters, input).rows[0]?.amount.converted.amountMinor)
+      .toBe(3750);
+    expect(generateMonthlyComparison(parameters, input).rows.map((row) => [
+      row.key, row.amount.converted.amountMinor,
+    ])).toEqual([
+      ["2026-01", -1250],
+      ["2026-02", 5000],
+    ]);
+  });
+
+  it("derives net worth and exposes an explicit empty state", () => {
+    expect(generateNetWorthReport(parameters, input).summary.netWorth?.amountMinor).toBe(3750);
+    const empty = generateReport({
+      ...parameters,
+      kind: "EXPENSES",
+      dateRange: { preset: "CUSTOM", from: "2020-01-01", through: "2020-12-31" },
+    }, input);
+    expect(empty.empty).toBe(true);
+    expect(empty.rows).toEqual([]);
+    expect(empty.filterSummary).toContain("2020-01-01");
+  });
+
+  it("executes budget, card, category, and yearly reports with immutable ledger amounts", () => {
+    const budget: Budget = {
+      ...record(),
+      name: "Food budget",
+      categoryId: accounts[1]!.id,
+      amount: usd(2000),
+      periodType: "MONTHLY",
+      startsOn: "2026-01-01",
+      endsOn: "2026-01-31",
+      rollover: false,
+      warningBasisPoints: 8000,
+      active: true,
+      refundPolicy: "REFUND_DATE",
+    };
+    const card: CreditCard = {
+      ...record(),
+      name: "Everyday card",
+      linkedLiabilityAccountId: accounts[3]!.id,
+      currency: "USD",
+      creditLimit: usd(10000),
+      billingCycleStartDay: 1,
+      statementGenerationDay: 25,
+      paymentDueDay: 15,
+      minimumPayment: { basisPoints: 500 },
+    };
+    const cardEntry = entry("CARD_PURCHASE", "2026-01-10", "20000000-0000-4000-8000-000000000003", [
+      posting(accounts[1]!, "DEBIT", 800),
+      posting(accounts[3]!, "CREDIT", 800),
+    ]);
+    const extraInput = {
+      ...input,
+      entries: [...input.entries, cardEntry],
+      budgets: [budget],
+      creditCards: [card],
+    };
+    expect(generateBudgetActualReport(parameters, extraInput).summary)
+      .toMatchObject({ allocated: { amountMinor: 2000 }, actual: { amountMinor: 2050 }, remaining: { amountMinor: -50 } });
+    expect(generateCreditCardOutstandingReport(parameters, extraInput).rows[0]?.amount.converted.amountMinor)
+      .toBe(800);
+    expect(generateCreditCardOutstandingReport(parameters, extraInput).rows[0]?.childRows?.[0]?.amount.converted.amountMinor)
+      .toBe(9200);
+    expect(generateCategoryReport(parameters, extraInput).summary.net?.amountMinor).toBe(2950);
+    expect(generateYearlyComparison(parameters, extraInput).summary.net?.amountMinor).toBe(2950);
+  });
+});

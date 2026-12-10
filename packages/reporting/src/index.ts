@@ -1,0 +1,740 @@
+import type {
+  Account,
+  Budget,
+  CreditCard,
+  Money,
+  Transaction,
+} from "@expense/domain";
+import {
+  calculateAccountBalance,
+  calculateBudget,
+  calculateCashFlow,
+  calculateNetWorth,
+  type DateRange,
+  type JournalEntry,
+  type ReportParameters,
+} from "@expense/ledger";
+import { assertFinancialDate, currencyScale } from "@expense/validation";
+
+export type { ReportKind, ReportParameters, DateRange } from "@expense/ledger";
+
+export interface SerializableReportAmount {
+  readonly originals: readonly Money[];
+  readonly converted: Money;
+}
+
+export interface ExecutableReportRow {
+  readonly key: string;
+  readonly label: string;
+  readonly amount: SerializableReportAmount;
+  readonly sourceEntryIds: readonly string[];
+  readonly childRows?: readonly ExecutableReportRow[];
+}
+
+export interface ExecutableReportEnvelope<TSummary = Record<string, Money>> {
+  readonly parameters: ReportParameters;
+  readonly generatedAt: string;
+  readonly filterSummary: string;
+  readonly summary: TSummary;
+  readonly rows: readonly ExecutableReportRow[];
+  readonly empty: boolean;
+  readonly schemaVersion: 1;
+}
+
+export interface ReportingInput {
+  readonly entries: readonly JournalEntry[];
+  readonly accounts: readonly Account[];
+  readonly transactions?: readonly Transaction[];
+  readonly budgets?: readonly Budget[];
+  readonly creditCards?: readonly CreditCard[];
+  readonly paymentModes?: ReadonlyMap<string, string>;
+  readonly refundOriginalDates?: ReadonlyMap<string, string>;
+  readonly asOf: string;
+  readonly generatedAt: string;
+}
+
+interface Movement {
+  readonly key: string;
+  readonly label: string;
+  readonly original: Money;
+  readonly converted: Money;
+  readonly side: 1 | -1;
+  readonly entryId: string;
+}
+
+type Summary = Record<string, Money>;
+
+const EMPTY_IDS: readonly string[] = Object.freeze([]);
+
+function money(amountMinor: number, currency: string): Money {
+  if (!Number.isSafeInteger(amountMinor)) throw new Error("Report amount exceeds the safe integer range");
+  return { amountMinor, currency, scale: currencyScale(currency) };
+}
+
+function dateBounds(range: DateRange): { from?: string; through?: string } {
+  if (range.preset === "ALL_TIME") return {};
+  assertFinancialDate(range.from, "dateRange.from");
+  assertFinancialDate(range.through, "dateRange.through");
+  if (range.from > range.through) throw new Error("dateRange.from must not be after dateRange.through");
+  return { from: range.from, through: range.through };
+}
+
+function applicableEntries(parameters: ReportParameters, input: ReportingInput): readonly JournalEntry[] {
+  const bounds = dateBounds(parameters.dateRange);
+  const transactionTypes = parameters.transactionTypes === undefined
+    ? undefined
+    : new Set(parameters.transactionTypes);
+  const accountIds = parameters.accountIds === undefined ? undefined : new Set(parameters.accountIds);
+  const categoryIds = parameters.categoryIds === undefined ? undefined : new Set(parameters.categoryIds);
+  const paymentModeIds = parameters.paymentModeIds === undefined
+    ? undefined
+    : new Set(parameters.paymentModeIds);
+  const transactionById = new Map(input.transactions?.map((item) => [item.id, item]) ?? []);
+  return input.entries.filter((entry) => {
+    if (entry.workspaceId !== parameters.workspaceId) return false;
+    if (entry.reportingCurrency !== parameters.reportingCurrency) return false;
+    if (bounds.from !== undefined && entry.financialDate < bounds.from) return false;
+    if (bounds.through !== undefined && entry.financialDate > bounds.through) return false;
+    if (transactionTypes !== undefined && !transactionTypes.has(entry.kind)) return false;
+    if (accountIds !== undefined && !entry.postings.some((posting) => accountIds.has(posting.accountId))) return false;
+    const hasCategoryPosting = entry.postings.some((posting) => {
+      const account = input.accounts.find((candidate) => candidate.id === posting.accountId);
+      return account?.classification === "INCOME" || account?.classification === "EXPENSE";
+    });
+    if (categoryIds !== undefined &&
+      (!hasCategoryPosting ||
+        !entry.postings.some((posting) => categoryIds.has(posting.accountId)))) {
+      return false;
+    }
+    if (paymentModeIds !== undefined) {
+      const transaction = transactionById.get(entry.transactionId);
+      if (transaction?.paymentModeId === undefined || !paymentModeIds.has(transaction.paymentModeId)) return false;
+    }
+    return true;
+  });
+}
+
+function filteredAccounts(parameters: ReportParameters, input: ReportingInput): readonly Account[] {
+  const ids = parameters.accountIds === undefined ? undefined : new Set(parameters.accountIds);
+  return input.accounts.filter((account) =>
+    account.workspaceId === parameters.workspaceId &&
+    (ids === undefined || ids.has(account.id)));
+}
+
+function workspaceAccounts(parameters: ReportParameters, input: ReportingInput): readonly Account[] {
+  return input.accounts.filter((account) => account.workspaceId === parameters.workspaceId);
+}
+
+function signedMinor(value: bigint, field: string): number {
+  if (value > BigInt(Number.MAX_SAFE_INTEGER) || value < BigInt(Number.MIN_SAFE_INTEGER)) {
+    throw new Error(`${field} exceeds the safe integer range`);
+  }
+  return Number(value);
+}
+
+function aggregate(
+  movements: readonly Movement[],
+  reportingCurrency: string,
+  keyPrefix = "",
+): readonly ExecutableReportRow[] {
+  const groups = new Map<string, {
+    label: string;
+    converted: bigint;
+    originals: Map<string, { currency: string; scale: number; amount: bigint }>;
+    entries: Set<string>;
+  }>();
+  for (const movement of movements) {
+    const group = groups.get(movement.key) ?? {
+      label: movement.label,
+      converted: 0n,
+      originals: new Map<string, { currency: string; scale: number; amount: bigint }>(),
+      entries: new Set<string>(),
+    };
+    group.converted += BigInt(movement.converted.amountMinor) * BigInt(movement.side);
+    const originalKey = `${movement.original.currency}:${movement.original.scale}`;
+    const original = group.originals.get(originalKey) ?? {
+      currency: movement.original.currency,
+      scale: movement.original.scale,
+      amount: 0n,
+    };
+    original.amount += BigInt(movement.original.amountMinor) * BigInt(movement.side);
+    group.originals.set(originalKey, original);
+    group.entries.add(movement.entryId);
+    groups.set(movement.key, group);
+  }
+  return [...groups.entries()]
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([key, group]) => ({
+      key: `${keyPrefix}${key}`,
+      label: group.label,
+      amount: {
+        originals: [...group.originals.values()].map((item) =>
+          money(signedMinor(item.amount, "original report amount"), item.currency)),
+        converted: money(signedMinor(group.converted, "converted report amount"), reportingCurrency),
+      },
+      sourceEntryIds: [...group.entries].sort(),
+    }));
+}
+
+function classificationMovements(
+  parameters: ReportParameters,
+  input: ReportingInput,
+  classifications: ReadonlySet<Account["classification"]>,
+  key: "account" | "month" | "year",
+  expenseAsNegative = false,
+): readonly Movement[] {
+  const accountById = new Map(input.accounts.map((account) => [account.id, account]));
+  const entries = applicableEntries(parameters, input);
+  const movements: Movement[] = [];
+  for (const entry of entries) {
+    for (const posting of entry.postings) {
+      const account = accountById.get(posting.accountId);
+      if (account === undefined || !classifications.has(account.classification)) continue;
+      if (parameters.accountIds !== undefined &&
+        (account.classification === "ASSET" || account.classification === "LIABILITY") &&
+        !parameters.accountIds.includes(account.id)) {
+        continue;
+      }
+      if (parameters.categoryIds !== undefined &&
+        (account.classification === "INCOME" || account.classification === "EXPENSE") &&
+        !parameters.categoryIds.includes(account.id)) {
+        continue;
+      }
+      const normalDebit =
+        account.classification === "ASSET" || account.classification === "EXPENSE";
+      const normalSide: 1 | -1 =
+        posting.side === (normalDebit ? "DEBIT" : "CREDIT") ? 1 : -1;
+      const side: 1 | -1 = expenseAsNegative && account.classification === "EXPENSE"
+        ? (normalSide === 1 ? -1 : 1)
+        : normalSide;
+      const movementKey = key === "month"
+        ? entry.financialDate.slice(0, 7)
+        : key === "year"
+          ? entry.financialDate.slice(0, 4)
+          : account.id;
+      movements.push({
+        key: movementKey,
+        label: key === "account" ? account.name : movementKey,
+        original: posting.accountAmount,
+        converted: posting.reportingAmount,
+        side,
+        entryId: entry.id,
+      });
+    }
+  }
+  return movements;
+}
+
+function summaryFromRows(
+  rows: readonly ExecutableReportRow[],
+  currency: string,
+  label: string,
+): Summary {
+  const total = rows.reduce((sum, row) => sum + BigInt(row.amount.converted.amountMinor), 0n);
+  return { [label]: money(signedMinor(total, `${label} total`), currency) };
+}
+
+function envelope(
+  parameters: ReportParameters,
+  input: ReportingInput,
+  summary: Summary,
+  rows: readonly ExecutableReportRow[],
+): ExecutableReportEnvelope<Summary> {
+  const filters = [
+    parameters.dateRange.preset === "ALL_TIME"
+      ? "all dates"
+      : `${parameters.dateRange.from} through ${parameters.dateRange.through}`,
+    parameters.reportingCurrency,
+    ...(parameters.accountIds?.length ? [`accounts:${parameters.accountIds.join(",")}`] : []),
+    ...(parameters.categoryIds?.length ? [`categories:${parameters.categoryIds.join(",")}`] : []),
+    ...(parameters.paymentModeIds?.length ? [`payment modes:${parameters.paymentModeIds.join(",")}`] : []),
+  ];
+  return {
+    parameters,
+    generatedAt: input.generatedAt,
+    filterSummary: filters.join(" · "),
+    summary,
+    rows,
+    empty: rows.length === 0,
+    schemaVersion: 1,
+  };
+}
+
+function flowReport(
+  parameters: ReportParameters,
+  input: ReportingInput,
+  classification: "INCOME" | "EXPENSE",
+): ExecutableReportEnvelope<Summary> {
+  const rows = aggregate(
+    classificationMovements(parameters, input, new Set([classification]), "account"),
+    parameters.reportingCurrency,
+  );
+  return envelope(parameters, input, summaryFromRows(
+    rows,
+    parameters.reportingCurrency,
+    classification === "INCOME" ? "income" : "expenses",
+  ), rows);
+}
+
+export function generateIncomeReport(
+  parameters: ReportParameters,
+  input: ReportingInput,
+): ExecutableReportEnvelope<Summary> {
+  return flowReport({ ...parameters, kind: "INCOME" }, input, "INCOME");
+}
+
+export function generateExpenseReport(
+  parameters: ReportParameters,
+  input: ReportingInput,
+): ExecutableReportEnvelope<Summary> {
+  return flowReport({ ...parameters, kind: "EXPENSES" }, input, "EXPENSE");
+}
+
+export function generateCashFlowReport(
+  parameters: ReportParameters,
+  input: ReportingInput,
+): ExecutableReportEnvelope<Summary> {
+  const bounds = dateBounds(parameters.dateRange);
+  const flow = calculateCashFlow(
+    parameters.workspaceId,
+    parameters.reportingCurrency,
+    workspaceAccounts(parameters, input),
+    applicableEntries(parameters, input),
+    bounds.from,
+    bounds.through,
+  );
+  const incomeRows = aggregate(
+    classificationMovements(parameters, input, new Set(["INCOME"]), "account"),
+    parameters.reportingCurrency,
+  );
+  const expenseRows = aggregate(
+    classificationMovements(parameters, input, new Set(["EXPENSE"]), "account"),
+    parameters.reportingCurrency,
+  );
+  const rows = [
+    ...incomeRows,
+    ...expenseRows.map((row) => ({
+      ...row,
+      key: `expense:${row.key}`,
+    })),
+  ];
+  return envelope({ ...parameters, kind: "CASH_FLOW" }, input, {
+    income: money(flow.incomeMinor, flow.currency),
+    expenses: money(flow.expenseMinor, flow.currency),
+    netCashFlow: money(flow.netCashFlowMinor, flow.currency),
+  }, rows);
+}
+
+export function generateAccountReport(
+  parameters: ReportParameters,
+  input: ReportingInput,
+): ExecutableReportEnvelope<Summary> {
+  const bounds = dateBounds(parameters.dateRange);
+  const through = bounds.through ?? input.asOf;
+  const accounts = filteredAccounts(parameters, input);
+  const entries = applicableEntries(parameters, input);
+  const rows = accounts.map((account): ExecutableReportRow => {
+    const balance = calculateAccountBalance(account, entries, through, bounds.from);
+    const sourceIds = entries
+      .filter((entry) => entry.postings.some((posting) => posting.accountId === account.id))
+      .map((entry) => entry.id);
+    const converted = entries.reduce((total, entry) => {
+      let value = 0n;
+      for (const posting of entry.postings) {
+        if (posting.accountId !== account.id) continue;
+        const normalDebit = account.classification === "ASSET" || account.classification === "EXPENSE";
+        const side = posting.side === (normalDebit ? "DEBIT" : "CREDIT") ? 1n : -1n;
+        value += BigInt(posting.reportingAmount.amountMinor) * side;
+      }
+      return total + value;
+    }, 0n);
+    return {
+      key: account.id,
+      label: account.name,
+      amount: {
+        originals: [money(balance.amountMinor, balance.currency)],
+        converted: money(signedMinor(converted, "account report balance"), parameters.reportingCurrency),
+      },
+      sourceEntryIds: [...new Set(sourceIds)].sort(),
+    };
+  });
+  const total = rows.reduce((sum, row) => sum + BigInt(row.amount.converted.amountMinor), 0n);
+  return envelope({ ...parameters, kind: "ACCOUNT_BALANCE" }, input, {
+    total: money(signedMinor(total, "account total"), parameters.reportingCurrency),
+  }, rows);
+}
+
+function accountActivityRows(
+  parameters: ReportParameters,
+  input: ReportingInput,
+): readonly ExecutableReportRow[] {
+  const accounts = new Map(filteredAccounts(parameters, input).map((account) => [account.id, account]));
+  const rows: ExecutableReportRow[] = [];
+  for (const entry of applicableEntries(parameters, input)) {
+    const affected = entry.postings.filter((posting) => accounts.has(posting.accountId));
+    for (const posting of affected) {
+      const account = accounts.get(posting.accountId);
+      if (account === undefined) continue;
+      const debitNormal =
+        account.classification === "ASSET" || account.classification === "EXPENSE";
+      const side: 1 | -1 =
+        posting.side === (debitNormal ? "DEBIT" : "CREDIT") ? 1 : -1;
+      rows.push({
+        key: `${entry.id}:${posting.id}`,
+        label: `${entry.financialDate} · ${account.name}`,
+        amount: {
+          originals: [money(posting.accountAmount.amountMinor * side, posting.accountAmount.currency)],
+          converted: money(posting.reportingAmount.amountMinor * side, posting.reportingAmount.currency),
+        },
+        sourceEntryIds: [entry.id],
+      });
+    }
+  }
+  return rows.sort((left, right) => left.label.localeCompare(right.label));
+}
+
+export function generateAccountActivityReport(
+  parameters: ReportParameters,
+  input: ReportingInput,
+): ExecutableReportEnvelope<Summary> {
+  const rows = accountActivityRows(parameters, input);
+  return envelope(
+    { ...parameters, kind: "ACCOUNT_ACTIVITY" },
+    input,
+    summaryFromRows(rows, parameters.reportingCurrency, "netActivity"),
+    rows,
+  );
+}
+
+export function generateCategoryReport(
+  parameters: ReportParameters,
+  input: ReportingInput,
+): ExecutableReportEnvelope<Summary> {
+  const rows = aggregate(
+    classificationMovements(
+      parameters,
+      input,
+      new Set<Account["classification"]>(["INCOME", "EXPENSE"]),
+      "account",
+    ),
+    parameters.reportingCurrency,
+  );
+  const classificationTotals = rows.reduce((totals, row) => {
+    const account = input.accounts.find((item) => item.id === row.key);
+    if (account?.classification === "INCOME") {
+      totals.income += BigInt(row.amount.converted.amountMinor);
+    } else if (account?.classification === "EXPENSE") {
+      totals.expenses += BigInt(row.amount.converted.amountMinor);
+    }
+    return totals;
+  }, { income: 0n, expenses: 0n });
+  return envelope(
+    { ...parameters, kind: "CATEGORY" },
+    input,
+    {
+      income: money(signedMinor(classificationTotals.income, "category income"), parameters.reportingCurrency),
+      expenses: money(signedMinor(classificationTotals.expenses, "category expenses"), parameters.reportingCurrency),
+      net: money(
+        signedMinor(classificationTotals.income - classificationTotals.expenses, "category net"),
+        parameters.reportingCurrency,
+      ),
+    },
+    rows,
+  );
+}
+
+export function generatePaymentModeReport(
+  parameters: ReportParameters,
+  input: ReportingInput,
+): ExecutableReportEnvelope<Summary> {
+  if (input.transactions === undefined) {
+    return envelope({ ...parameters, kind: "PAYMENT_MODE" }, input, {
+      net: money(0, parameters.reportingCurrency),
+    }, []);
+  }
+  const transactionById = new Map(input.transactions.map((item) => [item.id, item]));
+  const accountById = new Map(input.accounts.map((item) => [item.id, item]));
+  const movements: Movement[] = [];
+  for (const entry of applicableEntries(parameters, input)) {
+    const transaction = transactionById.get(entry.transactionId);
+    if (transaction?.paymentModeId === undefined) continue;
+    for (const posting of entry.postings) {
+      const account = accountById.get(posting.accountId);
+      if (account?.classification !== "INCOME" && account?.classification !== "EXPENSE") continue;
+      const normalDebit = account.classification === "EXPENSE";
+      movements.push({
+        key: transaction.paymentModeId,
+        label: input.paymentModes?.get(transaction.paymentModeId) ?? transaction.paymentModeId,
+        original: posting.accountAmount,
+        converted: posting.reportingAmount,
+        side: posting.side === (normalDebit ? "DEBIT" : "CREDIT") ? 1 : -1,
+        entryId: entry.id,
+      });
+    }
+  }
+  const rows = aggregate(movements, parameters.reportingCurrency);
+  return envelope(
+    { ...parameters, kind: "PAYMENT_MODE" },
+    input,
+    summaryFromRows(rows, parameters.reportingCurrency, "net"),
+    rows,
+  );
+}
+
+export function generateBudgetActualReport(
+  parameters: ReportParameters,
+  input: ReportingInput,
+): ExecutableReportEnvelope<Summary> {
+  const budgets = (input.budgets ?? []).filter((budget) =>
+    budget.workspaceId === parameters.workspaceId &&
+    budget.amount.currency === parameters.reportingCurrency &&
+    budget.active);
+  const rows = budgets.map((budget): ExecutableReportRow => {
+    const result = calculateBudget(
+      budget,
+      workspaceAccounts(parameters, input),
+      applicableEntries(parameters, input),
+      { refundOriginalDates: input.refundOriginalDates ?? new Map<string, string>() },
+    );
+    return {
+      key: budget.id,
+      label: budget.name,
+      amount: {
+        originals: [money(result.actualMinor, result.currency)],
+        converted: money(result.actualMinor, result.currency),
+      },
+      sourceEntryIds: applicableEntries(parameters, input)
+        .filter((entry) => entry.financialDate >= budget.startsOn && entry.financialDate <= budget.endsOn)
+        .map((entry) => entry.id),
+      childRows: [
+        {
+          key: `${budget.id}:allocated`,
+          label: "Allocated",
+          amount: {
+            originals: [money(result.allocatedMinor, result.currency)],
+            converted: money(result.allocatedMinor, result.currency),
+          },
+          sourceEntryIds: EMPTY_IDS,
+        },
+        {
+          key: `${budget.id}:remaining`,
+          label: "Remaining",
+          amount: {
+            originals: [money(result.remainingMinor, result.currency)],
+            converted: money(result.remainingMinor, result.currency),
+          },
+          sourceEntryIds: EMPTY_IDS,
+        },
+      ],
+    };
+  });
+  return envelope({ ...parameters, kind: "BUDGET_VS_ACTUAL" }, input, {
+    allocated: money(
+      signedMinor(rows.reduce((sum, row) =>
+        sum + BigInt(row.childRows?.[0]?.amount.converted.amountMinor ?? 0), 0n), "budget allocated"),
+      parameters.reportingCurrency,
+    ),
+    actual: money(
+      signedMinor(rows.reduce((sum, row) => sum + BigInt(row.amount.converted.amountMinor), 0n), "budget actual"),
+      parameters.reportingCurrency,
+    ),
+    remaining: money(
+      signedMinor(rows.reduce((sum, row) =>
+        sum + BigInt(row.childRows?.[1]?.amount.converted.amountMinor ?? 0), 0n), "budget remaining"),
+      parameters.reportingCurrency,
+    ),
+  }, rows);
+}
+
+export function generateCreditCardOutstandingReport(
+  parameters: ReportParameters,
+  input: ReportingInput,
+): ExecutableReportEnvelope<Summary> {
+  const cards = (input.creditCards ?? []).filter((card) =>
+    card.workspaceId === parameters.workspaceId);
+  const accountById = new Map(filteredAccounts(parameters, input).map((item) => [item.id, item]));
+  const entries = applicableEntries(parameters, input);
+  const rows = cards.flatMap((card): readonly ExecutableReportRow[] => {
+    const account = accountById.get(card.linkedLiabilityAccountId);
+    if (account === undefined) return [];
+    const balance = calculateAccountBalance(account, entries, input.asOf);
+    return [{
+      key: card.id,
+      label: card.name,
+      amount: {
+        originals: [money(balance.amountMinor, balance.currency)],
+        converted: money(
+          signedMinor(entries.reduce((sum, entry) => {
+            let accountTotal = 0n;
+            for (const posting of entry.postings) {
+              if (posting.accountId !== account.id) continue;
+              accountTotal += BigInt(posting.reportingAmount.amountMinor) *
+                (posting.side === "CREDIT" ? 1n : -1n);
+            }
+            return sum + accountTotal;
+          }, 0n), "card converted balance"),
+          parameters.reportingCurrency,
+        ),
+      },
+      sourceEntryIds: entries
+        .filter((entry) => entry.postings.some((posting) => posting.accountId === account.id))
+        .map((entry) => entry.id),
+      ...(card.creditLimit.currency === parameters.reportingCurrency
+        ? {
+            childRows: [{
+              key: `${card.id}:available`,
+              label: "Available credit",
+              amount: {
+                originals: [money(card.creditLimit.amountMinor - balance.amountMinor, card.creditLimit.currency)],
+                converted: money(
+                  card.creditLimit.amountMinor - balance.amountMinor,
+                  parameters.reportingCurrency,
+                ),
+              },
+              sourceEntryIds: EMPTY_IDS,
+            }],
+          }
+        : {}),
+    }];
+  });
+  return envelope({ ...parameters, kind: "CREDIT_CARD_OUTSTANDING" }, input, {
+    outstanding: money(
+      signedMinor(rows.reduce((sum, row) =>
+        sum + BigInt(row.amount.converted.amountMinor), 0n), "card outstanding"),
+      parameters.reportingCurrency,
+    ),
+  }, rows);
+}
+
+export function generateNetWorthReport(
+  parameters: ReportParameters,
+  input: ReportingInput,
+): ExecutableReportEnvelope<Summary> {
+  const totals = calculateNetWorth(
+    parameters.workspaceId,
+    parameters.reportingCurrency,
+    filteredAccounts(parameters, input),
+    applicableEntries(parameters, input),
+    dateBounds(parameters.dateRange).through ?? input.asOf,
+  );
+  const rows = aggregate(
+    classificationMovements(
+      parameters,
+      input,
+      new Set<Account["classification"]>(["ASSET", "LIABILITY"]),
+      "account",
+    ),
+    parameters.reportingCurrency,
+  );
+  return envelope({ ...parameters, kind: "NET_WORTH" }, input, {
+    assets: money(totals.assetMinor, totals.currency),
+    liabilities: money(totals.liabilityMinor, totals.currency),
+    netWorth: money(totals.netWorthMinor, totals.currency),
+  }, rows);
+}
+
+export function generateCurrencyExposureReport(
+  parameters: ReportParameters,
+  input: ReportingInput,
+): ExecutableReportEnvelope<Summary> {
+  const accounts = new Map(filteredAccounts(parameters, input).map((account) => [account.id, account]));
+  const entries = applicableEntries(parameters, input);
+  const movements: Movement[] = [];
+  for (const entry of entries) {
+    for (const posting of entry.postings) {
+      const account = accounts.get(posting.accountId);
+      if (account === undefined || (account.classification !== "ASSET" &&
+        account.classification !== "LIABILITY")) {
+        continue;
+      }
+      const normalDebit = account.classification === "ASSET";
+      movements.push({
+        key: posting.accountAmount.currency,
+        label: posting.accountAmount.currency,
+        original: posting.accountAmount,
+        converted: posting.reportingAmount,
+        side: posting.side === (normalDebit ? "DEBIT" : "CREDIT")
+          ? (account.classification === "LIABILITY" ? -1 : 1)
+          : (account.classification === "LIABILITY" ? 1 : -1),
+        entryId: entry.id,
+      });
+    }
+  }
+  const rows = aggregate(movements, parameters.reportingCurrency);
+  return envelope(
+    { ...parameters, kind: "CURRENCY_EXPOSURE" },
+    input,
+    summaryFromRows(rows, parameters.reportingCurrency, "convertedExposure"),
+    rows,
+  );
+}
+
+export function generateMonthlyComparison(
+  parameters: ReportParameters,
+  input: ReportingInput,
+): ExecutableReportEnvelope<Summary> {
+  const rows = aggregate(
+    classificationMovements(
+      parameters,
+      input,
+      new Set<Account["classification"]>(["INCOME", "EXPENSE"]),
+      "month",
+      true,
+    ),
+    parameters.reportingCurrency,
+  );
+  return envelope({ ...parameters, kind: "MONTHLY_COMPARISON" }, input,
+    summaryFromRows(rows, parameters.reportingCurrency, "net"), rows);
+}
+
+export function generateYearlyComparison(
+  parameters: ReportParameters,
+  input: ReportingInput,
+): ExecutableReportEnvelope<Summary> {
+  const rows = aggregate(
+    classificationMovements(
+      parameters,
+      input,
+      new Set<Account["classification"]>(["INCOME", "EXPENSE"]),
+      "year",
+      true,
+    ),
+    parameters.reportingCurrency,
+  );
+  return envelope({ ...parameters, kind: "YEARLY_COMPARISON" }, input,
+    summaryFromRows(rows, parameters.reportingCurrency, "net"), rows);
+}
+
+export function generateReport(
+  parameters: ReportParameters,
+  input: ReportingInput,
+): ExecutableReportEnvelope<Summary> {
+  switch (parameters.kind) {
+    case "INCOME":
+      return generateIncomeReport(parameters, input);
+    case "EXPENSES":
+      return generateExpenseReport(parameters, input);
+    case "CASH_FLOW":
+      return generateCashFlowReport(parameters, input);
+    case "ACCOUNT_BALANCE":
+      return generateAccountReport(parameters, input);
+    case "ACCOUNT_ACTIVITY":
+      return generateAccountActivityReport(parameters, input);
+    case "CATEGORY":
+      return generateCategoryReport(parameters, input);
+    case "PAYMENT_MODE":
+      return generatePaymentModeReport(parameters, input);
+    case "BUDGET_VS_ACTUAL":
+      return generateBudgetActualReport(parameters, input);
+    case "CREDIT_CARD_OUTSTANDING":
+      return generateCreditCardOutstandingReport(parameters, input);
+    case "NET_WORTH":
+      return generateNetWorthReport(parameters, input);
+    case "CURRENCY_EXPOSURE":
+      return generateCurrencyExposureReport(parameters, input);
+    case "MONTHLY_COMPARISON":
+      return generateMonthlyComparison(parameters, input);
+    case "YEARLY_COMPARISON":
+      return generateYearlyComparison(parameters, input);
+  }
+}

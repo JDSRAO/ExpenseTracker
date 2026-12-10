@@ -1,0 +1,16 @@
+import type { NavigatorScreenParams } from "@react-navigation/native";
+
+export type TabsParamList = {
+  Dashboard: undefined;
+  Transactions: undefined;
+  Budgets: undefined;
+  Accounts: undefined;
+  Reports: undefined;
+  Settings: undefined;
+};
+
+export type RootStackParamList = {
+  Tabs: NavigatorScreenParams<TabsParamList>;
+  FastEntry: undefined;
+  TransactionDetail: { transactionId: string };
+};

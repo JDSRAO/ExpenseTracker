@@ -1,0 +1,25 @@
+{
+  "name": "expense-tracker",
+  "private": true,
+  "packageManager": "pnpm@10.14.0",
+  "scripts": {
+    "dev": "pnpm --filter @expense/mobile start",
+    "android": "pnpm --filter @expense/mobile android",
+    "ios": "pnpm --filter @expense/mobile ios",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "lint": "turbo run lint",
+    "test": "turbo run test",
+    "test:accounting": "pnpm --filter @expense/ledger test && pnpm --filter @expense/database test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.32.0",
+    "@types/node": "^24.1.0",
+    "eslint": "^9.32.0",
+    "prettier": "^3.6.2",
+    "turbo": "^2.5.5",
+    "typescript": "~5.9.2",
+    "typescript-eslint": "^8.38.0",
+    "vitest": "^3.2.4"
+  }
+}

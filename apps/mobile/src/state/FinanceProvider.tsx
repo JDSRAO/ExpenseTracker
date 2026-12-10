@@ -1,0 +1,101 @@
+import type { PropsWithChildren } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import { SqliteFinanceRepository } from "../data/sqliteRepository";
+import type { FinanceRepository, WorkspaceView } from "../data/types";
+
+type FinanceContextValue = {
+  repository: FinanceRepository;
+  workspaces: readonly WorkspaceView[];
+  workspaceId: string;
+  workspace: WorkspaceView;
+  loading: boolean;
+  selectWorkspace: (id: string) => Promise<void>;
+  createWorkspace: (name: string) => Promise<void>;
+  refreshToken: number;
+  refresh: () => void;
+};
+
+const FinanceContext = createContext<FinanceContextValue | null>(null);
+const repository = new SqliteFinanceRepository();
+
+export function FinanceProvider({
+  children,
+}: PropsWithChildren): React.JSX.Element {
+  const [workspaces, setWorkspaces] = useState<readonly WorkspaceView[]>([]);
+  const [workspaceId, setWorkspaceId] = useState("");
+  const [refreshToken, setRefreshToken] = useState(0);
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(async () => {
+    await repository.initialize();
+    const [available, selected] = await Promise.all([
+      repository.workspaces(),
+      repository.activeWorkspaceId(),
+    ]);
+    setWorkspaces(available);
+    setWorkspaceId(selected);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const selectWorkspace = useCallback(async (id: string) => {
+    await repository.selectWorkspace(id);
+    setWorkspaceId(id);
+    setRefreshToken((token) => token + 1);
+  }, []);
+
+  const createWorkspace = useCallback(async (name: string) => {
+    const created = await repository.createWorkspace(name);
+    setWorkspaces(await repository.workspaces());
+    setWorkspaceId(created.id);
+    setRefreshToken((token) => token + 1);
+  }, []);
+
+  const workspace = workspaces.find((item) => item.id === workspaceId);
+  const value = useMemo(
+    () => ({
+      repository,
+      workspaces,
+      workspaceId,
+      workspace: workspace ?? {
+        id: workspaceId,
+        name: "Loading workspace",
+        currency: "INR",
+      },
+      loading,
+      selectWorkspace,
+      createWorkspace,
+      refreshToken,
+      refresh: () => setRefreshToken((token) => token + 1),
+    }),
+    [
+      createWorkspace,
+      loading,
+      refreshToken,
+      selectWorkspace,
+      workspace,
+      workspaceId,
+      workspaces,
+    ],
+  );
+  return (
+    <FinanceContext.Provider value={value}>{children}</FinanceContext.Provider>
+  );
+}
+
+export function useFinance(): FinanceContextValue {
+  const context = useContext(FinanceContext);
+  if (!context)
+    throw new Error("useFinance must be used inside FinanceProvider");
+  return context;
+}

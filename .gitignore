@@ -1,0 +1,72 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build and package-manager caches
+.turbo/
+.expo/
+.expo-shared/
+dist/
+build/
+coverage/
+.cache/
+*.tsbuildinfo
+
+# Runtime logs and temporary files
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+*.tmp
+*.temp
+.tmp/
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+*.keystore
+*.jks
+*.p8
+*.mobileprovision
+
+# SQLite data
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+
+# React Native / Android
+.gradle/
+.cxx/
+local.properties
+captures/
+*.hprof
+
+# iOS / Xcode / CocoaPods
+Pods/
+DerivedData/
+xcuserdata/
+*.xcworkspace/xcuserdata/
+*.xcuserstate
+*.xccheckout
+*.ipa
+*.dSYM/
+
+# IDE and editor files
+.idea/
+.vscode/
+*.iml
+.fleet/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/

@@ -1,0 +1,183 @@
+import type { SqliteDatabase } from "./types.js";
+import { MigrationError } from "./errors.js";
+
+const IMMUTABILITY_TRIGGERS = `
+CREATE TRIGGER IF NOT EXISTS journal_batches_no_update
+BEFORE UPDATE ON journal_batches
+BEGIN SELECT RAISE(ABORT, 'posted journal batches are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS journal_batches_no_delete
+BEFORE DELETE ON journal_batches
+BEGIN SELECT RAISE(ABORT, 'posted journal batches are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS journal_entries_no_update
+BEFORE UPDATE ON journal_entries
+BEGIN SELECT RAISE(ABORT, 'posted journal entries are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS journal_entries_no_delete
+BEFORE DELETE ON journal_entries
+BEGIN SELECT RAISE(ABORT, 'posted journal entries are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS journal_postings_no_update
+BEFORE UPDATE ON journal_postings
+BEGIN SELECT RAISE(ABORT, 'posted journal postings are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS journal_postings_no_delete
+BEFORE DELETE ON journal_postings
+BEGIN SELECT RAISE(ABORT, 'posted journal postings are immutable'); END;
+`;
+
+const DROP_IMMUTABILITY_TRIGGERS = `
+DROP TRIGGER IF EXISTS journal_batches_no_update;
+DROP TRIGGER IF EXISTS journal_batches_no_delete;
+DROP TRIGGER IF EXISTS journal_entries_no_update;
+DROP TRIGGER IF EXISTS journal_entries_no_delete;
+DROP TRIGGER IF EXISTS journal_postings_no_update;
+DROP TRIGGER IF EXISTS journal_postings_no_delete;
+`;
+
+const MIGRATIONS = [
+  {
+    version: 1,
+    name: "initial-ledger-schema",
+    sql: `
+CREATE TABLE IF NOT EXISTS schema_migrations (
+  version INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  applied_at TEXT NOT NULL
+);
+CREATE TABLE workspaces (
+  id TEXT PRIMARY KEY,
+  archived_at TEXT,
+  payload TEXT NOT NULL
+);
+CREATE TABLE accounts (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  classification TEXT NOT NULL,
+  currency TEXT NOT NULL,
+  archived_at TEXT,
+  payload TEXT NOT NULL,
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id)
+);
+CREATE TABLE categories (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  type TEXT NOT NULL,
+  parent_id TEXT,
+  archived_at TEXT,
+  payload TEXT NOT NULL,
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id),
+  FOREIGN KEY (parent_id) REFERENCES categories(id)
+);
+CREATE TABLE payment_modes (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  code TEXT NOT NULL,
+  archived_at TEXT,
+  payload TEXT NOT NULL,
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id)
+);
+CREATE TABLE transactions (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  idempotency_key TEXT NOT NULL,
+  financial_date TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  UNIQUE(workspace_id, idempotency_key),
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id)
+);
+CREATE TABLE journal_batches (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  transaction_id TEXT NOT NULL,
+  idempotency_key TEXT NOT NULL UNIQUE,
+  payload TEXT NOT NULL,
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id)
+);
+CREATE TABLE journal_entries (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  transaction_id TEXT NOT NULL,
+  batch_id TEXT NOT NULL,
+  financial_date TEXT NOT NULL,
+  posted_at TEXT NOT NULL,
+  reporting_currency TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id),
+  FOREIGN KEY (batch_id) REFERENCES journal_batches(id)
+);
+CREATE TABLE journal_postings (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  entry_id TEXT NOT NULL,
+  account_id TEXT NOT NULL,
+  side TEXT NOT NULL,
+  account_amount_minor INTEGER NOT NULL,
+  account_currency TEXT NOT NULL,
+  financial_date TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id),
+  FOREIGN KEY (entry_id) REFERENCES journal_entries(id),
+  FOREIGN KEY (account_id) REFERENCES accounts(id)
+);
+CREATE TABLE operation_log (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  entity_type TEXT NOT NULL,
+  entity_id TEXT NOT NULL,
+  operation TEXT NOT NULL,
+  revision INTEGER NOT NULL,
+  dependency_ids TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE(workspace_id, entity_type, entity_id, revision)
+);
+CREATE INDEX accounts_workspace_idx ON accounts(workspace_id);
+CREATE INDEX categories_workspace_idx ON categories(workspace_id);
+CREATE INDEX payment_modes_workspace_idx ON payment_modes(workspace_id);
+CREATE INDEX entries_workspace_date_idx ON journal_entries(workspace_id, financial_date);
+CREATE INDEX postings_account_date_idx ON journal_postings(account_id, financial_date);
+CREATE INDEX operation_log_workspace_revision_idx ON operation_log(workspace_id, revision);
+${IMMUTABILITY_TRIGGERS}
+`,
+  },
+] as const;
+
+export const CURRENT_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]?.version ?? 0;
+
+export async function migrateDatabase(database: SqliteDatabase): Promise<void> {
+  try {
+    await database.execAsync("PRAGMA foreign_keys = ON;");
+    for (const migration of MIGRATIONS) {
+      const applied = await database.getFirstAsync(
+        "SELECT version FROM schema_migrations WHERE version = ?",
+        [migration.version],
+      ).catch(() => null);
+      if (applied !== null) continue;
+      await database.withTransactionAsync(async () => {
+        await database.execAsync(migration.sql);
+        await database.runAsync(
+          "INSERT INTO schema_migrations(version, name, applied_at) VALUES (?, ?, ?)",
+          [migration.version, migration.name, new Date().toISOString()],
+        );
+        await database.execAsync(`PRAGMA user_version = ${migration.version};`);
+      });
+    }
+    const version = await readSchemaVersion(database);
+    if (version > CURRENT_SCHEMA_VERSION) {
+      throw new MigrationError(`Database schema version ${version} is newer than supported version ${CURRENT_SCHEMA_VERSION}`);
+    }
+  } catch (error) {
+    if (error instanceof MigrationError) throw error;
+    throw new MigrationError("SQLite migration failed; back up the database before retrying", { cause: error });
+  }
+}
+
+export async function readSchemaVersion(database: SqliteDatabase): Promise<number> {
+  const row = await database.getFirstAsync("SELECT MAX(version) AS version FROM schema_migrations");
+  return typeof row?.["version"] === "number" ? row["version"] : 0;
+}
+
+export async function suspendImmutableLedger(database: SqliteDatabase): Promise<void> {
+  await database.execAsync(DROP_IMMUTABILITY_TRIGGERS);
+}
+
+export async function enforceImmutableLedger(database: SqliteDatabase): Promise<void> {
+  await database.execAsync(IMMUTABILITY_TRIGGERS);
+}

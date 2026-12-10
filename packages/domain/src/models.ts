@@ -1,0 +1,163 @@
+import type {
+  AccountClassification,
+  DurableRecord,
+  ExactExchangeRate,
+  Money,
+  UserAccountType,
+} from "./primitives.js";
+
+export interface Workspace extends DurableRecord {
+  readonly name: string;
+  readonly reportingCurrency: string;
+  readonly locale: string;
+  readonly timeZone: string;
+}
+
+export interface Account extends DurableRecord {
+  readonly name: string;
+  readonly type: UserAccountType;
+  readonly classification: AccountClassification;
+  readonly currency: string;
+  readonly scale: number;
+  readonly description?: string;
+  readonly active: boolean;
+  readonly openingBalance?: Money;
+  readonly openingBalanceDate?: string;
+  readonly creditCardId?: string;
+}
+
+export interface Category extends DurableRecord {
+  readonly name: string;
+  readonly type: "INCOME" | "EXPENSE";
+  readonly parentId?: string;
+  readonly color?: string;
+  readonly icon?: string;
+  readonly active: boolean;
+}
+
+export interface PaymentMode extends DurableRecord {
+  readonly name: string;
+  readonly code:
+    | "CASH"
+    | "UPI"
+    | "DEBIT_CARD"
+    | "CREDIT_CARD"
+    | "NET_BANKING"
+    | "BANK_TRANSFER"
+    | "DIGITAL_WALLET"
+    | "OTHER";
+  readonly active: boolean;
+}
+
+export type TransactionType =
+  | "INCOME"
+  | "EXPENSE"
+  | "TRANSFER"
+  | "REFUND"
+  | "CARD_REPAYMENT"
+  | "CARD_INTEREST"
+  | "CARD_FEE"
+  | "OPENING_BALANCE"
+  | "ADJUSTMENT";
+
+export interface TransactionSplit extends DurableRecord {
+  readonly categoryId: string;
+  readonly categoryType: "INCOME" | "EXPENSE";
+  readonly amount: Money;
+  readonly note?: string;
+}
+
+export interface Transaction extends DurableRecord {
+  readonly type: TransactionType;
+  readonly financialDate: string;
+  readonly description: string;
+  readonly notes?: string;
+  readonly amount: Money;
+  readonly paymentModeId?: string;
+  readonly accountId?: string;
+  readonly destinationAccountId?: string;
+  readonly splits: readonly TransactionSplit[];
+  readonly journalEntryIds: readonly string[];
+  readonly idempotencyKey: string;
+  readonly refundedTransactionId?: string;
+}
+
+export interface RefundRelation extends DurableRecord {
+  readonly originalTransactionId: string;
+  readonly refundTransactionId: string;
+  readonly originalSplitId: string;
+  readonly amount: Money;
+  readonly refundPolicy: "REFUND_DATE" | "ORIGINAL_DATE";
+}
+
+export interface Transfer extends DurableRecord {
+  readonly sourceAccountId: string;
+  readonly destinationAccountId: string;
+  readonly sourceAmount: Money;
+  readonly destinationAmount: Money;
+  readonly exchangeRate?: ExactExchangeRate;
+  readonly feeTransactionId?: string;
+  readonly journalBatchId: string;
+}
+
+export interface CreditCard extends DurableRecord {
+  readonly name: string;
+  readonly linkedLiabilityAccountId: string;
+  readonly issuer?: string;
+  readonly currency: string;
+  readonly creditLimit: Money;
+  readonly billingCycleStartDay: number;
+  readonly statementGenerationDay: number;
+  readonly paymentDueDay: number;
+  readonly minimumPayment: { readonly basisPoints: number } | Money;
+}
+
+export interface RecurringRule extends DurableRecord {
+  readonly templateTransactionId: string;
+  readonly frequency: "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY";
+  readonly interval: number;
+  readonly weekdays?: readonly (0 | 1 | 2 | 3 | 4 | 5 | 6)[];
+  readonly monthDay?: number;
+  readonly startsOn: string;
+  readonly endsOn?: string;
+  readonly occurrenceLimit?: number;
+  readonly state: "ACTIVE" | "PAUSED" | "ENDED";
+  readonly nextOccurrence?: string;
+  readonly missedDateBehavior: "SKIP" | "GENERATE";
+}
+
+export interface Reconciliation extends DurableRecord {
+  readonly accountId: string;
+  readonly statementDate: string;
+  readonly statementBalance: Money;
+  readonly ledgerBalance: Money;
+  readonly difference: Money;
+  readonly status: "OPEN" | "RECONCILED";
+  readonly includedJournalEntryIds: readonly string[];
+}
+
+export interface ExchangeRateRecord extends DurableRecord {
+  readonly fromCurrency: string;
+  readonly toCurrency: string;
+  readonly effectiveAt: string;
+  readonly rate: ExactExchangeRate;
+  readonly provider: string;
+}
+
+export interface Budget extends DurableRecord {
+  readonly name: string;
+  readonly categoryId?: string;
+  readonly amount: Money;
+  readonly periodType: "MONTHLY" | "WEEKLY" | "YEARLY" | "CUSTOM";
+  readonly startsOn: string;
+  readonly endsOn: string;
+  readonly rollover: boolean;
+  readonly warningBasisPoints: number;
+  readonly active: boolean;
+  readonly refundPolicy: "REFUND_DATE" | "ORIGINAL_DATE";
+}
+
+export interface ArchivedRecord {
+  readonly archivedAt: string;
+  readonly archiveReason: string;
+}
