@@ -8,9 +8,10 @@ disable-model-invocation: true
 
 ## Objective
 
-Implement the tasks in one feature plan under
-`docs/copilot_plans/features/<feature-slug>/`. Treat `PLAN.md` and its task files as the source
-of truth. Implement every task in order, use a suitable repository specialist when available,
+Implement the tasks in one plan from either
+`docs/copilot_plans/new/<slug>/plan.md` or
+`docs/copilot_plans/features/<slug>/PLAN.md`. Treat the plan and its task files as the source of
+truth. Implement every task in order, use a suitable repository specialist when available,
 validate each task before continuing, and report each task's outcome.
 
 The primary agent running this skill is the **orchestrator**. It owns task selection, dependencies,
@@ -19,15 +20,19 @@ orchestrator remains accountable for every result.
 
 ## 1. Locate and establish the baseline
 
-1. If the user names a feature slug, use that folder. Otherwise, find folders under
-   `docs/copilot_plans/features/` containing both `PLAN.md` and `tasks/`.
-2. If there are multiple eligible feature plans, ask the user which one to implement. Do not guess.
+1. Find eligible plans in both `docs/copilot_plans/new/<slug>/` (a `plan.md` and `tasks/`) and
+   `docs/copilot_plans/features/<slug>/` (a `PLAN.md` and `tasks/`). If the user names a path,
+   resolve that exact plan; if they name a slug, match it across both roots.
+2. If multiple eligible plans remain, including same-slug plans across roots, ask the user which
+   one to implement. Do not guess.
 3. Do not treat `docs/copilot_plans/new/MVP.MD` as an implementation plan; it is the product
    request and roadmap source.
-4. Do not implement a plan explicitly marked complete or already archived. Do not move plans or
-   task files; planning artifacts are owned by the planner.
-5. Read the selected `PLAN.md` in full, then every `tasks/NN-*.md` in ascending order. Confirm that
-   each task is represented and its dependencies are understandable before starting.
+4. Do not implement a plan explicitly marked completed or archived. A legacy plan with no status
+   metadata is not thereby complete; initialize its status as `planned` and proceed through the
+   same lifecycle. Do not move plans or task files.
+5. Read the selected plan (`plan.md` or `PLAN.md`) in full, then every `tasks/NN-*.md` in ascending
+   order. Confirm that each task is represented and its dependencies are understandable before
+   starting.
 6. Read `AGENTS.md` and the relevant authoritative instructions. For finance work, read
    `docs/architecture.md` and `docs/accounting-rules.md` before implementation. Read the owning
    package's instructions and task-relevant code/tests as needed.
@@ -37,17 +42,32 @@ orchestrator remains accountable for every result.
 If the plan conflicts with repository rules, durable accounting assumptions, or itself, investigate
 the relevant source first. If the conflict remains unresolved, stop and ask the user before editing.
 
-## 2. Track tasks and dependencies
+## 2. Track persisted status, tasks, and dependencies
 
-- Add each task to the session `todos` table. Use the existing `todo_deps` table for dependencies;
-  insert all referenced todos before inserting dependency rows.
-- Use `pending`, `in_progress`, `done`, and `blocked` for todo status. Set `in_progress` before
-  work starts; set `done` only after implementation and validation pass. Record unrecoverable
-  failures as `blocked` in todos and explain the failure in the task report.
+- Keep status in both the selected plan/task artifacts and session state. Plan statuses are
+  `planned`, `in_progress`, `completed`, and `blocked`; task and corresponding todo statuses are
+  `pending`, `in_progress`, `done`, and `blocked`. Preserve existing status metadata; when it is
+  absent, add only the required status field. Initialize tasks as `pending` and the plan as
+  `planned` unless an explicit status already exists. Never infer `completed` from missing
+  metadata.
+- Add each task to the session `todos` table and use the existing `todo_deps` table for
+  dependencies; insert all referenced todos before inserting dependency rows. At every status
+  transition, persist the same task status in its artifact and session todo.
+- Before implementation begins, set the plan and the task being started to `in_progress` in their
+  artifacts and set the matching todo to `in_progress`. Keep the plan `planned` until implementation
+  begins.
+- Set a task to `done` in both places only after its implementation and required validation pass.
+  For an unrecoverable blocker, set it to `blocked` in both places and explain the reason in the
+  task report and the task artifact.
+- After each task status change, recalculate the plan status and persist it: use `completed` only
+  when every task is `done` and validated; use `blocked` only when blocked work means the plan
+  cannot proceed; otherwise use `in_progress` once implementation has begun. If independent
+  eligible tasks can continue, a blocked task alone does not block the plan. When blocked work
+  resumes, set that task and the plan to `in_progress` before continuing, and synchronize its todo.
+- Limit edits to status metadata and, for a blocked task, its blocker explanation. All other plan
+  and task content remains read-only during implementation.
 - Implement tasks strictly one at a time in ascending plan order. A task may start only after all
   its dependencies are `done`. Do not run independent tasks in parallel.
-- Keep the plan and task files read-only. Track progress in session todos and task reports in the
-  conversation; do not add status fields or implementation reports to planning artifacts.
 - Pass completed dependency outcomes and relevant implementation details to later workers.
 
 ## 3. Choose and announce the worker
@@ -122,7 +142,8 @@ After a worker finishes or a takeover is complete:
 5. Fix failures caused by the task before marking it done. If a failure is pre-existing or cannot
    safely be resolved within scope, report the exact evidence and mark the task blocked.
 6. Update directly related user documentation and ADR/schema/data-dictionary/roadmap artifacts only
-   when required by the task and repository rules. Do not alter the plan or task files.
+   when required by the task and repository rules. In plan/task files, change only status metadata
+   and a blocked task's required blocker explanation; do not change other planning content.
 
 Before these changes, stop and ask the user for approval: a durable schema/migration change, a new
 dependency, or a breaking public contract change. Follow the established migration, compatibility,
@@ -160,7 +181,7 @@ When all tasks have a terminal status:
 --short` and targeted `rtk git diff` inspection. Preserve and identify pre-existing changes.
 3. Report counts and task names by status; each task's worker, supervision, and takeover/nudge
    history; key files; exact validation results; and remaining blockers or risks.
-4. If every task passes, report the plan complete. Keep it under
-   `docs/copilot_plans/features/`; do not move it to another directory or change roadmap status.
+4. If every task passes, report the plan complete. Keep it in its existing root; do not move it or
+   change roadmap status.
 
 Never claim success without evidence from an executed check.

@@ -48,18 +48,47 @@ change roadmap status.
 
 ## Write the approved deliverables
 
-Create `docs/copilot_plans/features/<feature-slug>/PLAN.md` and separate task files in its `tasks/`
-directory:
+After explicit approval, create new plans at
+`docs/copilot_plans/new/<plan-folder>/plan.md` and separate task files in its `tasks/` directory:
 
 ```text
-docs/copilot_plans/features/<feature-slug>/
-  PLAN.md
+docs/copilot_plans/new/<plan-folder>/
+  plan.md
   tasks/
     001-<task-slug>.md
     002-<task-slug>.md
 ```
 
-`PLAN.md` includes:
+Use a concise, stable folder slug for `<plan-folder>`. The plan must include a persisted
+`**Status:** planned` field when first created; every new task file must include
+`**Status:** pending`. Use only these lower-case plan statuses: `planned`, `in_progress`,
+`completed`, and `blocked`. Use only these lower-case task statuses: `pending`, `in_progress`,
+`done`, and `blocked`.
+
+### Persisted status lifecycle
+
+- Keep a newly approved plan as a draft until the user explicitly approves it. Approval is
+  required before creating any plan or task files.
+- On initial persistence, set the plan to `planned` and every task to `pending`. A plan remains
+  `planned` until implementation of its first task begins.
+- When implementation begins, change the plan to `in_progress` and the task being started from
+  `pending` to `in_progress`. Keep unstarted tasks `pending`.
+- Change a task to `done` only after its work and required verification are complete. A task that
+  cannot proceed because of an unresolved prerequisite or other blocker becomes `blocked`. When
+  that blocker is cleared and work resumes, change the task from `blocked` to `in_progress`;
+  do not mark it `done` until the work and verification are complete.
+- After each task status change, update the plan status to reflect whether work can proceed. Keep
+  the plan `in_progress` if work can continue, including when a blocked task does not prevent
+  progress on other tasks. Set the plan to `blocked` when a blocked task prevents further
+  implementation. Once that blocker is cleared and implementation resumes, change the plan from
+  `blocked` to `in_progress` before continuing.
+- Set the plan to `completed` only after every task is `done` and its required verification has
+  passed. A blocked plan must resume as `in_progress` before it can become `completed`. Do not
+  infer completion from elapsed time, session status, or a task's description.
+- Persist status changes in the corresponding Markdown plan/task files. Do not change the
+  session-todo status vocabulary when keeping execution tracking.
+
+`plan.md` includes:
 
 - Goal, user value, scope, explicit exclusions, and assumptions/open questions.
 - Current behavior and source-of-truth references with repository-relative file paths.
@@ -82,11 +111,11 @@ Each task file is independently actionable and includes:
 ## Boundaries and finish
 
 - Do not implement the feature, modify product source, or silently edit `docs/roadmap.md`.
-- Do not create planning notes outside the feature folder. Do not overwrite an existing plan
-  without reviewing it and preserving relevant work.
-- Do not move, archive, or mark a plan complete as part of routine planning; this repository's
-  implementation workflow keeps plans in `docs/copilot_plans/features/`.
+- Existing plans in `docs/copilot_plans/features/` are legacy/existing plans, not destinations for
+  new output. Do not migrate, overwrite, move, or archive them as part of routine planning.
+- Do not create planning notes outside the approved new plan folder. Do not overwrite an existing
+  plan without reviewing it and preserving relevant work.
 - Use repository conventions and exact existing commands; never claim an unverified command was
   run.
-- After approval, create only the agreed plan and task files. Finish with links to them and call out
-  unresolved decisions or risks explicitly.
+- After approval, create only the agreed plan and task files in the new plan folder. Finish with
+  links to them and call out unresolved decisions or risks explicitly.
