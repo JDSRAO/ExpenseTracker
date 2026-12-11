@@ -1,0 +1,166 @@
+---
+name: implement-plan
+description: Implement a feature plan task by task using repository specialists, with supervised delegation and validation.
+disable-model-invocation: true
+---
+
+# Implement Plan
+
+## Objective
+
+Implement the tasks in one feature plan under
+`docs/copilot_plans/features/<feature-slug>/`. Treat `PLAN.md` and its task files as the source
+of truth. Implement every task in order, use a suitable repository specialist when available,
+validate each task before continuing, and report each task's outcome.
+
+The primary agent running this skill is the **orchestrator**. It owns task selection, dependencies,
+status, supervision, validation, and the final report. Delegated agents are workers; the
+orchestrator remains accountable for every result.
+
+## 1. Locate and establish the baseline
+
+1. If the user names a feature slug, use that folder. Otherwise, find folders under
+   `docs/copilot_plans/features/` containing both `PLAN.md` and `tasks/`.
+2. If there are multiple eligible feature plans, ask the user which one to implement. Do not guess.
+3. Do not treat `docs/copilot_plans/new/MVP.MD` as an implementation plan; it is the product
+   request and roadmap source.
+4. Do not implement a plan explicitly marked complete or already archived. Do not move plans or
+   task files; planning artifacts are owned by the planner.
+5. Read the selected `PLAN.md` in full, then every `tasks/NN-*.md` in ascending order. Confirm that
+   each task is represented and its dependencies are understandable before starting.
+6. Read `AGENTS.md` and the relevant authoritative instructions. For finance work, read
+   `docs/architecture.md` and `docs/accounting-rules.md` before implementation. Read the owning
+   package's instructions and task-relevant code/tests as needed.
+7. Record the baseline with `rtk git status --short`. Preserve pre-existing changes. Do not
+   overwrite, revert, or claim unrelated changes.
+
+If the plan conflicts with repository rules, durable accounting assumptions, or itself, investigate
+the relevant source first. If the conflict remains unresolved, stop and ask the user before editing.
+
+## 2. Track tasks and dependencies
+
+- Add each task to the session `todos` table. Use the existing `todo_deps` table for dependencies;
+  insert all referenced todos before inserting dependency rows.
+- Use `pending`, `in_progress`, `done`, and `blocked` for todo status. Set `in_progress` before
+  work starts; set `done` only after implementation and validation pass. Record unrecoverable
+  failures as `blocked` in todos and explain the failure in the task report.
+- Implement tasks strictly one at a time in ascending plan order. A task may start only after all
+  its dependencies are `done`. Do not run independent tasks in parallel.
+- Keep the plan and task files read-only. Track progress in session todos and task reports in the
+  conversation; do not add status fields or implementation reports to planning artifacts.
+- Pass completed dependency outcomes and relevant implementation details to later workers.
+
+## 3. Choose and announce the worker
+
+Choose the best matching repository profile and verify it exists before dispatching:
+
+| Task area                                                                    | Worker                                                               |
+| ---------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Ledger, domain, validation, transactions, budgets, or other finance behavior | `Accounting Feature Engineer`                                        |
+| SQLite schema/migrations, backup, or restore                                 | `SQLite Migration and Restore`                                       |
+| CSV import, mapping, duplicate handling, retry, or audit                     | `CSV Import Workflow`                                                |
+| Ledger-derived reports or export adapters                                    | `Ledger Report Author`                                               |
+| Expo/React Native screens or UI components                                   | `React Native UI Implementer`                                        |
+| Finance workflow design only                                                 | `Finance UX Planner` (planning, not implementation)                  |
+| Accessibility review only                                                    | `Mobile Accessibility Reviewer` (review, not implementation)         |
+| Sync contract design/review only                                             | `Offline Sync Contract Reviewer` (design/review, not implementation) |
+
+Use the owning implementation specialist for code tasks. For work with no matching implementation
+profile, use the built-in `general-purpose` worker and state why no repository specialist fits.
+Review-only or planning-only agents must not be assigned implementation work they are not equipped
+to perform.
+
+Before each worker launch, tell the user:
+
+**Task:** task number, name, and one-line goal  
+**Agent:** selected worker  
+**Reason:** why its profile fits  
+**Scope:** expected packages/files
+
+Give the worker the task file, acceptance criteria, relevant paths and repository rules, completed
+dependency outcomes, expected file scope, and the narrow validation command. Ask it to preserve
+unrelated work and report changed files, validation results, and remaining concerns.
+
+## 4. Delegate and supervise
+
+- Launch exactly one task worker at a time with the `task` tool in `mode: "background"`. Keep its
+  `agent_id`.
+- After launch, tell the user the task, worker, `agent_id`, and that the next supervision check will
+  be in about 1–3 minutes.
+- Check with `read_agent` using `wait: true` and a 60–180 second timeout. Between checks, do only
+  independent, read-only orchestration work; do not start another task or edit files the worker may
+  be editing.
+- At each check, record the worker status, whether there is new output, and whether `rtk git status
+--short` shows new task-related changes. Tell the user when there is a new result or a silent
+  check; include the number of consecutive silent checks.
+- Treat the worker as unresponsive if it fails or is cancelled, returns idle before finishing, or
+  has three consecutive checks with no new output and no task-related file changes.
+- On the first unresponsive determination, send one `write_agent` nudge stating what is missing and
+  requesting a status, next step, and confirmation that it is not editing if it has stopped.
+  Tell the user that the nudge was sent and why. Check once or twice more at sensible intervals.
+- Never edit while a worker may still be active. Take over only after it has failed/cancelled or
+  confirmed it has stopped editing. If it remains active without confirming that it has stopped,
+  leave the task blocked and ask the user how to proceed; do not risk concurrent edits.
+- For a takeover, tell the user the evidence, what partial work exists, and what you will complete.
+  Inspect only the task-relevant changes against the baseline, retain correct partial work, and
+  finish without relaunching another worker for the same task.
+- When a worker finishes normally, tell the user its terminal status and one-line result.
+
+## 5. Review and validate each task
+
+After a worker finishes or a takeover is complete:
+
+1. Inspect the task-relevant diff and changed files. Check against the task acceptance criteria,
+   plan architecture, package boundaries, and baseline work. Do not accept unrelated edits.
+2. Run the narrowest relevant repository test/build/typecheck/lint command specified by the task or
+   owning package. Do not claim checks that were not run.
+3. For any accounting, transfer, refund, card, import, budget, or migration behavior change, run
+   `pnpm test:accounting` and require deterministic invariant coverage.
+4. Follow repository validation guidance, including `pnpm typecheck` and `pnpm lint` for the
+   affected workspace when appropriate. Keep checks narrow; run broader checks if required by the
+   task or if targeted results indicate a problem.
+5. Fix failures caused by the task before marking it done. If a failure is pre-existing or cannot
+   safely be resolved within scope, report the exact evidence and mark the task blocked.
+6. Update directly related user documentation and ADR/schema/data-dictionary/roadmap artifacts only
+   when required by the task and repository rules. Do not alter the plan or task files.
+
+Before these changes, stop and ask the user for approval: a durable schema/migration change, a new
+dependency, or a breaking public contract change. Follow the established migration, compatibility,
+and data-preservation rules after approval. Never reset, recreate, or silently discard a database.
+
+After each task, report:
+
+- **Task** and **Agent**
+- **Supervision:** checks, nudges, and any takeover with its reason
+- **Summary** and **Files**
+- **Validation:** exact commands and pass/fail results
+- **Status:** done, blocked, or failed
+- **Open issues**
+
+Only then set the todo status and move to the next eligible task.
+
+## 6. Failure and blocker handling
+
+- A stalled worker is handled through the supervision and takeover process, not by repeatedly
+  relaunching it.
+- Retry a failed validation at most twice, and only after identifying the cause and changing the
+  approach.
+- Do not silently skip, merge, or reorder planned tasks. If a task is blocked, mark its dependent
+  tasks blocked with the blocker named; continue only with independent tasks if doing so preserves
+  the plan's required order and outcomes.
+- Do not report partial work as complete. Keep evidence for failures in the task report.
+
+## 7. Final verification and summary
+
+When all tasks have a terminal status:
+
+1. Re-run the relevant validation commands for all changed areas, including accounting checks where
+   applicable.
+2. Compare the final task-related changes with the recorded baseline using `rtk git status
+--short` and targeted `rtk git diff` inspection. Preserve and identify pre-existing changes.
+3. Report counts and task names by status; each task's worker, supervision, and takeover/nudge
+   history; key files; exact validation results; and remaining blockers or risks.
+4. If every task passes, report the plan complete. Keep it under
+   `docs/copilot_plans/features/`; do not move it to another directory or change roadmap status.
+
+Never claim success without evidence from an executed check.

@@ -37,5 +37,5 @@ roadmap source.
 Reusable task guidance lives in `.github/skills/`. OpenCode agent profiles are in
 `.opencode/agents/`, and Copilot agent profiles are in `.github/agents/`; corresponding profiles
 share the same skill and purpose. See [docs/ai-workflows.md](docs/ai-workflows.md) for the catalog
-and usage. The feature planner writes only planning artifacts under
+and usage. The planner writes only planning artifacts under
 `docs/copilot_plans/features/<feature-slug>/` unless the user explicitly requests implementation.
