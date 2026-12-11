@@ -42,6 +42,25 @@ orchestrator remains accountable for every result.
 If the plan conflicts with repository rules, durable accounting assumptions, or itself, investigate
 the relevant source first. If the conflict remains unresolved, stop and ask the user before editing.
 
+For plans under `docs/copilot_plans/new/`, complete a read-only preflight before changing status or
+starting implementation:
+
+- Confirm every task listed in the plan links to exactly one existing task file, each task links
+  back to the selected plan, and every prerequisite-task link resolves.
+- Compare prerequisite links in the plan and task files; confirm task identifiers are unique and
+  the combined dependency graph has no cycles.
+- Confirm each acceptance criterion maps to task file(s) and their verification sections, and
+  review the plan's checklist for unresolved gaps.
+- Treat linked tasks in other plans as external prerequisites, not as extra deliverables in the
+  selected plan. Read their persisted statuses. If an external prerequisite is not `done`, ask
+  whether to switch to that plan or leave the dependent task blocked; do not silently expand scope
+  or proceed as if the dependency were satisfied.
+
+If links, dependencies, or acceptance-criteria mappings are missing or inconsistent, stop and ask
+the user how to resolve them before editing plan/task status or product files. Legacy plans under
+`docs/copilot_plans/features/` may not use this metadata; derive their dependencies from the plan
+and task content without rewriting planning content.
+
 ## 2. Track persisted status, tasks, and dependencies
 
 - Keep status in both the selected plan/task artifacts and session state. Plan statuses are
@@ -50,9 +69,12 @@ the relevant source first. If the conflict remains unresolved, stop and ask the 
   absent, add only the required status field. Initialize tasks as `pending` and the plan as
   `planned` unless an explicit status already exists. Never infer `completed` from missing
   metadata.
-- Add each task to the session `todos` table and use the existing `todo_deps` table for
-  dependencies; insert all referenced todos before inserting dependency rows. At every status
-  transition, persist the same task status in its artifact and session todo.
+- Add each task in the selected plan to the session `todos` table and use the existing `todo_deps`
+  table for dependencies between those tasks; insert all referenced todos before inserting
+  dependency rows. Do not add external-plan tasks to the selected plan's todos. A completed
+  external prerequisite is satisfied from its task-file status; an incomplete one remains a
+  blocker until the user chooses the upstream plan or the prerequisite is completed separately.
+  At every status transition, persist the same task status in its artifact and session todo.
 - Before implementation begins, set the plan and the task being started to `in_progress` in their
   artifacts and set the matching todo to `in_progress`. Keep the plan `planned` until implementation
   begins.
@@ -67,7 +89,8 @@ the relevant source first. If the conflict remains unresolved, stop and ask the 
 - Limit edits to status metadata and, for a blocked task, its blocker explanation. All other plan
   and task content remains read-only during implementation.
 - Implement tasks strictly one at a time in ascending plan order. A task may start only after all
-  its dependencies are `done`. Do not run independent tasks in parallel.
+  its in-plan dependencies are `done` and its external task-file prerequisites are `done`. Do not
+  run independent tasks in parallel.
 - Pass completed dependency outcomes and relevant implementation details to later workers.
 
 ## 3. Choose and announce the worker
@@ -97,9 +120,10 @@ Before each worker launch, tell the user:
 **Reason:** why its profile fits  
 **Scope:** expected packages/files
 
-Give the worker the task file, acceptance criteria, relevant paths and repository rules, completed
-dependency outcomes, expected file scope, and the narrow validation command. Ask it to preserve
-unrelated work and report changed files, validation results, and remaining concerns.
+Give the worker the task file, its linked acceptance criterion/criteria, relevant paths and
+repository rules, completed in-plan and external dependency outcomes, expected file scope, and the
+narrow validation command. Ask it to preserve unrelated work and report changed files, validation
+results, and remaining concerns.
 
 ## 4. Delegate and supervise
 
@@ -144,6 +168,9 @@ After a worker finishes or a takeover is complete:
 6. Update directly related user documentation and ADR/schema/data-dictionary/roadmap artifacts only
    when required by the task and repository rules. In plan/task files, change only status metadata
    and a blocked task's required blocker explanation; do not change other planning content.
+7. For plans with acceptance-criteria traceability, record evidence against the criteria covered
+   by the completed task. A criterion spanning multiple tasks is satisfied only after every linked
+   task is `done` and its required verification has passed.
 
 Before these changes, stop and ask the user for approval: a durable schema/migration change, a new
 dependency, or a breaking public contract change. Follow the established migration, compatibility,
@@ -177,6 +204,8 @@ When all tasks have a terminal status:
 
 1. Re-run the relevant validation commands for all changed areas, including accounting checks where
    applicable.
+   For new plans, confirm all acceptance criteria have evidence from their mapped tasks and that
+   every external prerequisite used by completed work was already `done`.
 2. Compare the final task-related changes with the recorded baseline using `rtk git status
 --short` and targeted `rtk git diff` inspection. Preserve and identify pre-existing changes.
 3. Report counts and task names by status; each task's worker, supervision, and takeover/nudge

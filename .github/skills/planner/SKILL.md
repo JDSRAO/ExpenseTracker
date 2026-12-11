@@ -23,7 +23,9 @@ change roadmap status.
    Do not add complexity merely to produce alternatives.
 3. Before writing any files, present a draft in chat containing scope, exclusions, assumptions,
    architecture, key decisions, ordered tasks and dependencies, risks, open questions, and
-   acceptance criteria. Ask the user to approve or request changes using `ask_user`.
+   acceptance criteria. Include a short review checklist confirming that scope and open decisions
+   are clear, tasks cover the acceptance criteria, dependencies are understood, and risks are
+   surfaced. Ask the user to approve or request changes using `ask_user`.
 4. Apply requested draft changes and repeat approval for changes that materially affect the design.
    Persist only after explicit approval. A request to brainstorm or discuss options alone is not
    approval to create files.
@@ -96,11 +98,18 @@ Use a concise, stable folder slug for `<plan-folder>`. The plan must include a p
 - End-to-end UX flow and all important states when the feature has UI.
 - Risks, failure/recovery cases, privacy/offline implications, and accessibility concerns.
 - Ordered task list with actual dependencies, safe parallel groups, and feature-level acceptance
-  criteria. Explain why each dependency exists; keep independent work independent.
+  criteria. Link every task entry directly to its task file using a plan-relative Markdown link
+  (for example, `[001 - Add transaction service](tasks/001-add-transaction-service.md)`).
+  Explain why each dependency exists; keep independent work independent.
+- A traceability table mapping each uniquely identified acceptance criterion to one or more task
+  links and the verification that will demonstrate it is met.
 
 Each task file is independently actionable and includes:
 
 - Goal, scope, prerequisites/dependencies, and verified files or packages to inspect.
+- A relative link back to the main plan (`../plan.md`) and relative links to each prerequisite
+  task file (for example, `[001 - Define the contract](001-define-the-contract.md)`). State
+  explicitly when it has no prerequisites.
 - Concrete outcomes and invariants, focused tests and exact repository commands, relevant docs
   updates, and checkable completion criteria.
 - Clear boundaries; avoid tasks that are tiny, redundant, or ambiguous. Mark parallelizable tasks
@@ -117,5 +126,11 @@ Each task file is independently actionable and includes:
   plan without reviewing it and preserving relevant work.
 - Use repository conventions and exact existing commands; never claim an unverified command was
   run.
+- Before approval, check that task IDs and filenames are unique, planned task and prerequisite
+  links point to the intended files, dependencies agree between `plan.md` and the task files, the
+  dependency graph has no cycles, and each acceptance criterion maps to at least one task and
+  verification. After creating the approved files, verify every plan/task link resolves; fix any
+  broken link or inconsistency before finishing.
 - After approval, create only the agreed plan and task files in the new plan folder. Finish with
-  links to them and call out unresolved decisions or risks explicitly.
+  links to them and call out unresolved decisions or risks explicitly. Before finishing, verify
+  every task listed in `plan.md` links to the corresponding task file.

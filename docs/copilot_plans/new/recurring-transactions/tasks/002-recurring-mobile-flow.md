@@ -2,11 +2,15 @@
 
 **Status:** pending
 
+**Plan:** [Recurring transactions](../plan.md)
+
 ## Goal and scope
 Add accessible rule creation, preview, pause/resume/end, and generated-history review.
 
 ## Dependencies and files to inspect
 Depends on `001-recurrence-policy-and-service`. Inspect mobile entry/detail screens, navigation, and date picker helpers.
+
+**Prerequisite task files:** [001 - Recurrence policy and service](001-recurrence-policy-and-service.md).
 
 ## Outcomes and invariants
 Show next occurrences, end conditions, timezone/local date, missed-date policy, generation status, and actionable errors. Require confirmation before ending a rule; historical generated records remain immutable.

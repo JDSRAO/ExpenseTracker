@@ -18,6 +18,19 @@ Choose account/date, enter statement balance, review included activity/differenc
 Never alter or delete posted entries to force a match. Resolve whether reconciled status is reversible and how adjustments are represented. Acceptance: ledger balance and statement difference are reproducible.
 
 ## Tasks and dependencies
-1. `001-reconciliation-service` — depends on account activity/balance.
-2. `002-reconciliation-ui-and-tests` — depends on task 1.
+1. [001 - Reconciliation service](tasks/001-reconciliation-service.md) — depends on account activity/balance; prerequisite task files: [001 - Account lifecycle](../account-management/tasks/001-account-lifecycle.md).
+2. [002 - Reconciliation UI](tasks/002-reconciliation-ui-and-tests.md) — depends on [001 - Reconciliation service](tasks/001-reconciliation-service.md); prerequisite task files: [001 - Reconciliation service](tasks/001-reconciliation-service.md).
 
+
+## Acceptance-criteria traceability
+
+| Criterion | Task(s) | Verification |
+| --- | --- | --- |
+| AC-01: Ledger balance and statement difference are reproducible. | [001 - Reconciliation service](tasks/001-reconciliation-service.md); [002 - Reconciliation UI](tasks/002-reconciliation-ui-and-tests.md) | Verification sections: [001 - Reconciliation service verification](tasks/001-reconciliation-service.md#verification-and-docs); [002 - Reconciliation UI verification](tasks/002-reconciliation-ui-and-tests.md#verification-and-docs). |
+
+## Review checklist
+
+- [x] Scope, exclusions, assumptions, and open decisions are visible.
+- [x] Acceptance criteria map to task files and their verification steps.
+- [x] Task links resolve, dependencies agree, and the task graph is acyclic.
+- [x] Risks and recovery concerns are visible; unresolved decisions remain explicit.

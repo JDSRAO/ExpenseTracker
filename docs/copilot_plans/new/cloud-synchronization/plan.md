@@ -18,6 +18,19 @@ Bootstrap, queue local changes, push in dependency order, pull by cursor, apply 
 Server/provider/hosting and rollout require approval. Posted finance data is never timestamp-overwritten; use correction operations. Acceptance: sync is idempotent, resumable, and tested against retries/conflicts.
 
 ## Tasks and dependencies
-1. `001-sync-provider-protocol-decision` — prerequisite.
-2. `002-provider-adapter-and-atomic-apply` — depends on decision, durable local queue, and conflict contract.
+1. [001 - Sync provider decision](tasks/001-sync-provider-protocol-decision.md) — prerequisite; prerequisite task files: none (independent of other planned tasks); any external approval or policy gate remains as stated.
+2. [002 - Provider adapter and atomic apply](tasks/002-provider-adapter-and-atomic-apply.md) — depends on decision, durable local queue, and conflict-state contract; prerequisite task files: [001 - Sync provider decision](tasks/001-sync-provider-protocol-decision.md), [002 - Durable queue adapter](../durable-local-sync-queue/tasks/002-queue-adapter-and-invariants.md), [001 - Conflict state contract](../conflict-resolution-ux/tasks/001-conflict-state-contract.md).
 
+
+## Acceptance-criteria traceability
+
+| Criterion | Task(s) | Verification |
+| --- | --- | --- |
+| AC-01: Sync is idempotent, resumable, and tested against retries/conflicts. | [001 - Sync provider decision](tasks/001-sync-provider-protocol-decision.md); [002 - Provider adapter and atomic apply](tasks/002-provider-adapter-and-atomic-apply.md) | Verification sections: [001 - Sync provider decision verification](tasks/001-sync-provider-protocol-decision.md#verification-and-docs); [002 - Provider adapter and atomic apply verification](tasks/002-provider-adapter-and-atomic-apply.md#verification-and-docs). |
+
+## Review checklist
+
+- [x] Scope, exclusions, assumptions, and open decisions are visible.
+- [x] Acceptance criteria map to task files and their verification steps.
+- [x] Task links resolve, dependencies agree, and the task graph is acyclic.
+- [x] Risks and recovery concerns are visible; unresolved decisions remain explicit.

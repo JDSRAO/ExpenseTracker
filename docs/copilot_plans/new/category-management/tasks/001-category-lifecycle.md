@@ -2,11 +2,15 @@
 
 **Status:** pending
 
+**Plan:** [Category management](../plan.md)
+
 ## Goal and scope
 Build offline category create/edit/archive screens using the existing repository contract.
 
 ## Dependencies and files to inspect
 No feature-plan dependency. Inspect `packages/domain/src/models.ts`, `packages/database/src/types.ts`, `apps/mobile/src/data/sqliteRepository.ts`, and mobile navigation/screens.
+
+**Prerequisite task files:** None (independent of other planned tasks); any external approval or policy gate remains as stated above.
 
 ## Outcomes and invariants
 Support income/expense type, parent, active state, accessible colors/icons, and default category editing. Provide validation and loading/empty/error/success states. Archive, never erase, categories referenced by history.

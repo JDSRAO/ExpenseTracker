@@ -18,6 +18,19 @@ Select locally, map explicitly, preview all rows, review errors/duplicates, conf
 Use atomic or idempotent bounded batches as the existing contract permits; keep stable batch/source-row IDs and audit. Acceptance: every input row has an explicit outcome and retries do not duplicate journals.
 
 ## Tasks and dependencies
-1. `001-import-commit-contract` — depends on account/category mapping availability.
-2. `002-guided-mobile-import` — depends on task 1.
+1. [001 - Import commit contract](tasks/001-import-commit-contract.md) — depends on account/category mapping availability; prerequisite task files: [001 - Account lifecycle](../account-management/tasks/001-account-lifecycle.md), [001 - Category lifecycle](../category-management/tasks/001-category-lifecycle.md).
+2. [002 - Guided mobile import](tasks/002-guided-mobile-import.md) — depends on [001 - Import commit contract](tasks/001-import-commit-contract.md); prerequisite task files: [001 - Import commit contract](tasks/001-import-commit-contract.md).
 
+
+## Acceptance-criteria traceability
+
+| Criterion | Task(s) | Verification |
+| --- | --- | --- |
+| AC-01: Every input row has an explicit outcome and retries do not duplicate journals. | [001 - Import commit contract](tasks/001-import-commit-contract.md); [002 - Guided mobile import](tasks/002-guided-mobile-import.md) | Verification sections: [001 - Import commit contract verification](tasks/001-import-commit-contract.md#verification-and-docs); [002 - Guided mobile import verification](tasks/002-guided-mobile-import.md#verification-and-docs). |
+
+## Review checklist
+
+- [x] Scope, exclusions, assumptions, and open decisions are visible.
+- [x] Acceptance criteria map to task files and their verification steps.
+- [x] Task links resolve, dependencies agree, and the task graph is acyclic.
+- [x] Risks and recovery concerns are visible; unresolved decisions remain explicit.

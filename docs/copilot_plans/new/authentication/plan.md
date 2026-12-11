@@ -18,6 +18,19 @@ Design opt-in sign-in, offline access, session expiration, sign-out, recovery, a
 Provider, identity model, and data retention on sign-out require approval through a decision/ADR task. Acceptance: core local workflows remain usable without authentication.
 
 ## Tasks and dependencies
-1. `001-auth-provider-and-data-ownership-decision` — prerequisite.
-2. `002-auth-integration-and-recovery` — blocked until task 1 is approved.
+1. [001 - Authentication decision](tasks/001-auth-provider-and-data-ownership-decision.md) — prerequisite; prerequisite task files: none (independent of other planned tasks); any external approval or policy gate remains as stated.
+2. [002 - Authentication integration](tasks/002-auth-integration-and-recovery.md) — blocked until [001 - Authentication decision](tasks/001-auth-provider-and-data-ownership-decision.md) is approved; prerequisite task files: [001 - Authentication decision](tasks/001-auth-provider-and-data-ownership-decision.md).
 
+
+## Acceptance-criteria traceability
+
+| Criterion | Task(s) | Verification |
+| --- | --- | --- |
+| AC-01: Core local workflows remain usable without authentication. | [001 - Authentication decision](tasks/001-auth-provider-and-data-ownership-decision.md); [002 - Authentication integration](tasks/002-auth-integration-and-recovery.md) | Verification sections: [001 - Authentication decision verification](tasks/001-auth-provider-and-data-ownership-decision.md#verification-and-docs); [002 - Authentication integration verification](tasks/002-auth-integration-and-recovery.md#verification-and-docs). |
+
+## Review checklist
+
+- [x] Scope, exclusions, assumptions, and open decisions are visible.
+- [x] Acceptance criteria map to task files and their verification steps.
+- [x] Task links resolve, dependencies agree, and the task graph is acyclic.
+- [x] Risks and recovery concerns are visible; unresolved decisions remain explicit.

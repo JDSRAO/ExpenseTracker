@@ -18,6 +18,19 @@ Create/edit/archive with amount/currency/period/category; show ledger-derived ac
 Use documented refund policy choices and preserve stable period boundaries. Acceptance: totals include expense splits/refunds only and match reports.
 
 ## Tasks and dependencies
-1. `001-budget-storage-and-period-contract` — depends on category/split/refund semantics.
-2. `002-budget-management-and-read-model` — depends on task 1.
+1. [001 - Budget storage and period contract](tasks/001-budget-storage-and-period-contract.md) — depends on category/split/refund semantics; prerequisite task files: [001 - Category lifecycle](../category-management/tasks/001-category-lifecycle.md), [001 - Split entry contract](../split-transactions/tasks/001-split-entry-contract.md), [001 - Refund links and posting](../refunds-corrections/tasks/001-refund-links-and-atomic-posting.md).
+2. [002 - Budget management and read model](tasks/002-budget-management-and-read-model.md) — depends on [001 - Budget storage and period contract](tasks/001-budget-storage-and-period-contract.md); prerequisite task files: [001 - Budget storage and period contract](tasks/001-budget-storage-and-period-contract.md).
 
+
+## Acceptance-criteria traceability
+
+| Criterion | Task(s) | Verification |
+| --- | --- | --- |
+| AC-01: Budget totals include expense splits/refunds only and match reports. | [001 - Budget storage and period contract](tasks/001-budget-storage-and-period-contract.md); [002 - Budget management and read model](tasks/002-budget-management-and-read-model.md) | Verification sections: [001 - Budget storage and period contract verification](tasks/001-budget-storage-and-period-contract.md#verification-and-docs); [002 - Budget management and read model verification](tasks/002-budget-management-and-read-model.md#verification-and-docs). |
+
+## Review checklist
+
+- [x] Scope, exclusions, assumptions, and open decisions are visible.
+- [x] Acceptance criteria map to task files and their verification steps.
+- [x] Task links resolve, dependencies agree, and the task graph is acyclic.
+- [x] Risks and recovery concerns are visible; unresolved decisions remain explicit.

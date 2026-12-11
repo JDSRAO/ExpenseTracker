@@ -18,6 +18,19 @@ Select report/range/filters/format, preview summary, create local file, share/sa
 Choose maintained Expo-compatible libraries after checking platform support/licensing. Acceptance: export totals match source report and file errors are explicit.
 
 ## Tasks and dependencies
-1. `001-export-format-and-library-decision` — depends on report contract.
-2. `002-export-adapters-and-mobile-flow` — depends on task 1.
+1. [001 - Export format decision](tasks/001-export-format-and-library-decision.md) — depends on report contract; prerequisite task files: [001 - Report coverage and parameters](../advanced-reports-dashboard/tasks/001-report-coverage-and-parameters.md).
+2. [002 - Export adapters and mobile flow](tasks/002-export-adapters-and-mobile-flow.md) — depends on [001 - Export format decision](tasks/001-export-format-and-library-decision.md); prerequisite task files: [001 - Export format decision](tasks/001-export-format-and-library-decision.md), [001 - Report coverage and parameters](../advanced-reports-dashboard/tasks/001-report-coverage-and-parameters.md).
 
+
+## Acceptance-criteria traceability
+
+| Criterion | Task(s) | Verification |
+| --- | --- | --- |
+| AC-01: Export totals match the source report and file errors are explicit. | [001 - Export format decision](tasks/001-export-format-and-library-decision.md); [002 - Export adapters and mobile flow](tasks/002-export-adapters-and-mobile-flow.md) | Verification sections: [001 - Export format decision verification](tasks/001-export-format-and-library-decision.md#verification-and-docs); [002 - Export adapters and mobile flow verification](tasks/002-export-adapters-and-mobile-flow.md#verification-and-docs). |
+
+## Review checklist
+
+- [x] Scope, exclusions, assumptions, and open decisions are visible.
+- [x] Acceptance criteria map to task files and their verification steps.
+- [x] Task links resolve, dependencies agree, and the task graph is acyclic.
+- [x] Risks and recovery concerns are visible; unresolved decisions remain explicit.

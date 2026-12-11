@@ -18,6 +18,19 @@ Validate unique usable names/codes and preserve inactive modes in transaction hi
 Keep modes independent from accounts, currencies, and ledger rules. Acceptance: custom modes are manageable offline, existing transactions retain their mode, and mode selection has no accounting effect.
 
 ## Tasks and dependencies
-1. `001-payment-mode-ui` — independent.
-2. `002-entry-integration-and-verification` — depends on task 1.
+1. [001 - Payment mode UI](tasks/001-payment-mode-ui.md) — independent; prerequisite task files: none (independent of other planned tasks); any external approval or policy gate remains as stated.
+2. [002 - Entry integration](tasks/002-entry-integration-and-verification.md) — depends on [001 - Payment mode UI](tasks/001-payment-mode-ui.md); prerequisite task files: [001 - Payment mode UI](tasks/001-payment-mode-ui.md).
 
+
+## Acceptance-criteria traceability
+
+| Criterion | Task(s) | Verification |
+| --- | --- | --- |
+| AC-01: Custom modes are manageable offline, existing transactions retain their mode, and mode selection has no accounting effect. | [001 - Payment mode UI](tasks/001-payment-mode-ui.md); [002 - Entry integration](tasks/002-entry-integration-and-verification.md) | Verification sections: [001 - Payment mode UI verification](tasks/001-payment-mode-ui.md#verification-and-docs); [002 - Entry integration verification](tasks/002-entry-integration-and-verification.md#verification-and-docs). |
+
+## Review checklist
+
+- [x] Scope, exclusions, assumptions, and open decisions are visible.
+- [x] Acceptance criteria map to task files and their verification steps.
+- [x] Task links resolve, dependencies agree, and the task graph is acyclic.
+- [x] Risks and recovery concerns are visible; unresolved decisions remain explicit.

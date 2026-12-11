@@ -2,11 +2,15 @@
 
 **Status:** pending
 
+**Plan:** [Bank-specific import adapters](../plan.md)
+
 ## Goal and scope
 Implement the approved adapters as proposals over the generic import workflow.
 
 ## Dependencies and files to inspect
 Depends on `001-format-selection-and-contract-tests`.
+
+**Prerequisite task files:** [001 - Select formats and test contracts](001-format-selection-and-contract-tests.md).
 
 ## Outcomes and invariants
 Adapters identify columns/conventions only; the user confirms account/category/currency and all rows still pass shared validation, duplicate detection, audit, and idempotent import.

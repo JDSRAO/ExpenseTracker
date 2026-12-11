@@ -18,6 +18,19 @@ Select Android/iOS test tooling and CI/device availability after inspecting curr
 Document repeatable E2E setup/commands; critical journeys assert persisted ledger outcomes and failure recovery on fresh databases.
 
 ## Tasks and dependencies
-1. `001-e2e-tooling-and-journey-contract` — independent discovery.
-2. `002-device-journeys-and-ci` — depends on task 1 and target feature flows.
+1. [001 - E2E tooling and journeys](tasks/001-e2e-tooling-and-journey-contract.md) — independent discovery; prerequisite task files: none (independent of other planned tasks); any external approval or policy gate remains as stated.
+2. [002 - Device journeys and CI](tasks/002-device-journeys-and-ci.md) — depends on [001 - E2E tooling and journeys](tasks/001-e2e-tooling-and-journey-contract.md) and target feature flows; prerequisite task files: [001 - E2E tooling and journeys](tasks/001-e2e-tooling-and-journey-contract.md), [002 - Opening balances and verification](../account-management/tasks/002-opening-balances-and-verification.md), [002 - Transfer UI](../transfers-fees-fx/tasks/002-transfer-ui-and-validation.md), [002 - Refund and correction UI](../refunds-corrections/tasks/002-refund-correction-ui-and-verification.md), [002 - Card entry and history](../basic-card-purchase-repayment/tasks/002-card-entry-and-history.md), [002 - Guided mobile import](../guided-csv-import/tasks/002-guided-mobile-import.md), [002 - Settings backup and restore](../backup-restore-workflow/tasks/002-settings-flow-and-restore-tests.md).
 
+
+## Acceptance-criteria traceability
+
+| Criterion | Task(s) | Verification |
+| --- | --- | --- |
+| AC-01: Repeatable E2E setup/commands are documented; critical journeys assert persisted ledger outcomes and failure recovery on fresh databases. | [001 - E2E tooling and journeys](tasks/001-e2e-tooling-and-journey-contract.md); [002 - Device journeys and CI](tasks/002-device-journeys-and-ci.md) | Verification sections: [001 - E2E tooling and journeys verification](tasks/001-e2e-tooling-and-journey-contract.md#verification-and-docs); [002 - Device journeys and CI verification](tasks/002-device-journeys-and-ci.md#verification-and-docs). |
+
+## Review checklist
+
+- [x] Scope, exclusions, assumptions, and open decisions are visible.
+- [x] Acceptance criteria map to task files and their verification steps.
+- [x] Task links resolve, dependencies agree, and the task graph is acyclic.
+- [x] Risks and recovery concerns are visible; unresolved decisions remain explicit.

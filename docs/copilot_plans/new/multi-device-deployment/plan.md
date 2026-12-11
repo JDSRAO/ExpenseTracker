@@ -18,6 +18,19 @@ Sign in on a new device, validate/bootstrap snapshot, sync queued operations, ha
 Supported device count/platform and device revocation policy require approval. Acceptance: device enrollment/removal preserves stable IDs and all financial records remain auditable.
 
 ## Tasks and dependencies
-1. `001-device-lifecycle-and-bootstrap-design` — depends on auth and sync decisions.
-2. `002-multi-device-validation` — depends on task 1 and conflict UX.
+1. [001 - Device lifecycle and bootstrap](tasks/001-device-lifecycle-and-bootstrap-design.md) — depends on auth and sync decisions; prerequisite task files: [001 - Authentication decision](../authentication/tasks/001-auth-provider-and-data-ownership-decision.md), [001 - Sync provider decision](../cloud-synchronization/tasks/001-sync-provider-protocol-decision.md), [001 - Conflict state contract](../conflict-resolution-ux/tasks/001-conflict-state-contract.md).
+2. [002 - Multi-device validation](tasks/002-multi-device-validation.md) — depends on [001 - Device lifecycle and bootstrap](tasks/001-device-lifecycle-and-bootstrap-design.md) and conflict UX; prerequisite task files: [001 - Device lifecycle and bootstrap](tasks/001-device-lifecycle-and-bootstrap-design.md), [002 - Conflict review UI](../conflict-resolution-ux/tasks/002-conflict-review-ui-and-tests.md).
 
+
+## Acceptance-criteria traceability
+
+| Criterion | Task(s) | Verification |
+| --- | --- | --- |
+| AC-01: Device enrollment/removal preserves stable IDs and all financial records remain auditable. | [001 - Device lifecycle and bootstrap](tasks/001-device-lifecycle-and-bootstrap-design.md); [002 - Multi-device validation](tasks/002-multi-device-validation.md) | Verification sections: [001 - Device lifecycle and bootstrap verification](tasks/001-device-lifecycle-and-bootstrap-design.md#verification-and-docs); [002 - Multi-device validation verification](tasks/002-multi-device-validation.md#verification-and-docs). |
+
+## Review checklist
+
+- [x] Scope, exclusions, assumptions, and open decisions are visible.
+- [x] Acceptance criteria map to task files and their verification steps.
+- [x] Task links resolve, dependencies agree, and the task graph is acyclic.
+- [x] Risks and recovery concerns are visible; unresolved decisions remain explicit.

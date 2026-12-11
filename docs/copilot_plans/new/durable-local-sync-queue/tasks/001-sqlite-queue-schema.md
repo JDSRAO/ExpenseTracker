@@ -2,11 +2,15 @@
 
 **Status:** pending
 
+**Plan:** [Durable local sync queue](../plan.md)
+
 ## Goal and scope
 Persist pending operation and retry metadata through additive SQLite migration(s).
 
 ## Dependencies and files to inspect
 No feature-plan dependency. Inspect `packages/sync-contracts/src/index.ts`, `packages/database/src/migrations.ts`, repository operation-log methods, and schema guide.
+
+**Prerequisite task files:** None (independent of other planned tasks); any external approval or policy gate remains as stated above.
 
 ## Outcomes and invariants
 Store stable operation/idempotency/client/entity IDs, schema/revision/dependencies, retry/block state, and timestamps. Enforce workspace scope, uniqueness, append-only financial history, and dependency references where appropriate.

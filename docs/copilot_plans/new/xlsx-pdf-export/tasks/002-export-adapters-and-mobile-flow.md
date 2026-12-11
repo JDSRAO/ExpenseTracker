@@ -2,11 +2,15 @@
 
 **Status:** pending
 
+**Plan:** [XLSX and PDF export](../plan.md)
+
 ## Goal and scope
 Implement offline XLSX/PDF adapters and a mobile export/share workflow.
 
 ## Dependencies and files to inspect
 Depends on `001-export-format-and-library-decision` and stable reporting contract.
+
+**Prerequisite task files:** [001 - Export format decision](001-export-format-and-library-decision.md); [001 - Report coverage and parameters](../../advanced-reports-dashboard/tasks/001-report-coverage-and-parameters.md).
 
 ## Outcomes and invariants
 Generate workbook/PDF from report DTOs, preserve exact values and filter metadata, handle no data and file/share failures, and expose progress/cancellation where supported.

@@ -18,6 +18,19 @@ Purchases select expense allocations and linked liability; repayments select fun
 Card state derives from linked liability postings. Preserve partial repayment and correction semantics. Acceptance: purchase increases liability/expense; repayment reduces liability and is excluded from expense/budget.
 
 ## Tasks and dependencies
-1. `001-card-ledger-integration` — depends on account management.
-2. `002-card-entry-and-history` — depends on task 1.
+1. [001 - Card ledger integration](tasks/001-card-ledger-integration.md) — depends on account management; prerequisite task files: [001 - Account lifecycle](../account-management/tasks/001-account-lifecycle.md).
+2. [002 - Card entry and history](tasks/002-card-entry-and-history.md) — depends on [001 - Card ledger integration](tasks/001-card-ledger-integration.md); prerequisite task files: [001 - Card ledger integration](tasks/001-card-ledger-integration.md).
 
+
+## Acceptance-criteria traceability
+
+| Criterion | Task(s) | Verification |
+| --- | --- | --- |
+| AC-01: Purchases increase liability/expense; repayments reduce liability and are excluded from expense/budget. | [001 - Card ledger integration](tasks/001-card-ledger-integration.md); [002 - Card entry and history](tasks/002-card-entry-and-history.md) | Verification sections: [001 - Card ledger integration verification](tasks/001-card-ledger-integration.md#verification-and-docs); [002 - Card entry and history verification](tasks/002-card-entry-and-history.md#verification-and-docs). |
+
+## Review checklist
+
+- [x] Scope, exclusions, assumptions, and open decisions are visible.
+- [x] Acceptance criteria map to task files and their verification steps.
+- [x] Task links resolve, dependencies agree, and the task graph is acyclic.
+- [x] Risks and recovery concerns are visible; unresolved decisions remain explicit.

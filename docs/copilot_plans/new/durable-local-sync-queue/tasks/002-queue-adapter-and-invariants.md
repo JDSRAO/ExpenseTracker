@@ -2,11 +2,15 @@
 
 **Status:** pending
 
+**Plan:** [Durable local sync queue](../plan.md)
+
 ## Goal and scope
 Implement the `PendingSyncQueue` contract using SQLite and validate disabled-adapter behavior.
 
 ## Dependencies and files to inspect
 Depends on `001-sqlite-queue-schema`. Inspect sync adapter/queue tests and database repository APIs.
+
+**Prerequisite task files:** [001 - SQLite sync queue](001-sqlite-queue-schema.md).
 
 ## Outcomes and invariants
 Implement enqueue/peek/acknowledge/retry/block; maintain stable IDs and dependency order; errors must be explicit. Disabled push must not remove pending data or make a network request.

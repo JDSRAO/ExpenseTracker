@@ -18,6 +18,19 @@ Export confirms destination and unencrypted status. Restore selects file, valida
 No encryption claim; no overwrite before successful validation. Each new durable feature must extend backup coverage. Acceptance: restore is atomic and failed restores preserve the active dataset.
 
 ## Tasks and dependencies
-1. `001-backup-file-boundary` — independent of feature plans, but coordinate schema coverage.
-2. `002-settings-flow-and-restore-tests` — depends on task 1.
+1. [001 - Backup file boundary](tasks/001-backup-file-boundary.md) — independent of feature plans, but coordinate schema coverage; prerequisite task files: none (independent of other planned tasks); any external approval or policy gate remains as stated.
+2. [002 - Settings backup and restore](tasks/002-settings-flow-and-restore-tests.md) — depends on [001 - Backup file boundary](tasks/001-backup-file-boundary.md); prerequisite task files: [001 - Backup file boundary](tasks/001-backup-file-boundary.md).
 
+
+## Acceptance-criteria traceability
+
+| Criterion | Task(s) | Verification |
+| --- | --- | --- |
+| AC-01: Restore is atomic and failed restores preserve the active dataset. | [001 - Backup file boundary](tasks/001-backup-file-boundary.md); [002 - Settings backup and restore](tasks/002-settings-flow-and-restore-tests.md) | Verification sections: [001 - Backup file boundary verification](tasks/001-backup-file-boundary.md#verification-and-docs); [002 - Settings backup and restore verification](tasks/002-settings-flow-and-restore-tests.md#verification-and-docs). |
+
+## Review checklist
+
+- [x] Scope, exclusions, assumptions, and open decisions are visible.
+- [x] Acceptance criteria map to task files and their verification steps.
+- [x] Task links resolve, dependencies agree, and the task graph is acyclic.
+- [x] Risks and recovery concerns are visible; unresolved decisions remain explicit.
