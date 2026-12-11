@@ -1,7 +1,8 @@
 import type { PropsWithChildren, ReactNode } from "react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  AccessibilityInfo,
   Animated,
   Easing,
   Pressable,
@@ -37,6 +38,7 @@ export function AppText({
         fontSize: sizes[variant],
         fontWeight: variant === "body" || variant === "caption" ? "500" : "700",
         lineHeight: sizes[variant] * 1.3,
+        letterSpacing: variant === "caption" ? 0.3 : variant === "title" ? -0.8 : -0.2,
       }}
     >
       {children}
@@ -73,30 +75,50 @@ export function Card({
   children,
   style,
   accessibilityLabel,
+  delay = 0,
 }: PropsWithChildren<{
   style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
+  delay?: number;
 }>): React.JSX.Element {
   const { theme } = useTheme();
   const opacity = useRef(new Animated.Value(0)).current;
   const translateY = useRef(new Animated.Value(10)).current;
+  const [reduceMotion, setReduceMotion] = useState(false);
 
   useEffect(() => {
+    let mounted = true;
+    void AccessibilityInfo.isReduceMotionEnabled().then((enabled) => {
+      if (mounted) setReduceMotion(enabled);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (reduceMotion) {
+      opacity.setValue(1);
+      translateY.setValue(0);
+      return;
+    }
     Animated.parallel([
       Animated.timing(opacity, {
         toValue: 1,
         duration: 360,
+        delay,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
       Animated.timing(translateY, {
         toValue: 0,
         duration: 360,
+        delay,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
     ]).start();
-  }, [opacity, translateY]);
+  }, [delay, opacity, reduceMotion, translateY]);
 
   return (
     <Animated.View
@@ -109,10 +131,10 @@ export function Card({
           borderRadius: theme.radius.md,
           padding: theme.spacing.lg,
           shadowColor: theme.dark ? "#000000" : "#1B211D",
-          shadowOpacity: theme.dark ? 0.32 : 0.08,
-          shadowRadius: 14,
-          shadowOffset: { width: 0, height: 6 },
-          elevation: 3,
+          shadowOpacity: theme.dark ? 0.12 : 0.05,
+          shadowRadius: 8,
+          shadowOffset: { width: 0, height: 3 },
+          elevation: 1,
         },
         style,
         {
@@ -187,7 +209,9 @@ export function Field({
   const { theme } = useTheme();
   return (
     <View style={styles.field}>
-      <AppText variant="caption">{label}</AppText>
+      <AppText variant="caption" color={theme.colors.muted}>
+        {label}
+      </AppText>
       <TextInput
         {...inputProps}
         accessibilityLabel={label}
@@ -199,6 +223,8 @@ export function Field({
             color: theme.colors.text,
             backgroundColor: theme.colors.surface,
             borderColor: error ? theme.colors.danger : theme.colors.border,
+            borderRadius: theme.radius.md,
+            minHeight: 56,
           },
         ]}
       />
@@ -218,8 +244,21 @@ export function EmptyState({
   description: string;
   action?: ReactNode;
 }): React.JSX.Element {
+  const { theme } = useTheme();
   return (
-    <View accessibilityLiveRegion="polite" style={styles.empty}>
+    <View
+      accessibilityLiveRegion="polite"
+      style={[
+        styles.empty,
+        {
+          backgroundColor: theme.colors.surface,
+          borderColor: theme.colors.border,
+          borderRadius: theme.radius.lg,
+          borderWidth: 1,
+          marginVertical: theme.spacing.sm,
+        },
+      ]}
+    >
       <AppText variant="heading">{title}</AppText>
       <AppText variant="caption">{description}</AppText>
       {action}

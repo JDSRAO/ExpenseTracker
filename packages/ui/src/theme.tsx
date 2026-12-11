@@ -47,7 +47,7 @@ const darkColors: Theme["colors"] = {
   border: "#2A2926",
   primary: "#D6B36A",
   onPrimary: "#17130A",
-  success: "#A8C4AE",
+  success: "#C9CCD3",
   warning: "#E6B96A",
   danger: "#E68A80",
 };

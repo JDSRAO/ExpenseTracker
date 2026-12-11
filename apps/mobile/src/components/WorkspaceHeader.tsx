@@ -49,11 +49,32 @@ export function WorkspaceHeader({
           }}
         >
           <Row style={{ gap: 6 }}>
-            <MaterialCommunityIcons
-              name="briefcase-outline"
-              size={16}
-              color={theme.colors.text}
-            />
+            <View
+              style={{
+                width: 24,
+                height: 24,
+                borderRadius: 12,
+                alignItems: "center",
+                justifyContent: "center",
+                backgroundColor: theme.dark
+                  ? theme.colors.primary
+                  : theme.colors.surface,
+                borderWidth: theme.dark ? 0 : 1,
+                borderColor: theme.colors.border,
+              }}
+            >
+              <AppText
+                variant="caption"
+                color={theme.dark ? theme.colors.onPrimary : theme.colors.text}
+              >
+                {workspace.name
+                  .split(/\s+/)
+                  .map((part) => part[0])
+                  .join("")
+                  .slice(0, 2)
+                  .toUpperCase()}
+              </AppText>
+            </View>
             <AppText variant="caption">{workspace.name}</AppText>
             <MaterialCommunityIcons
               name="chevron-down"

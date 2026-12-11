@@ -41,6 +41,7 @@ export type DashboardView = {
     month: string;
     incomeLabel: string;
     expenseLabel: string;
+    netMinor: number;
   }[];
   recentTransactions: readonly TransactionView[];
 };

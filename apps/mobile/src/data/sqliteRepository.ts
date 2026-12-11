@@ -626,6 +626,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
           row.amount.converted.currency,
           row.amount.converted.scale,
         ),
+        netMinor: row.amount.converted.amountMinor,
       })),
       recentTransactions: recent,
     };

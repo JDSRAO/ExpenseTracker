@@ -24,6 +24,30 @@ export function TransactionRow({
         onPress={onPress}
       >
         <Row>
+          <View
+            accessibilityElementsHidden
+            importantForAccessibility="no"
+            style={{
+              width: 40,
+              height: 40,
+              borderRadius: 12,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: theme.colors.surfaceStrong,
+              borderWidth: 1,
+              borderColor: theme.colors.border,
+            }}
+          >
+            <AppText variant="caption">
+              {transaction.merchant
+                .trim()
+                .split(/\s+/)
+                .map((part) => part[0])
+                .join("")
+                .slice(0, 2)
+                .toUpperCase()}
+            </AppText>
+          </View>
           <View style={{ flex: 1 }}>
             <AppText>{transaction.merchant}</AppText>
             <AppText variant="caption">
