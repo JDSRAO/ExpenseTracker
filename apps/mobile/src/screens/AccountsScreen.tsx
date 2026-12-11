@@ -13,6 +13,7 @@ import { useCallback, useState } from "react";
 import { ActivityIndicator, Alert, ScrollView, View } from "react-native";
 import { WorkspaceHeader } from "../components/WorkspaceHeader";
 import {
+  ACCOUNT_CURRENCY_OPTIONS,
   ACCOUNT_CLASSIFICATION_OPTIONS,
   ACCOUNT_TYPE_OPTIONS,
   accountTypeLabel,
@@ -465,24 +466,32 @@ export function AccountsScreen(): React.JSX.Element {
                 )}
               </View>
             )}
-            <Field
-              label="Currency code"
-              value={draft.currency}
-              onChangeText={(value) => updateDraft("currency", value)}
-              placeholder="INR"
-              autoCapitalize="characters"
-              autoCorrect={false}
-              maxLength={3}
-              editable={editing === null}
-              {...(fieldErrors.currency === undefined
-                ? {}
-                : { error: fieldErrors.currency })}
-            />
-            {editing ? (
-              <AppText variant="caption">
-                Currency cannot be changed after account creation.
-              </AppText>
-            ) : null}
+            {editing === null ? (
+              <>
+                <DropdownField
+                  label="Currency code"
+                  options={ACCOUNT_CURRENCY_OPTIONS}
+                  selectedId={draft.currency}
+                  onSelect={(currency) => updateDraft("currency", currency)}
+                />
+                {fieldErrors.currency ? (
+                  <AppText
+                    accessibilityRole="alert"
+                    color={theme.colors.danger}
+                  >
+                    {fieldErrors.currency}
+                  </AppText>
+                ) : null}
+              </>
+            ) : (
+              <View>
+                <AppText variant="caption">Currency code</AppText>
+                <AppText>{draft.currency}</AppText>
+                <AppText variant="caption">
+                  Currency cannot be changed after account creation.
+                </AppText>
+              </View>
+            )}
             {formError ? (
               <AppText accessibilityRole="alert" color={theme.colors.danger}>
                 {formError}

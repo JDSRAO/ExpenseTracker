@@ -275,6 +275,7 @@ describe("AccountsScreen lifecycle", () => {
     if (!nameInput) throw new Error("Account name field was not rendered.");
     act(() => nameInput.props.onChangeText?.("Trip savings"));
     act(() => pressByLabel(root, "Choose Account type: Savings"));
+    act(() => pressByLabel(root, "Choose Currency code: USD"));
 
     await act(async () => {
       pressByLabel(root, "Create account");
@@ -285,7 +286,7 @@ describe("AccountsScreen lifecycle", () => {
       name: "Trip savings",
       type: "SAVINGS",
       classification: "ASSET",
-      currency: "INR",
+      currency: "USD",
     });
     expect(mocks.refresh).toHaveBeenCalledOnce();
   });
