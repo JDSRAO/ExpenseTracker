@@ -1,3 +1,9 @@
 packages:
   - "apps/*"
   - "packages/*"
+
+autoInstallPeers: false
+dedupePeerDependents: true
+
+overrides:
+  expo: "58.1.2"

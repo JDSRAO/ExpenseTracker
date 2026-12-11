@@ -7,7 +7,9 @@ import {
 } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { StatusBar } from "expo-status-bar";
-import { ActivityIndicator, View } from "react-native";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { Component, type ErrorInfo, type ReactNode } from "react";
 import type { RootStackParamList, TabsParamList } from "./navigation/types";
 import { AccountsScreen } from "./screens/AccountsScreen";
 import { BudgetsScreen } from "./screens/BudgetsScreen";
@@ -42,19 +44,67 @@ function Tabs(): React.JSX.Element {
         tabBarAccessibilityLabel: "Primary navigation",
       }}
     >
-      <Tab.Screen name="Dashboard" component={DashboardScreen} />
-      <Tab.Screen name="Transactions" component={TransactionsScreen} />
-      <Tab.Screen name="Budgets" component={BudgetsScreen} />
-      <Tab.Screen name="Accounts" component={AccountsScreen} />
-      <Tab.Screen name="Reports" component={ReportsScreen} />
-      <Tab.Screen name="Settings" component={SettingsScreen} />
+      <Tab.Screen
+        name="Dashboard"
+        component={DashboardScreen}
+        options={{
+          tabBarIcon: ({ color, size }) => (
+            <MaterialCommunityIcons name="view-dashboard-outline" size={size} color={color} />
+          ),
+        }}
+      />
+      <Tab.Screen
+        name="Transactions"
+        component={TransactionsScreen}
+        options={{
+          tabBarIcon: ({ color, size }) => (
+            <MaterialCommunityIcons name="swap-horizontal" size={size} color={color} />
+          ),
+        }}
+      />
+      <Tab.Screen
+        name="Budgets"
+        component={BudgetsScreen}
+        options={{
+          tabBarIcon: ({ color, size }) => (
+            <MaterialCommunityIcons name="chart-arc" size={size} color={color} />
+          ),
+        }}
+      />
+      <Tab.Screen
+        name="Accounts"
+        component={AccountsScreen}
+        options={{
+          tabBarIcon: ({ color, size }) => (
+            <MaterialCommunityIcons name="wallet-outline" size={size} color={color} />
+          ),
+        }}
+      />
+      <Tab.Screen
+        name="Reports"
+        component={ReportsScreen}
+        options={{
+          tabBarIcon: ({ color, size }) => (
+            <MaterialCommunityIcons name="chart-bar" size={size} color={color} />
+          ),
+        }}
+      />
+      <Tab.Screen
+        name="Settings"
+        component={SettingsScreen}
+        options={{
+          tabBarIcon: ({ color, size }) => (
+            <MaterialCommunityIcons name="cog-outline" size={size} color={color} />
+          ),
+        }}
+      />
     </Tab.Navigator>
   );
 }
 
 function AppNavigation(): React.JSX.Element {
   const { theme } = useTheme();
-  const { loading } = useFinance();
+  const { loading, error, retry } = useFinance();
   const navigationTheme = theme.dark
     ? {
         ...DarkTheme,
@@ -98,6 +148,52 @@ function AppNavigation(): React.JSX.Element {
       </View>
     );
   }
+  if (error) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 16,
+          paddingHorizontal: 24,
+          backgroundColor: theme.colors.background,
+        }}
+      >
+        <Text
+          style={{
+            color: theme.colors.text,
+            fontSize: 18,
+            fontWeight: "700",
+            textAlign: "center",
+          }}
+        >
+          Could not open the local database
+        </Text>
+        <Text
+          style={{
+            color: theme.colors.muted,
+            lineHeight: 20,
+            textAlign: "center",
+          }}
+        >
+          {error}
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          onPress={retry}
+          style={{
+            backgroundColor: theme.colors.primary,
+            borderRadius: 8,
+            paddingHorizontal: 18,
+            paddingVertical: 12,
+          }}
+        >
+          <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>Try again</Text>
+        </Pressable>
+      </View>
+    );
+  }
   return (
     <NavigationContainer theme={navigationTheme}>
       <StatusBar style={theme.dark ? "light" : "dark"} />
@@ -128,12 +224,59 @@ function AppNavigation(): React.JSX.Element {
   );
 }
 
-export default function App(): React.JSX.Element {
+function AppContent(): React.JSX.Element {
   return (
     <ThemeProvider>
       <FinanceProvider>
         <AppNavigation />
       </FinanceProvider>
     </ThemeProvider>
+  );
+}
+
+type ErrorBoundaryState = { error: Error | null };
+
+class AppErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryState> {
+  override state: ErrorBoundaryState = { error: null };
+
+  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+    return { error };
+  }
+
+  override componentDidCatch(error: Error, info: ErrorInfo): void {
+    console.error("Expense Tracker startup failed", error, info.componentStack);
+  }
+
+  override render(): ReactNode {
+    if (this.state.error) {
+      return (
+        <View
+          style={{
+            flex: 1,
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 12,
+            paddingHorizontal: 24,
+            backgroundColor: "#FFFFFF",
+          }}
+        >
+          <Text style={{ color: "#17211B", fontSize: 18, fontWeight: "700", textAlign: "center" }}>
+            Expense Tracker startup failed
+          </Text>
+          <Text style={{ color: "#52605A", lineHeight: 20, textAlign: "center" }}>
+            {this.state.error.message}
+          </Text>
+        </View>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+export default function App(): React.JSX.Element {
+  return (
+    <AppErrorBoundary>
+      <AppContent />
+    </AppErrorBoundary>
   );
 }

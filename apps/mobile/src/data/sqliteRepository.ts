@@ -8,9 +8,12 @@ import type {
   Workspace,
 } from "@expense/domain";
 import {
-  openExpoSqliteDatabase,
   SqliteExpenseRepository,
   type ExpenseRepository,
+  type SqliteDatabase,
+  type SqliteRow,
+  type SqliteRunResult,
+  type SqliteValue,
 } from "@expense/database";
 import { exportCsv } from "@expense/import-export";
 import {
@@ -33,6 +36,7 @@ import {
 import type { SyncAdapter } from "@expense/sync-contracts";
 import { currencyScale } from "@expense/validation";
 import * as Crypto from "expo-crypto";
+import type { SQLiteDatabase } from "expo-sqlite";
 import { formatMoney } from "./money";
 import { queryTransactions } from "./query";
 import type {
@@ -46,6 +50,40 @@ import type {
   TransactionView,
   WorkspaceView,
 } from "./types";
+
+class ExpoSqliteAdapter implements SqliteDatabase {
+  public constructor(private readonly database: SQLiteDatabase) {}
+
+  execAsync(sql: string): Promise<void> {
+    return this.database.execAsync(sql);
+  }
+
+  async runAsync(sql: string, params: readonly SqliteValue[] = []): Promise<SqliteRunResult> {
+    const result = await this.database.runAsync(sql, [...params]);
+    return { changes: result.changes, lastInsertRowId: result.lastInsertRowId };
+  }
+
+  getAllAsync<T extends SqliteRow>(sql: string, params: readonly SqliteValue[] = []): Promise<readonly T[]> {
+    return this.database.getAllAsync<T>(sql, [...params]);
+  }
+
+  async getFirstAsync<T extends SqliteRow>(sql: string, params: readonly SqliteValue[] = []): Promise<T | null> {
+    return this.database.getFirstAsync<T>(sql, [...params]);
+  }
+
+  async withTransactionAsync<T>(task: () => Promise<T>): Promise<T> {
+    let result: T | undefined;
+    await this.database.withTransactionAsync(async () => {
+      result = await task();
+    });
+    return result as T;
+  }
+}
+
+async function openExpoSqliteDatabase(name = "expense-tracker.sqlite"): Promise<ExpoSqliteAdapter> {
+  const module = await import("expo-sqlite");
+  return new ExpoSqliteAdapter(await module.openDatabaseAsync(name));
+}
 
 const workspaceStorageKey = "@expense/local/active-workspace/v1";
 const clientStorageKey = "@expense/local/client-id/v1";

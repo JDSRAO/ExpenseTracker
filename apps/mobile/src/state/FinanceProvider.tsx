@@ -16,6 +16,8 @@ type FinanceContextValue = {
   workspaceId: string;
   workspace: WorkspaceView;
   loading: boolean;
+  error: string;
+  retry: () => void;
   selectWorkspace: (id: string) => Promise<void>;
   createWorkspace: (name: string) => Promise<void>;
   refreshToken: number;
@@ -32,19 +34,35 @@ export function FinanceProvider({
   const [workspaceId, setWorkspaceId] = useState("");
   const [refreshToken, setRefreshToken] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   const load = useCallback(async () => {
-    await repository.initialize();
-    const [available, selected] = await Promise.all([
-      repository.workspaces(),
-      repository.activeWorkspaceId(),
-    ]);
-    setWorkspaces(available);
-    setWorkspaceId(selected);
-    setLoading(false);
+    setLoading(true);
+    setError("");
+    try {
+      await repository.initialize();
+      const [available, selected] = await Promise.all([
+        repository.workspaces(),
+        repository.activeWorkspaceId(),
+      ]);
+      setWorkspaces(available);
+      setWorkspaceId(selected);
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "The local database could not be opened.",
+      );
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
+    void load();
+  }, [load]);
+
+  const retry = useCallback(() => {
     void load();
   }, [load]);
 
@@ -73,6 +91,8 @@ export function FinanceProvider({
         currency: "INR",
       },
       loading,
+      error,
+      retry,
       selectWorkspace,
       createWorkspace,
       refreshToken,
@@ -80,8 +100,10 @@ export function FinanceProvider({
     }),
     [
       createWorkspace,
+      error,
       loading,
       refreshToken,
+      retry,
       selectWorkspace,
       workspace,
       workspaceId,

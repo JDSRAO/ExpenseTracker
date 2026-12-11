@@ -1,4 +1,5 @@
 import { AppText, Button, Card, Field, Row, useTheme } from "@expense/ui";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useState } from "react";
 import { Modal, Pressable, ScrollView, View } from "react-native";
 import { useFinance } from "../state/FinanceProvider";
@@ -47,7 +48,19 @@ export function WorkspaceHeader({
             paddingVertical: theme.spacing.sm,
           }}
         >
-          <AppText variant="caption">{workspace.name} ▾</AppText>
+          <Row style={{ gap: 6 }}>
+            <MaterialCommunityIcons
+              name="briefcase-outline"
+              size={16}
+              color={theme.colors.text}
+            />
+            <AppText variant="caption">{workspace.name}</AppText>
+            <MaterialCommunityIcons
+              name="chevron-down"
+              size={16}
+              color={theme.colors.muted}
+            />
+          </Row>
         </Pressable>
       </Row>
       <Modal

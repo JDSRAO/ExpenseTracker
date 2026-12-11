@@ -18,8 +18,7 @@
   "dependencies": {
     "@expense/domain": "workspace:*",
     "@expense/ledger": "workspace:*",
-    "@expense/validation": "workspace:*",
-    "expo-sqlite": "~16.0.9"
+    "@expense/validation": "workspace:*"
   },
   "devDependencies": {
     "vitest": "^3.2.4"
