@@ -1,0 +1,19 @@
+# Budget management and read model
+
+**Status:** pending
+
+## Goal and scope
+Connect budget CRUD, read models, and mobile management/display.
+
+## Dependencies and files to inspect
+Depends on `001-budget-storage-and-period-contract`. Inspect `apps/mobile/src/screens/BudgetsScreen.tsx`, repository interfaces, and `packages/ledger/src/budgets.ts`.
+
+## Outcomes and invariants
+Provide create/edit/archive, period/category selection, progress, warning/exceeded states, empty/loading/error and accessible explanations. UI renders service results only; disabled actions state why.
+
+## Verification and docs
+Add repository/mobile tests for periods, refunds, no-budget state, and thresholds. Run `pnpm --filter @expense/mobile test`, `pnpm --filter @expense/database test`, `pnpm test:accounting`, `pnpm typecheck`, and `pnpm lint`. Update budget guide.
+
+## Completion criteria
+Budgets are manageable offline and displayed values match ledger-derived calculations.
+
