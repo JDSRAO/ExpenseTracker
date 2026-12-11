@@ -1,6 +1,6 @@
 # Account lifecycle
 
-**Status:** pending
+**Status:** done
 
 **Plan:** [Account management](../plan.md)
 

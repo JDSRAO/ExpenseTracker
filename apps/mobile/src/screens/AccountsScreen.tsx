@@ -2,60 +2,535 @@ import {
   AppText,
   Button,
   Card,
+  DropdownField,
   EmptyState,
+  Field,
   Row,
   Screen,
   useTheme,
 } from "@expense/ui";
 import { useCallback, useState } from "react";
-import { ActivityIndicator, ScrollView } from "react-native";
+import { ActivityIndicator, Alert, ScrollView, View } from "react-native";
 import { WorkspaceHeader } from "../components/WorkspaceHeader";
+import {
+  ACCOUNT_CLASSIFICATION_OPTIONS,
+  ACCOUNT_TYPE_OPTIONS,
+  accountTypeLabel,
+  classificationForAccountType,
+  validateAccountDetails,
+  validateOpeningBalance,
+} from "../data/accounts";
+import type { AccountDetailsDraft, AccountDetailsErrors } from "../data/accounts";
+import type {
+  AccountActivityView,
+  AccountView,
+  ManagedAccountClassification,
+  ManagedAccountType,
+} from "../data/types";
 import { useRepositoryData } from "../hooks/useRepositoryData";
 import { useFinance } from "../state/FinanceProvider";
 
+function newAccountDraft(currency: string): AccountDetailsDraft {
+  return {
+    name: "",
+    type: "CASH",
+    classification: "ASSET",
+    currency,
+  };
+}
+
+function accountClassificationLabel(
+  classification: AccountView["classification"],
+): string {
+  switch (classification) {
+    case "ASSET":
+      return "Asset";
+    case "LIABILITY":
+      return "Liability";
+    case "INCOME":
+      return "Income";
+    case "EXPENSE":
+      return "Expense";
+    case "EQUITY":
+      return "Equity";
+  }
+}
+
+function accountBalanceKindLabel(
+  classification: AccountView["classification"],
+): string {
+  switch (classification) {
+    case "ASSET":
+      return "Owned asset";
+    case "LIABILITY":
+      return "Amount owed";
+    case "INCOME":
+      return "Income category";
+    case "EXPENSE":
+      return "Expense category";
+    case "EQUITY":
+      return "Equity balance";
+  }
+}
+
+function journalKindLabel(kind: AccountActivityView["kind"]): string {
+  switch (kind) {
+    case "OPENING_BALANCE":
+      return "Opening balance";
+    case "REVERSAL":
+      return "Reversal";
+    case "CORRECTION":
+      return "Corrected opening balance";
+    case "CARD_REPAYMENT":
+      return "Card repayment";
+    case "CARD_PURCHASE":
+      return "Card purchase";
+    case "CARD_INTEREST":
+      return "Card interest";
+    case "CARD_FEE":
+      return "Card fee";
+    case "TRANSFER_FEE":
+      return "Transfer fee";
+    case "TRANSFER":
+      return "Transfer";
+    case "REFUND":
+      return "Refund";
+    case "INCOME":
+      return "Income";
+    case "EXPENSE":
+      return "Expense";
+  }
+}
+
+function isManageableAccount(account: AccountView): boolean {
+  return (
+    (account.classification === "ASSET" ||
+      account.classification === "LIABILITY") &&
+    ACCOUNT_TYPE_OPTIONS.some((option) => option.id === account.type)
+  );
+}
+
 export function AccountsScreen(): React.JSX.Element {
-  const { repository, workspaceId, refreshToken } = useFinance();
+  const { repository, workspaceId, workspace, refreshToken, refresh } =
+    useFinance();
   const { theme } = useTheme();
   const [selected, setSelected] = useState<string | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<AccountView | null>(null);
+  const [draft, setDraft] = useState<AccountDetailsDraft>(() =>
+    newAccountDraft(workspace.currency),
+  );
+  const [fieldErrors, setFieldErrors] = useState<AccountDetailsErrors>({});
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState("");
+  const [archiveError, setArchiveError] = useState<{
+    accountId: string;
+    message: string;
+  } | null>(null);
+  const [archivingId, setArchivingId] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState("");
+  const [openingAccountId, setOpeningAccountId] = useState<string | null>(null);
+  const [openingAmount, setOpeningAmount] = useState("");
+  const [openingDate, setOpeningDate] = useState(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  });
+  const [openingError, setOpeningError] = useState("");
+  const [openingSaving, setOpeningSaving] = useState(false);
+  const [activityAccountId, setActivityAccountId] = useState<string | null>(null);
+  const [activity, setActivity] = useState<readonly AccountActivityView[]>([]);
+  const [activityLoading, setActivityLoading] = useState(false);
+  const [activityError, setActivityError] = useState("");
+
   const load = useCallback(
     () => repository.accounts(workspaceId),
     [repository, workspaceId],
   );
-  const { data, loading, error } = useRepositoryData(load, refreshToken);
+  const { data, loading, error, retry } = useRepositoryData(load, refreshToken);
+
+  const openCreateForm = (): void => {
+    setEditing(null);
+    setDraft(newAccountDraft(workspace.currency));
+    setFieldErrors({});
+    setFormError("");
+    setSuccessMessage("");
+    setFormOpen(true);
+  };
+
+  const openEditForm = (account: AccountView): void => {
+    setEditing(account);
+    setDraft({
+      name: account.name,
+      type: account.type,
+      classification: account.classification,
+      currency: account.currency,
+    });
+    setFieldErrors({});
+    setFormError("");
+    setSuccessMessage("");
+    setFormOpen(true);
+  };
+
+  const closeForm = (): void => {
+    setFormOpen(false);
+    setEditing(null);
+    setFieldErrors({});
+    setFormError("");
+  };
+
+  const updateDraft = (key: keyof AccountDetailsDraft, value: string): void => {
+    setDraft((current) => ({ ...current, [key]: value }));
+    setFieldErrors((current) => ({ ...current, [key]: undefined }));
+    setFormError("");
+  };
+
+  const saveAccount = async (): Promise<void> => {
+    const result = validateAccountDetails(draft);
+    if (!result.valid) {
+      setFieldErrors(result.errors);
+      setFormError("Check the highlighted account details and try again.");
+      return;
+    }
+
+    setSaving(true);
+    setFormError("");
+    setSuccessMessage("");
+    try {
+      if (editing === null) {
+        await repository.createAccount({
+          workspaceId,
+          name: result.value.name,
+          type: result.value.type,
+          classification: result.value.classification,
+          currency: result.value.currency,
+        });
+        setSuccessMessage("Account created and saved on this device.");
+      } else {
+        await repository.updateAccount({
+          id: editing.id,
+          name: result.value.name,
+          type: result.value.type,
+          classification: result.value.classification,
+          currency: result.value.currency,
+        });
+        setSuccessMessage("Account updated and saved on this device.");
+      }
+      closeForm();
+      refresh();
+    } catch (cause) {
+      setFormError(
+        cause instanceof Error
+          ? `${cause.message} You can review the details and retry.`
+          : "The account could not be saved. Check the details and retry.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const archive = async (account: AccountView): Promise<void> => {
+    setArchivingId(account.id);
+    setArchiveError(null);
+    setSuccessMessage("");
+    try {
+      await repository.archiveAccount(account.id);
+      setSuccessMessage(
+        `${account.name} archived. Posted transaction history is unchanged.`,
+      );
+      setSelected(null);
+      refresh();
+    } catch (cause) {
+      setArchiveError({
+        accountId: account.id,
+        message:
+          cause instanceof Error
+            ? cause.message
+            : "The account could not be archived.",
+      });
+    } finally {
+      setArchivingId(null);
+    }
+  };
+
+  const confirmArchive = (account: AccountView): void => {
+    Alert.alert(
+      `Archive ${account.name}?`,
+      "The account will be hidden from new activity. Existing posted transactions and ledger history will remain unchanged.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Archive account",
+          style: "destructive",
+          onPress: () => void archive(account),
+        },
+      ],
+    );
+  };
+
+  const openOpeningBalanceForm = (account: AccountView): void => {
+    setOpeningAccountId((current) =>
+      current === account.id ? null : account.id,
+    );
+    setOpeningAmount("");
+    const now = new Date();
+    setOpeningDate(
+      `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`,
+    );
+    setOpeningError("");
+  };
+
+  const saveOpeningBalance = (account: AccountView): void => {
+    const result = validateOpeningBalance(
+      openingAmount,
+      openingDate,
+      account.currency,
+    );
+    if (!result.valid) {
+      setOpeningError(result.error);
+      return;
+    }
+
+    Alert.alert(
+      "Post opening balance?",
+      "This records the balance against opening equity, not income or expense. If an opening balance already exists, the app will add a reversal and replacement; posted entries are never edited.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Post balance",
+          onPress: () => {
+            setOpeningSaving(true);
+            setOpeningError("");
+            void repository
+              .setOpeningBalance({
+                accountId: account.id,
+                amountMinor: result.value.amountMinor,
+                financialDate: result.value.financialDate,
+              })
+              .then(() => {
+                setOpeningAccountId(null);
+                setSuccessMessage(
+                  "Opening balance saved. Corrections remain in the account history.",
+                );
+                refresh();
+              })
+              .catch((cause: unknown) => {
+                setOpeningError(
+                  cause instanceof Error
+                    ? `${cause.message} You can review the amount and retry.`
+                    : "The opening balance could not be saved. Review the amount and retry.",
+                );
+              })
+              .finally(() => setOpeningSaving(false));
+          },
+        },
+      ],
+    );
+  };
+
+  const toggleActivity = async (account: AccountView): Promise<void> => {
+    if (activityAccountId === account.id) {
+      setActivityAccountId(null);
+      return;
+    }
+    setActivityAccountId(account.id);
+    setActivity([]);
+    setActivityError("");
+    setActivityLoading(true);
+    try {
+      const rows = await repository.accountActivity(account.id);
+      setActivity(rows);
+    } catch (cause) {
+      setActivityError(
+        cause instanceof Error
+          ? cause.message
+          : "Account history could not be loaded.",
+      );
+    } finally {
+      setActivityLoading(false);
+    }
+  };
+
+  const typeOptions = ACCOUNT_TYPE_OPTIONS.filter((option) => {
+    if (editing === null) return true;
+    return (
+      option.id === "CUSTOM" ||
+      classificationForAccountType(option.id) === editing.classification
+    );
+  });
+  const isCustom = draft.type === "CUSTOM";
+  const classificationLabel =
+    draft.classification === "LIABILITY" ? "Liability" : "Asset";
+
   return (
     <Screen padded={false}>
       <ScrollView
         contentContainerStyle={{
           padding: theme.spacing.lg,
           paddingBottom: 110,
+          gap: theme.spacing.md,
         }}
+        keyboardShouldPersistTaps="handled"
       >
         <WorkspaceHeader title="Accounts" />
         <AppText variant="caption">
-          Balances are ledger-derived; a liability clearly shows what is owed.
+          Balances are derived from posted ledger activity. Creating, editing,
+          or archiving an account never changes posted history.
         </AppText>
-        {loading ? <ActivityIndicator style={{ margin: 24 }} /> : null}
-        {error ? (
-          <EmptyState title="Accounts unavailable" description={error} />
+
+        {successMessage ? (
+          <AppText accessibilityRole="alert" color={theme.colors.primary}>
+            {successMessage}
+          </AppText>
         ) : null}
-        {!loading && data?.length === 0 ? (
-          <EmptyState
-            title="No accounts"
-            description="A new workspace needs an account before posting transactions."
+
+        {error ? (
+          <Card>
+            <EmptyState
+              title="Accounts unavailable"
+              description={`${error} Your saved account data has not been changed.`}
+            />
+            <Button label="Retry loading accounts" onPress={retry} />
+          </Card>
+        ) : null}
+
+        <Button
+          label="Add account"
+          accessibilityLabel="Add a new account"
+          onPress={openCreateForm}
+        />
+
+        {formOpen ? (
+          <Card accessibilityLabel={editing ? "Edit account form" : "New account form"}>
+            <AppText variant="heading" accessibilityRole="header">
+              {editing ? "Edit account" : "New account"}
+            </AppText>
+            <Field
+              label="Account name"
+              value={draft.name}
+              onChangeText={(value) => updateDraft("name", value)}
+              placeholder="For example, Everyday checking"
+              returnKeyType="next"
+              {...(fieldErrors.name === undefined
+                ? {}
+                : { error: fieldErrors.name })}
+            />
+            <DropdownField
+              label="Account type"
+              options={typeOptions}
+              selectedId={draft.type}
+              onSelect={(type) => {
+                const classification =
+                  classificationForAccountType(type) ??
+                  draft.classification;
+                updateDraft("type", type as ManagedAccountType);
+                if (type !== "CUSTOM") {
+                  updateDraft("classification", classification);
+                }
+              }}
+            />
+            {fieldErrors.type ? (
+              <AppText color={theme.colors.danger}>{fieldErrors.type}</AppText>
+            ) : null}
+            {isCustom && editing === null ? (
+              <>
+                <DropdownField
+                  label="Classification"
+                  options={ACCOUNT_CLASSIFICATION_OPTIONS}
+                  selectedId={draft.classification}
+                  onSelect={(classification) =>
+                    updateDraft(
+                      "classification",
+                      classification as ManagedAccountClassification,
+                    )
+                  }
+                />
+                {fieldErrors.classification ? (
+                  <AppText color={theme.colors.danger}>
+                    {fieldErrors.classification}
+                  </AppText>
+                ) : null}
+              </>
+            ) : (
+              <View>
+                <AppText variant="caption">Classification</AppText>
+                <AppText>{classificationLabel}</AppText>
+                {editing ? (
+                  <AppText variant="caption">
+                    Classification is fixed to preserve account history.
+                  </AppText>
+                ) : (
+                  <AppText variant="caption">
+                    This classification is determined by the selected type.
+                  </AppText>
+                )}
+              </View>
+            )}
+            <Field
+              label="Currency code"
+              value={draft.currency}
+              onChangeText={(value) => updateDraft("currency", value)}
+              placeholder="INR"
+              autoCapitalize="characters"
+              autoCorrect={false}
+              maxLength={3}
+              editable={editing === null}
+              {...(fieldErrors.currency === undefined
+                ? {}
+                : { error: fieldErrors.currency })}
+            />
+            {editing ? (
+              <AppText variant="caption">
+                Currency cannot be changed after account creation.
+              </AppText>
+            ) : null}
+            {formError ? (
+              <AppText accessibilityRole="alert" color={theme.colors.danger}>
+                {formError}
+              </AppText>
+            ) : null}
+            <View style={{ gap: theme.spacing.sm }}>
+              <Button
+                label={editing ? "Save account changes" : "Create account"}
+                busy={saving}
+                onPress={() => void saveAccount()}
+              />
+              <Button
+                label="Cancel"
+                variant="secondary"
+                disabled={saving}
+                onPress={closeForm}
+              />
+            </View>
+          </Card>
+        ) : null}
+
+        {loading ? (
+          <ActivityIndicator
+            accessibilityLabel="Loading accounts"
+            style={{ margin: 24 }}
           />
         ) : null}
+
+        {!loading && !error && data?.length === 0 ? (
+          <EmptyState
+            title="No accounts"
+            description="Create an account to organize new activity. Existing transaction history is retained."
+          />
+        ) : null}
+
         {data?.map((account) => (
-          <Card key={account.id} style={{ marginTop: 12 }}>
+          <Card key={account.id} accessibilityLabel={`${account.name} account`}>
             <Row>
               <AppText variant="heading">{account.name}</AppText>
               <AppText>{account.balanceLabel}</AppText>
             </Row>
             <Row>
-              <AppText variant="caption">{account.type}</AppText>
+              <AppText variant="caption">{accountTypeLabel(account.type)}</AppText>
               <AppText variant="caption">
-                {account.classification === "asset" ? "Asset" : "Liability"}
+                {accountClassificationLabel(account.classification)}
               </AppText>
             </Row>
+            <AppText variant="caption">{account.currency}</AppText>
             {account.availableCreditLabel ? (
               <AppText variant="caption">
                 {account.availableCreditLabel}
@@ -81,9 +556,7 @@ export function AccountsScreen(): React.JSX.Element {
                 }}
               >
                 <AppText>
-                  {account.classification === "asset"
-                    ? "Owned asset"
-                    : "Amount owed"}
+                  {accountBalanceKindLabel(account.classification)}
                   : {account.balanceLabel}
                 </AppText>
                 <AppText variant="caption">
@@ -94,8 +567,133 @@ export function AccountsScreen(): React.JSX.Element {
                   Historical corrections remain traceable; posted balances are
                   never directly editable.
                 </AppText>
+                <Button
+                  label={
+                    activityAccountId === account.id
+                      ? "Hide account history"
+                      : "View account history"
+                  }
+                  variant="secondary"
+                  onPress={() => void toggleActivity(account)}
+                />
+                {activityAccountId === account.id ? (
+                  <View style={{ gap: theme.spacing.sm }}>
+                    {activityLoading ? (
+                      <ActivityIndicator accessibilityLabel="Loading account history" />
+                    ) : null}
+                    {activityError ? (
+                      <AppText accessibilityRole="alert" color={theme.colors.danger}>
+                        {activityError}
+                      </AppText>
+                    ) : null}
+                    {!activityLoading && !activityError && activity.length === 0 ? (
+                      <AppText variant="caption">
+                        No posted account activity yet.
+                      </AppText>
+                    ) : null}
+                    {activity.map((item) => (
+                      <View key={item.entryId}>
+                        <AppText>
+                          {journalKindLabel(item.kind)} · {item.amountLabel}
+                        </AppText>
+                        <AppText variant="caption">
+                          {item.financialDate}
+                          {item.memo ? ` · ${item.memo}` : ""}
+                        </AppText>
+                        {item.relationLabel ? (
+                          <AppText variant="caption">
+                            {item.relationLabel}
+                          </AppText>
+                        ) : null}
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
               </Card>
             ) : null}
+            {archiveError?.accountId === account.id ? (
+              <>
+                <AppText accessibilityRole="alert" color={theme.colors.danger}>
+                  {archiveError.message} You can retry archiving this account.
+                </AppText>
+                <Button
+                  label="Retry archive"
+                  variant="danger"
+                  onPress={() => confirmArchive(account)}
+                />
+              </>
+            ) : null}
+            {isManageableAccount(account) ? (
+              <View style={{ gap: theme.spacing.sm }}>
+                <Button
+                  label={
+                    openingAccountId === account.id
+                      ? "Hide opening balance form"
+                      : "Set or correct opening balance"
+                  }
+                  variant="secondary"
+                  accessibilityLabel={`Set or correct opening balance for ${account.name}`}
+                  onPress={() => openOpeningBalanceForm(account)}
+                />
+                {openingAccountId === account.id ? (
+                  <Card accessibilityLabel={`Opening balance form for ${account.name}`}>
+                    <AppText variant="heading" accessibilityRole="header">
+                      Opening balance
+                    </AppText>
+                    <AppText variant="caption">
+                      Use a negative amount for a balance opposite the account's normal direction.
+                    </AppText>
+                    <Field
+                      label={`Opening balance amount in ${account.currency}`}
+                      value={openingAmount}
+                      onChangeText={setOpeningAmount}
+                      placeholder="125.00 or -125.00"
+                      autoCorrect={false}
+                    />
+                    <Field
+                      label="Opening balance date"
+                      value={openingDate}
+                      onChangeText={setOpeningDate}
+                      placeholder="YYYY-MM-DD"
+                      autoCorrect={false}
+                    />
+                    {openingError ? (
+                      <AppText accessibilityRole="alert" color={theme.colors.danger}>
+                        {openingError}
+                      </AppText>
+                    ) : null}
+                    <Button
+                      label="Post opening balance"
+                      busy={openingSaving}
+                      onPress={() => saveOpeningBalance(account)}
+                    />
+                    <Button
+                      label="Cancel opening balance"
+                      variant="secondary"
+                      disabled={openingSaving}
+                      onPress={() => setOpeningAccountId(null)}
+                    />
+                  </Card>
+                ) : null}
+                <Button
+                  label="Edit account"
+                  variant="secondary"
+                  accessibilityLabel={`Edit ${account.name}`}
+                  onPress={() => openEditForm(account)}
+                />
+                <Button
+                  label="Archive account"
+                  variant="danger"
+                  accessibilityLabel={`Archive ${account.name}`}
+                  busy={archivingId === account.id}
+                  onPress={() => confirmArchive(account)}
+                />
+              </View>
+            ) : (
+              <AppText variant="caption">
+                This account type is not directly editable or archivable here.
+              </AppText>
+            )}
           </Card>
         ))}
       </ScrollView>

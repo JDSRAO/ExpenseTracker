@@ -1,6 +1,6 @@
 # Account management
 
-**Status:** planned
+**Status:** completed
 
 ## Goal and user value
 Let users create, edit, inspect, and archive accounts while keeping balances and history authoritative in the ledger.

@@ -603,12 +603,18 @@ export function buildOpeningBalanceEntry(
   const account = accountOf(accounts, input.accountId);
   const equity = accountOf(accounts, input.openingEquityAccountId);
   if (equity.classification !== "EQUITY") fail("Opening balance offset must be an equity account");
-  assertMoney(input.amount);
-  const normalDebit = account.classification === "ASSET" || account.classification === "EXPENSE";
+  if (account.classification !== "ASSET" && account.classification !== "LIABILITY") {
+    fail("Opening balances require an asset or liability account");
+  }
+  assertMoney(input.amount, "opening balance", false);
+  if (input.amount.amountMinor === 0) fail("Opening balance must not be zero");
+  const amount = { ...input.amount, amountMinor: Math.abs(input.amount.amountMinor) };
+  const debitAccount =
+    (input.amount.amountMinor > 0) === (account.classification === "ASSET");
   const ids = contextIds(context);
   const result = entry(context, input, "OPENING_BALANCE", [
-    convertedPosting(context, ids(), account, normalDebit ? "DEBIT" : "CREDIT", input.amount, input.rates, input.memo),
-    convertedPosting(context, ids(), equity, normalDebit ? "CREDIT" : "DEBIT", input.amount, input.rates, input.memo),
+    convertedPosting(context, ids(), account, debitAccount ? "DEBIT" : "CREDIT", amount, input.rates, input.memo),
+    convertedPosting(context, ids(), equity, debitAccount ? "CREDIT" : "DEBIT", amount, input.rates, input.memo),
   ]);
   assertJournalEntry(result, accounts);
   return result;
@@ -648,11 +654,28 @@ export function buildCorrectionBatch(
   original: JournalEntry,
   replacement: JournalEntry,
 ): JournalBatch {
-  const reversal = buildReversalEntry(context, accounts, original);
-  const corrected = freezeEntry({ ...replacement, kind: "CORRECTION", correctsJournalEntryId: original.id });
+  const dependencyIds = [
+    ...new Set([
+      ...original.sync.dependsOnChangeIds,
+      original.sync.changeId,
+    ]),
+  ];
+  const reversalEntry = buildReversalEntry(context, accounts, original);
+  const reversal = freezeEntry({
+    ...reversalEntry,
+    sync: { ...reversalEntry.sync, dependsOnChangeIds: dependencyIds },
+  });
+  const corrected = freezeEntry({
+    ...replacement,
+    kind: "CORRECTION",
+    correctsJournalEntryId: original.id,
+    sync: { ...replacement.sync, dependsOnChangeIds: dependencyIds },
+  });
   const ids = contextIds(context);
+  const base = durable(context, ids(), ids());
   const batch = freezeBatch({
-    ...durable(context, ids(), ids()),
+    ...base,
+    sync: { ...base.sync, dependsOnChangeIds: dependencyIds },
     transactionId: original.transactionId,
     entries: Object.freeze([reversal, corrected]),
     idempotencyKey: `correction:${original.id}:${replacement.id}`,

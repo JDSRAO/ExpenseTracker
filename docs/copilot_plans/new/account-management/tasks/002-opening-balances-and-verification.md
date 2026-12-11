@@ -1,6 +1,6 @@
 # Opening balances and verification
 
-**Status:** pending
+**Status:** done
 
 **Plan:** [Account management](../plan.md)
 

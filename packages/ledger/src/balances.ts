@@ -43,6 +43,48 @@ export function inDateRange(entry: JournalEntry, from?: string, through?: string
     (through === undefined || entry.financialDate <= through);
 }
 
+export function activeOpeningBalanceEntries(
+  entries: readonly JournalEntry[],
+  accountId: string,
+): readonly JournalEntry[] {
+  const entryById = new Map(entries.map((entry) => [entry.id, entry]));
+  const reversedEntryIds = new Set(
+    entries.flatMap((entry) =>
+      entry.reversesJournalEntryId === undefined
+        ? []
+        : [entry.reversesJournalEntryId],
+    ),
+  );
+
+  const belongsToOpeningBalance = (
+    entry: JournalEntry,
+    visited: ReadonlySet<string> = new Set(),
+  ): boolean => {
+    if (entry.kind === "OPENING_BALANCE") return true;
+    if (
+      entry.kind !== "CORRECTION" ||
+      entry.correctsJournalEntryId === undefined ||
+      visited.has(entry.id)
+    ) {
+      return false;
+    }
+
+    const correctedEntry = entryById.get(entry.correctsJournalEntryId);
+    if (correctedEntry === undefined) return false;
+    return belongsToOpeningBalance(
+      correctedEntry,
+      new Set([...visited, entry.id]),
+    );
+  };
+
+  return entries.filter(
+    (entry) =>
+      !reversedEntryIds.has(entry.id) &&
+      entry.postings.some((posting) => posting.accountId === accountId) &&
+      belongsToOpeningBalance(entry),
+  );
+}
+
 function accountNet(
   account: Account,
   entries: readonly JournalEntry[],

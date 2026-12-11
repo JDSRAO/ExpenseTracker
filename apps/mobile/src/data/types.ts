@@ -1,3 +1,6 @@
+import type { AccountClassification, UserAccountType } from "@expense/domain";
+import type { JournalEntry } from "@expense/ledger";
+
 export type TransactionType =
   | "expense"
   | "income"
@@ -62,11 +65,51 @@ export type BudgetView = {
 export type AccountView = {
   id: string;
   name: string;
-  type: string;
-  classification: "asset" | "liability";
+  type: UserAccountType;
+  classification: AccountClassification;
+  currency: string;
   balanceLabel: string;
   availableCreditLabel: string | null;
   archived: boolean;
+};
+
+export type AccountActivityView = {
+  entryId: string;
+  transactionId: string;
+  financialDate: string;
+  postedAt: string;
+  kind: JournalEntry["kind"];
+  amountLabel: string;
+  memo: string;
+  relationLabel: string | null;
+};
+
+export type SetOpeningBalanceInput = {
+  accountId: string;
+  amountMinor: number;
+  financialDate: string;
+};
+
+export type ManagedAccountType =
+  | "CASH"
+  | "SAVINGS"
+  | "CURRENT"
+  | "DIGITAL_WALLET"
+  | "CREDIT_CARD"
+  | "CUSTOM";
+
+export type ManagedAccountClassification = "ASSET" | "LIABILITY";
+
+export type NewAccountInput = {
+  workspaceId: string;
+  name: string;
+  type: ManagedAccountType;
+  classification: ManagedAccountClassification;
+  currency: string;
+};
+
+export type UpdateAccountInput = Omit<NewAccountInput, "workspaceId"> & {
+  id: string;
 };
 
 export type ReportView = {
@@ -152,6 +195,11 @@ export type FinanceRepository = {
   addTransaction(input: NewTransactionInput): Promise<TransactionView>;
   budgets(workspaceId: string): Promise<readonly BudgetView[]>;
   accounts(workspaceId: string): Promise<readonly AccountView[]>;
+  accountActivity(accountId: string): Promise<readonly AccountActivityView[]>;
+  setOpeningBalance(input: SetOpeningBalanceInput): Promise<void>;
+  createAccount(input: NewAccountInput): Promise<void>;
+  updateAccount(input: UpdateAccountInput): Promise<void>;
+  archiveAccount(id: string): Promise<void>;
   reports(workspaceId: string): Promise<readonly ReportView[]>;
   exportTransactionsCsv(workspaceId: string): Promise<string>;
 };

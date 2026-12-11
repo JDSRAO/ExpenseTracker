@@ -242,9 +242,24 @@ describe("SqliteExpenseRepository", () => {
 
   it("archives records as tombstones without deleting ledger history", async () => {
     const data = await fixture();
+    const expense = data.categories.find((category) => category.type === "EXPENSE")!;
+    const { transaction, batch } = journalFixture(
+      data.workspace.id,
+      data.accounts,
+      data.cashAccount.id,
+      expense.id,
+    );
+    await data.repository.postJournalBatch(batch, transaction);
+    const postedEntriesBeforeArchive = await data.repository.getJournalEntries(
+      data.workspace.id,
+    );
+
     await data.repository.archiveAccount(data.cashAccount.id, "2026-01-03T00:00:00.000Z");
     expect((await data.repository.listAccounts(data.workspace.id))).not.toContainEqual(
       expect.objectContaining({ id: data.cashAccount.id }),
+    );
+    expect(await data.repository.getJournalEntries(data.workspace.id)).toEqual(
+      postedEntriesBeforeArchive,
     );
     const archived = await data.repository.getAccount(data.cashAccount.id);
     expect(archived?.archivedAt).toBe("2026-01-03T00:00:00.000Z");

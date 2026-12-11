@@ -17,8 +17,12 @@ import {
 } from "@expense/database";
 import { exportCsv } from "@expense/import-export";
 import {
+  activeOpeningBalanceEntries,
+  buildCorrectionBatch,
   buildExpenseEntry,
   buildIncomeEntry,
+  buildOpeningBalanceEntry,
+  calculateAccountBalance,
   type JournalBatch,
   type LedgerBuildContext,
 } from "@expense/ledger";
@@ -34,22 +38,27 @@ import {
   type ReportingInput,
 } from "@expense/reporting";
 import type { SyncAdapter } from "@expense/sync-contracts";
-import { currencyScale } from "@expense/validation";
+import { assertFinancialDate, currencyScale } from "@expense/validation";
 import * as Crypto from "expo-crypto";
 import type { SQLiteDatabase } from "expo-sqlite";
 import { formatMoney } from "./money";
+import { validateAccountDetails } from "./accounts";
 import { queryTransactions } from "./query";
 import { ALL_TRANSACTIONS_QUERY } from "./types";
 import type {
   AccountView,
+  AccountActivityView,
   BudgetView,
   DashboardView,
   EntryOptions,
   FinanceRepository,
+  NewAccountInput,
   NewTransactionInput,
   ReportView,
+  SetOpeningBalanceInput,
   TransactionFilterOptions,
   TransactionView,
+  UpdateAccountInput,
   WorkspaceView,
 } from "./types";
 
@@ -157,6 +166,22 @@ function reportParameters(workspace: Workspace, kind: ReportKind) {
     dateRange: { preset: "ALL_TIME" as const },
     reportingCurrency: workspace.reportingCurrency,
   };
+}
+
+function validAccountDetails(
+  input: Pick<
+    NewAccountInput,
+    "name" | "type" | "classification" | "currency"
+  >,
+) {
+  const result = validateAccountDetails(input);
+  if (!result.valid) {
+    throw new Error(
+      Object.values(result.errors).find((message) => message !== undefined) ??
+        "Account details are invalid.",
+    );
+  }
+  return result.value;
 }
 
 function highlights(
@@ -681,9 +706,9 @@ export class SqliteFinanceRepository implements FinanceRepository {
           return {
             id: account.id,
             name: account.name,
-            type: account.type.toLowerCase().replaceAll("_", " "),
-            classification:
-              account.classification === "ASSET" ? "asset" : "liability",
+            type: account.type,
+            classification: account.classification,
+            currency: account.currency,
             balanceLabel: formatMoney(
               balance.amountMinor,
               balance.currency,
@@ -694,6 +719,200 @@ export class SqliteFinanceRepository implements FinanceRepository {
           };
         }),
     );
+  }
+
+  async accountActivity(accountId: string): Promise<readonly AccountActivityView[]> {
+    const repository = await this.expenseRepository();
+    const account = await repository.getAccount(accountId);
+    if (account === null) throw new Error("This account is no longer available.");
+    const entries = await repository.getJournalEntries(account.workspaceId);
+    return entries
+      .flatMap((entry) => {
+        if (!entry.postings.some((posting) => posting.accountId === account.id)) {
+          return [];
+        }
+        const balance = calculateAccountBalance(
+          account,
+          [entry],
+          entry.financialDate,
+        );
+        const relationLabel =
+          entry.reversesJournalEntryId !== undefined
+            ? `Reverses entry ${entry.reversesJournalEntryId}`
+            : entry.correctsJournalEntryId !== undefined
+              ? `Corrects entry ${entry.correctsJournalEntryId}`
+              : null;
+        return [{
+          entryId: entry.id,
+          transactionId: entry.transactionId,
+          financialDate: entry.financialDate,
+          postedAt: entry.postedAt,
+          kind: entry.kind,
+          amountLabel: formatMoney(
+            balance.amountMinor,
+            balance.currency,
+            account.scale,
+          ),
+          memo:
+            entry.postings.find((posting) => posting.accountId === account.id)
+              ?.memo ?? "",
+          relationLabel,
+        }];
+      })
+      .sort((left, right) =>
+        right.financialDate.localeCompare(left.financialDate) ||
+        right.postedAt.localeCompare(left.postedAt),
+      );
+  }
+
+  async setOpeningBalance(input: SetOpeningBalanceInput): Promise<void> {
+    assertFinancialDate(input.financialDate, "opening balance date");
+    if (!Number.isSafeInteger(input.amountMinor) || input.amountMinor === 0) {
+      throw new Error("Enter a non-zero opening balance in minor currency units.");
+    }
+
+    const repository = await this.expenseRepository();
+    const account = await repository.getAccount(input.accountId);
+    if (account === null || account.active === false) {
+      throw new Error("This account is no longer available. Refresh and try again.");
+    }
+    if (account.classification !== "ASSET" && account.classification !== "LIABILITY") {
+      throw new Error("Opening balances are supported only for asset and liability accounts.");
+    }
+
+    const workspace = await repository.getWorkspace(account.workspaceId);
+    if (workspace === null) throw new Error("The account workspace is unavailable.");
+    const allAccounts = await repository.listAccounts(account.workspaceId, true);
+    const equityAccounts = allAccounts.filter(
+      (item) =>
+        item.classification === "EQUITY" &&
+        item.type === "EQUITY" &&
+        item.active !== false,
+    );
+    if (equityAccounts.length !== 1) {
+      throw new Error("A single active opening-equity account is required.");
+    }
+    const equity = equityAccounts[0]!;
+    if (
+      account.currency !== equity.currency ||
+      account.currency !== workspace.reportingCurrency
+    ) {
+      throw new Error(
+        "Opening balances currently require the account, opening-equity, and workspace currencies to match.",
+      );
+    }
+
+    const entries = await repository.getJournalEntries(account.workspaceId);
+    const currentEntries = activeOpeningBalanceEntries(entries, account.id);
+    if (currentEntries.length > 1) {
+      throw new Error(
+        "More than one opening balance is active. Review account history before correcting it.",
+      );
+    }
+
+    const timestamp = new Date().toISOString();
+    const current = currentEntries[0];
+    const transactionId = current?.transactionId ?? Crypto.randomUUID();
+    const source = "mobile-opening-balance";
+    const context: LedgerBuildContext = {
+      workspaceId: account.workspaceId,
+      reportingCurrency: workspace.reportingCurrency,
+      financialDate: input.financialDate,
+      postedAt: timestamp,
+      clientId: this.clientId,
+      source,
+      correlationId: current?.correlationId ?? transactionId,
+      id: () => Crypto.randomUUID(),
+    };
+    const replacement = buildOpeningBalanceEntry(context, allAccounts, {
+      transactionId,
+      memo: "Opening balance",
+      accountId: account.id,
+      openingEquityAccountId: equity.id,
+      amount: {
+        amountMinor: input.amountMinor,
+        currency: account.currency,
+        scale: account.scale,
+      },
+      rates: {},
+    });
+
+    let batch: JournalBatch;
+    if (current !== undefined) {
+      batch = buildCorrectionBatch(context, allAccounts, current, replacement);
+    } else {
+      const batchId = Crypto.randomUUID();
+      batch = {
+        ...durable(
+          account.workspaceId,
+          batchId,
+          timestamp,
+          this.clientId,
+          source,
+          transactionId,
+        ),
+        transactionId,
+        entries: [replacement],
+        idempotencyKey: `opening-balance:${account.id}:${replacement.id}`,
+      };
+    }
+    await repository.postJournalBatch(batch);
+  }
+
+  async createAccount(input: NewAccountInput): Promise<void> {
+    const details = validAccountDetails(input);
+    const repository = await this.expenseRepository();
+    const timestamp = new Date().toISOString();
+    const account: Account = {
+      ...durable(
+        input.workspaceId,
+        Crypto.randomUUID(),
+        timestamp,
+        this.clientId,
+        "mobile-account-management",
+      ),
+      name: details.name,
+      type: details.type,
+      classification: details.classification,
+      currency: details.currency,
+      scale: details.scale,
+      active: true,
+    };
+    await repository.createAccount(account);
+  }
+
+  async updateAccount(input: UpdateAccountInput): Promise<void> {
+    const details = validAccountDetails(input);
+    const repository = await this.expenseRepository();
+    const current = await repository.getAccount(input.id);
+    if (current === null || current.active === false) {
+      throw new Error("This account is no longer available. Refresh and try again.");
+    }
+    if (current.currency !== details.currency) {
+      throw new Error("Account currency cannot be changed after creation.");
+    }
+    if (current.classification !== details.classification) {
+      throw new Error("Account classification cannot be changed after creation.");
+    }
+
+    const timestamp = new Date().toISOString();
+    await repository.updateAccount({
+      ...current,
+      name: details.name,
+      type: details.type,
+      updatedAt: timestamp,
+      sync: {
+        ...current.sync,
+        revision: current.sync.revision + 1,
+        updatedByClientId: this.clientId,
+        changeId: Crypto.randomUUID(),
+      },
+    });
+  }
+
+  async archiveAccount(id: string): Promise<void> {
+    const repository = await this.expenseRepository();
+    await repository.archiveAccount(id, new Date().toISOString());
   }
 
   async budgets(): Promise<readonly BudgetView[]> {

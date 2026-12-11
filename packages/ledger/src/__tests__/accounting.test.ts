@@ -13,6 +13,7 @@ import {
   buildRefundEntry,
   buildReversalEntry,
   buildTransferBatch,
+  activeOpeningBalanceEntries,
   assertJournalBatch,
   assertJournalBatchIsNew,
   calculateAccountBalance,
@@ -426,7 +427,125 @@ describe("refunds, opening balances, corrections and reports", () => {
     });
   });
 
-  it("keeps corrections auditable through a reversal and replacement", () => {
+  it("posts signed normal balances for assets and liabilities without income or expense", () => {
+    const cases = [
+      { target: bank, amountMinor: 500, expected: 500 },
+      { target: card, amountMinor: 500, expected: 500 },
+      { target: bank, amountMinor: -500, expected: -500 },
+      { target: card, amountMinor: -500, expected: -500 },
+    ] as const;
+
+    for (const [index, item] of cases.entries()) {
+      const opening = buildOpeningBalanceEntry(context(10000 + index * 100), accounts, {
+        ...common(uuid()),
+        accountId: item.target.id,
+        openingEquityAccountId: equity.id,
+        amount: usd(item.amountMinor),
+        rates: { toReporting: one },
+      });
+      expect(calculateAccountBalance(item.target, [opening], date).amountMinor).toBe(item.expected);
+      expect(calculateAccountBalance(equity, [opening], date).amountMinor).toBe(
+        item.target.classification === "ASSET"
+          ? item.expected
+          : -item.expected,
+      );
+      expect(calculateCashFlow(cash.workspaceId, "USD", accounts, [opening])).toMatchObject({
+        incomeMinor: 0,
+        expenseMinor: 0,
+      });
+      expect(opening.postings.every((posting) => posting.accountAmount.amountMinor > 0)).toBe(true);
+    }
+  });
+
+  it("corrects an opening balance only through a linked reversal and replacement", () => {
+    const original = buildOpeningBalanceEntry(context(), accounts, {
+      ...common(uuid()),
+      accountId: bank.id,
+      openingEquityAccountId: equity.id,
+      amount: usd(500),
+      rates: { toReporting: one },
+    });
+    const replacement = buildOpeningBalanceEntry(context(3000), accounts, {
+      transactionId: original.transactionId,
+      memo: "Corrected opening balance",
+      accountId: bank.id,
+      openingEquityAccountId: equity.id,
+      amount: usd(-450),
+      rates: { toReporting: one },
+    });
+    const batch = buildCorrectionBatch(context(5000), accounts, original, replacement);
+    const entries = [original, ...batch.entries];
+
+    expect(batch.entries.map((entry) => entry.kind)).toEqual(["REVERSAL", "CORRECTION"]);
+    expect(batch.entries[0]?.reversesJournalEntryId).toBe(original.id);
+    expect(batch.entries[1]?.correctsJournalEntryId).toBe(original.id);
+    expect(batch.sync.dependsOnChangeIds).toEqual([original.sync.changeId]);
+    expect(batch.entries.every((entry) =>
+      entry.sync.dependsOnChangeIds.includes(original.sync.changeId),
+    )).toBe(true);
+    expect(calculateAccountBalance(bank, entries, date).amountMinor).toBe(-450);
+    expect(calculateAccountBalance(equity, entries, date).amountMinor).toBe(-450);
+    expect(calculateCashFlow(cash.workspaceId, "USD", accounts, entries)).toMatchObject({
+      incomeMinor: 0,
+      expenseMinor: 0,
+    });
+    expect(original.postings[0]?.side).toBe("DEBIT");
+  });
+
+  it("does not mistake unrelated transaction corrections for opening balances", () => {
+    const opening = buildOpeningBalanceEntry(context(), accounts, {
+      ...common(uuid()),
+      accountId: bank.id,
+      openingEquityAccountId: equity.id,
+      amount: usd(500),
+      rates: { toReporting: one },
+    });
+    const openingReplacement = buildOpeningBalanceEntry(context(3000), accounts, {
+      transactionId: opening.transactionId,
+      memo: "Corrected opening balance",
+      accountId: bank.id,
+      openingEquityAccountId: equity.id,
+      amount: usd(450),
+      rates: { toReporting: one },
+    });
+    const openingCorrection = buildCorrectionBatch(
+      context(5000),
+      accounts,
+      opening,
+      openingReplacement,
+    );
+    const expense = buildExpenseEntry(context(7000), accounts, {
+      ...common(uuid()),
+      payingAccountId: bank.id,
+      allocations: [{ categoryAccountId: food.id, amount: usd(200) }],
+      rates: { toReporting: one },
+    });
+    const expenseReplacement = buildExpenseEntry(context(9000), accounts, {
+      transactionId: expense.transactionId,
+      memo: "Corrected expense",
+      payingAccountId: bank.id,
+      allocations: [{ categoryAccountId: food.id, amount: usd(150) }],
+      rates: { toReporting: one },
+    });
+    const expenseCorrection = buildCorrectionBatch(
+      context(11000),
+      accounts,
+      expense,
+      expenseReplacement,
+    );
+    const entries = [
+      opening,
+      ...openingCorrection.entries,
+      expense,
+      ...expenseCorrection.entries,
+    ];
+
+    expect(activeOpeningBalanceEntries(entries, bank.id)).toEqual([
+      openingCorrection.entries[1],
+    ]);
+  });
+
+  it("keeps expense corrections auditable through a reversal and replacement", () => {
     const original = buildExpenseEntry(context(), accounts, {
       ...common(uuid()),
       payingAccountId: cash.id,

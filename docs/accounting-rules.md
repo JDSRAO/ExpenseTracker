@@ -13,13 +13,16 @@ valid account classifications, and its reporting-currency debits equal credits.
 | Card purchase | expense category | card liability | expense |
 | Card repayment | card liability | paying asset | none |
 | Card interest/fee | expense category | card liability | expense |
-| Opening balance | asset or liability opposite side | opening-equity | none |
+| Opening balance | asset or liability normal side (flipped for a negative signed balance) | opening-equity | none |
 | Purchase refund | original cash/liability posting | expense category | negative expense; never income |
 
 ## Posting sign convention
 
 Asset/expense debit increases the account. Liability/income/equity debit decreases it. Ledger
 functions expose normalised signed balances so reports never reimplement classification rules.
+Opening-balance amounts use that normalised sign convention: positive values increase an asset or
+liability's normal balance, while negative values post to the opposite side. The balancing posting
+is always to opening equity; opening balances never affect income or expense.
 
 ## Splits, transfers, and exchange
 
