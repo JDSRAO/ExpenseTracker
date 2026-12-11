@@ -5,8 +5,10 @@ import {
   AccessibilityInfo,
   Animated,
   Easing,
+  Modal,
   Pressable,
   SafeAreaView,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -16,6 +18,12 @@ import {
   type TextInputProps,
   type ViewStyle,
 } from "react-native";
+import {
+  dropdownFieldAccessibilityProps,
+  dropdownOptionAccessibilityProps,
+  isDropdownDisabled,
+  transitionDropdown,
+} from "./dropdown";
 import { useTheme } from "./theme";
 
 export function AppText({
@@ -231,6 +239,239 @@ export function Field({
       {error ? (
         <Text style={{ color: theme.colors.danger }}>{error}</Text>
       ) : null}
+    </View>
+  );
+}
+
+export function DropdownField({
+  label,
+  options,
+  selectedId,
+  onSelect,
+  disabled = false,
+  emptyMessage = "No options available.",
+}: {
+  label: string;
+  options: readonly { id: string; name: string }[];
+  selectedId: string;
+  onSelect: (id: string) => void;
+  disabled?: boolean;
+  emptyMessage?: string;
+}): React.JSX.Element {
+  const { theme } = useTheme();
+  const [open, setOpen] = useState(false);
+  const isDisabled = isDropdownDisabled(options, disabled);
+  const selectedName =
+    options.find((option) => option.id === selectedId)?.name ?? "";
+
+  return (
+    <View style={styles.field}>
+      <AppText variant="caption" color={theme.colors.muted}>
+        {label}
+      </AppText>
+      <Pressable
+        {...dropdownFieldAccessibilityProps(
+          label,
+          selectedName,
+          isDisabled,
+          open,
+        )}
+        disabled={isDisabled}
+        onPress={() =>
+          setOpen(
+            transitionDropdown(
+              { open, selectedId },
+              { type: "open" },
+              !isDisabled,
+            ).open,
+          )
+        }
+        style={({ pressed }) => ({
+          minHeight: 64,
+          borderWidth: 1,
+          borderColor: pressed ? theme.colors.primary : theme.colors.border,
+          borderRadius: theme.radius.md,
+          paddingHorizontal: theme.spacing.md,
+          backgroundColor: theme.colors.surface,
+          opacity: isDisabled ? 0.55 : 1,
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+        })}
+      >
+        <View style={{ flex: 1 }}>
+          <AppText>{selectedName || emptyMessage}</AppText>
+          {selectedName ? (
+            <AppText variant="caption" color={theme.colors.muted}>
+              Tap to change
+            </AppText>
+          ) : null}
+        </View>
+        <View
+          accessible={false}
+          style={{
+            width: 32,
+            height: 32,
+            borderRadius: theme.radius.sm,
+            backgroundColor: theme.colors.surfaceStrong,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <View
+            style={{
+              width: 8,
+              height: 8,
+              borderRightWidth: 1.5,
+              borderBottomWidth: 1.5,
+              borderColor: theme.colors.muted,
+              transform: [{ rotate: "45deg" }],
+              marginTop: -4,
+            }}
+          />
+        </View>
+      </Pressable>
+      <Modal
+        animationType="slide"
+        transparent
+        presentationStyle="overFullScreen"
+        visible={open}
+        onRequestClose={() => setOpen(false)}
+      >
+        <View
+          style={{
+            flex: 1,
+            justifyContent: "flex-end",
+            backgroundColor: "rgba(0, 0, 0, 0.42)",
+          }}
+        >
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Dismiss ${label.toLowerCase()} selection`}
+            onPress={() => setOpen(false)}
+            style={{
+              position: "absolute",
+              top: 0,
+              right: 0,
+              bottom: 0,
+              left: 0,
+            }}
+          />
+          <View
+            accessibilityViewIsModal
+            style={{
+              maxHeight: "85%",
+              backgroundColor: theme.colors.surface,
+              borderTopLeftRadius: theme.radius.lg,
+              borderTopRightRadius: theme.radius.lg,
+              paddingHorizontal: theme.spacing.lg,
+              paddingTop: theme.spacing.sm,
+              paddingBottom: theme.spacing.xl,
+            }}
+          >
+            <View
+              accessible={false}
+              style={{
+                width: 38,
+                height: 4,
+                borderRadius: theme.radius.pill,
+                backgroundColor: theme.colors.border,
+                alignSelf: "center",
+                marginBottom: theme.spacing.md,
+              }}
+            />
+            <Row
+              style={{
+                alignItems: "flex-start",
+                marginBottom: theme.spacing.md,
+              }}
+            >
+              <View style={{ flex: 1 }}>
+                <AppText variant="heading" accessibilityRole="header">
+                  Choose {label.toLowerCase()}
+                </AppText>
+                <AppText variant="caption" color={theme.colors.muted}>
+                  Select one option
+                </AppText>
+              </View>
+              <Button
+                label="Cancel"
+                variant="secondary"
+                onPress={() =>
+                  setOpen(
+                    transitionDropdown(
+                      { open, selectedId },
+                      { type: "cancel" },
+                    ).open,
+                  )
+                }
+              />
+            </Row>
+            <ScrollView
+              accessibilityLabel={`${label} options`}
+              contentContainerStyle={{ gap: theme.spacing.sm }}
+            >
+              {options.map((option) => {
+                const selected = option.id === selectedId;
+                return (
+                  <Pressable
+                    key={option.id}
+                    {...dropdownOptionAccessibilityProps(
+                      option.name,
+                      selected,
+                    )}
+                    onPress={() => {
+                      const next = transitionDropdown(
+                        { open, selectedId },
+                        { type: "select", id: option.id },
+                      );
+                      onSelect(option.id);
+                      setOpen(next.open);
+                    }}
+                    style={{
+                      minHeight: 52,
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      paddingHorizontal: theme.spacing.md,
+                      borderRadius: theme.radius.md,
+                      backgroundColor: selected
+                        ? theme.colors.surfaceStrong
+                        : theme.colors.surface,
+                      borderWidth: 1,
+                      borderColor: selected
+                        ? theme.colors.primary
+                        : theme.colors.border,
+                    }}
+                  >
+                    <AppText>{option.name}</AppText>
+                    {selected ? (
+                      <View
+                        accessible={false}
+                        style={{
+                          width: 24,
+                          height: 24,
+                          borderRadius: theme.radius.pill,
+                          backgroundColor: theme.colors.primary,
+                          alignItems: "center",
+                          justifyContent: "center",
+                        }}
+                      >
+                        <AppText variant="caption" color={theme.colors.onPrimary}>
+                          ✓
+                        </AppText>
+                      </View>
+                    ) : null}
+                  </Pressable>
+                );
+              })}
+              {options.length === 0 ? (
+                <AppText variant="caption">{emptyMessage}</AppText>
+              ) : null}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
