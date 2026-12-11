@@ -24,7 +24,7 @@ export type Theme = {
 };
 
 const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 } as const;
-const radius = { sm: 8, md: 14, lg: 20, pill: 999 } as const;
+const radius = { sm: 10, md: 18, lg: 24, pill: 999 } as const;
 const lightColors: Theme["colors"] = {
   background: "#F5F7F4",
   surface: "#FFFFFF",
@@ -39,17 +39,17 @@ const lightColors: Theme["colors"] = {
   danger: "#B3261E",
 };
 const darkColors: Theme["colors"] = {
-  background: "#0D1510",
-  surface: "#152018",
-  surfaceStrong: "#223027",
-  text: "#F1F6F2",
-  muted: "#A8B8AC",
-  border: "#304036",
-  primary: "#78D39A",
-  onPrimary: "#092413",
-  success: "#79D69D",
-  warning: "#F1B85B",
-  danger: "#FF8A80",
+  background: "#050505",
+  surface: "#101010",
+  surfaceStrong: "#1A1A1A",
+  text: "#F5F1E8",
+  muted: "#A7A39B",
+  border: "#2A2926",
+  primary: "#D6B36A",
+  onPrimary: "#17130A",
+  success: "#A8C4AE",
+  warning: "#E6B96A",
+  danger: "#E68A80",
 };
 
 type ThemeContextValue = {

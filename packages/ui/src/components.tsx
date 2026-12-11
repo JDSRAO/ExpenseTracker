@@ -1,6 +1,9 @@
 import type { PropsWithChildren, ReactNode } from "react";
+import { useEffect, useRef } from "react";
 import {
   ActivityIndicator,
+  Animated,
+  Easing,
   Pressable,
   SafeAreaView,
   StyleSheet,
@@ -75,8 +78,28 @@ export function Card({
   accessibilityLabel?: string;
 }>): React.JSX.Element {
   const { theme } = useTheme();
+  const opacity = useRef(new Animated.Value(0)).current;
+  const translateY = useRef(new Animated.Value(10)).current;
+
+  useEffect(() => {
+    Animated.parallel([
+      Animated.timing(opacity, {
+        toValue: 1,
+        duration: 360,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(translateY, {
+        toValue: 0,
+        duration: 360,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [opacity, translateY]);
+
   return (
-    <View
+    <Animated.View
       accessibilityLabel={accessibilityLabel}
       style={[
         styles.card,
@@ -85,12 +108,21 @@ export function Card({
           borderColor: theme.colors.border,
           borderRadius: theme.radius.md,
           padding: theme.spacing.lg,
+          shadowColor: theme.dark ? "#000000" : "#1B211D",
+          shadowOpacity: theme.dark ? 0.32 : 0.08,
+          shadowRadius: 14,
+          shadowOffset: { width: 0, height: 6 },
+          elevation: 3,
         },
         style,
+        {
+          opacity,
+          transform: [{ translateY }],
+        },
       ]}
     >
       {children}
-    </View>
+    </Animated.View>
   );
 }
 
@@ -134,6 +166,7 @@ export function Button({
         {
           backgroundColor: background,
           opacity: disabled ? 0.5 : pressed ? 0.82 : 1,
+          transform: [{ scale: pressed ? 0.975 : 1 }],
         },
       ]}
     >

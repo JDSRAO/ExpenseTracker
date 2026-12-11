@@ -35,6 +35,7 @@ function Tabs(): React.JSX.Element {
         tabBarStyle: {
           backgroundColor: theme.colors.surface,
           borderTopColor: theme.colors.border,
+          borderTopWidth: 1,
           minHeight: 64,
           paddingBottom: 8,
           paddingTop: 8,
