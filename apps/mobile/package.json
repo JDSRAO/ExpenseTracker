@@ -4,7 +4,9 @@
   "private": true,
   "main": "index.ts",
   "scripts": {
-    "start": "expo start",
+    "start": "expo start --tunnel ngrok",
+    "start:clear": "expo start --tunnel ngrok --clear",
+    "start:lan": "expo start",
     "android": "expo run:android",
     "ios": "expo run:ios",
     "web": "expo start --web",
