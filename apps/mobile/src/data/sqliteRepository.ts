@@ -39,6 +39,7 @@ import * as Crypto from "expo-crypto";
 import type { SQLiteDatabase } from "expo-sqlite";
 import { formatMoney } from "./money";
 import { queryTransactions } from "./query";
+import { ALL_TRANSACTIONS_QUERY } from "./types";
 import type {
   AccountView,
   BudgetView,
@@ -47,6 +48,7 @@ import type {
   FinanceRepository,
   NewTransactionInput,
   ReportView,
+  TransactionFilterOptions,
   TransactionView,
   WorkspaceView,
 } from "./types";
@@ -289,6 +291,26 @@ export class SqliteFinanceRepository implements FinanceRepository {
     };
   }
 
+  async transactionFilterOptions(
+    workspaceId: string,
+  ): Promise<TransactionFilterOptions> {
+    const repository = await this.expenseRepository();
+    const [accounts, categories] = await Promise.all([
+      repository.listAccounts(workspaceId, true),
+      repository.listCategories(workspaceId, true),
+    ]);
+    return {
+      accounts: accounts
+        .filter(
+          (account) =>
+            account.classification === "ASSET" ||
+            account.classification === "LIABILITY",
+        )
+        .map(({ id, name }) => ({ id, name })),
+      categories: categories.map(({ id, name }) => ({ id, name })),
+    };
+  }
+
   private async persistedTransactions(workspaceId: string): Promise<{
     transactions: readonly Transaction[];
     accounts: readonly Account[];
@@ -310,6 +332,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
   private transactionView(
     transaction: Transaction,
     accounts: readonly Account[],
+    entries: Awaited<ReturnType<ExpenseRepository["getJournalEntries"]>>,
     categories: readonly Category[],
     paymentModes: readonly PaymentMode[],
   ): TransactionView {
@@ -317,6 +340,14 @@ export class SqliteFinanceRepository implements FinanceRepository {
     const categoryIds = new Set(
       transaction.splits.map((split) => split.categoryId),
     );
+    const accountIds = new Set<string>();
+    if (transaction.accountId !== undefined) accountIds.add(transaction.accountId);
+    if (transaction.destinationAccountId !== undefined)
+      accountIds.add(transaction.destinationAccountId);
+    for (const entry of entries) {
+      if (entry.transactionId !== transaction.id) continue;
+      for (const posting of entry.postings) accountIds.add(posting.accountId);
+    }
     const categoryNames = categories
       .filter((category) => categoryIds.has(category.id))
       .map((category) => category.name);
@@ -330,7 +361,9 @@ export class SqliteFinanceRepository implements FinanceRepository {
       merchant: transaction.description,
       note: transaction.notes ?? "",
       category: categoryNames.join(" + ") || "Uncategorised",
+      categoryIds: [...categoryIds],
       account: account?.name ?? "Unknown account",
+      accountIds: [...accountIds],
       paymentMode: paymentMode?.name ?? "Not set",
       type: transactionType(transaction.type),
       amountLabel: formatMoney(
@@ -353,6 +386,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
         this.transactionView(
           transaction,
           data.accounts,
+          data.entries,
           data.categories,
           data.paymentModes,
         ),
@@ -370,14 +404,16 @@ export class SqliteFinanceRepository implements FinanceRepository {
     const transaction = await repository.getTransaction(id);
     if (transaction === null || transaction.workspaceId !== workspaceId)
       return null;
-    const [accounts, categories, paymentModes] = await Promise.all([
+    const [accounts, entries, categories, paymentModes] = await Promise.all([
       repository.listAccounts(workspaceId, true),
+      repository.getJournalEntries(workspaceId),
       repository.listCategories(workspaceId, true),
       repository.listPaymentModes(workspaceId, true),
     ]);
     return this.transactionView(
       transaction,
       accounts,
+      entries,
       categories,
       paymentModes,
     );
@@ -499,6 +535,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
     return this.transactionView(
       transaction,
       accounts,
+      [entry],
       categories,
       paymentModes,
     );
@@ -560,11 +597,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
     );
     const recent = (
       await this.transactions(workspaceId, {
-        search: "",
-        type: "all",
-        direction: "all",
-        category: "all",
-        account: "all",
+        ...ALL_TRANSACTIONS_QUERY,
         sort: "newest",
       })
     ).slice(0, 5);
@@ -720,11 +753,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
 
   async exportTransactionsCsv(workspaceId: string): Promise<string> {
     const rows = await this.transactions(workspaceId, {
-      search: "",
-      type: "all",
-      direction: "all",
-      category: "all",
-      account: "all",
+      ...ALL_TRANSACTIONS_QUERY,
       sort: "oldest",
     });
     return exportCsv(

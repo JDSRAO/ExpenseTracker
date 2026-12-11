@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { queryTransactions } from "./query";
-import type { TransactionView } from "./types";
+import {
+  ALL_TRANSACTIONS_QUERY,
+  type TransactionQuery,
+  type TransactionView,
+} from "./types";
 
 const transactions: readonly TransactionView[] = [
   {
@@ -9,8 +13,10 @@ const transactions: readonly TransactionView[] = [
     date: "2026-12-09",
     merchant: "Green Basket",
     note: "Weekly groceries",
-    category: "Food & dining",
+    category: "Food & dining + Household",
+    categoryIds: ["category-food", "category-household"],
     account: "Cash",
+    accountIds: ["account-cash"],
     paymentMode: "Cash",
     type: "expense",
     amountLabel: "₹2,480.00",
@@ -24,11 +30,29 @@ const transactions: readonly TransactionView[] = [
     merchant: "Salary",
     note: "",
     category: "Salary",
+    categoryIds: ["category-salary"],
     account: "Cash",
+    accountIds: ["account-cash", "account-salary-ledger"],
     paymentMode: "Bank transfer",
     type: "income",
     amountLabel: "₹86,000.00",
     direction: "in",
+    status: "posted",
+  },
+  {
+    id: "home-transfer",
+    workspaceId: "workspace-home",
+    date: "2026-12-05",
+    merchant: "Move to savings",
+    note: "",
+    category: "Uncategorised",
+    categoryIds: [],
+    account: "Current account",
+    accountIds: ["account-current", "account-savings"],
+    paymentMode: "Bank transfer",
+    type: "transfer",
+    amountLabel: "₹1,000.00",
+    direction: "neutral",
     status: "posted",
   },
   {
@@ -38,7 +62,9 @@ const transactions: readonly TransactionView[] = [
     merchant: "Train",
     note: "",
     category: "Transport",
+    categoryIds: ["category-transport"],
     account: "Cash",
+    accountIds: ["account-cash"],
     paymentMode: "UPI",
     type: "expense",
     amountLabel: "₹400.00",
@@ -47,42 +73,132 @@ const transactions: readonly TransactionView[] = [
   },
 ];
 
-describe("queryTransactions", () => {
-  const allQuery = {
-    search: "",
-    type: "all",
-    direction: "all",
-    category: "all",
-    account: "all",
-    sort: "newest",
-  } as const;
+const query = (
+  overrides: Partial<TransactionQuery> = {},
+): TransactionQuery => ({
+  ...ALL_TRANSACTIONS_QUERY,
+  ...overrides,
+});
 
-  it("isolates workspaces", () => {
+describe("queryTransactions", () => {
+  it("isolates workspaces and preserves unfiltered all-time results", () => {
     expect(
-      queryTransactions(transactions, "workspace-other", allQuery).map(
+      queryTransactions(transactions, "workspace-other", query()).map(
         (item) => item.merchant,
       ),
     ).toEqual(["Train"]);
+    expect(
+      queryTransactions(transactions, "workspace-home", query()).map(
+        (item) => item.id,
+      ),
+    ).toEqual(["home-expense", "home-transfer", "home-income"]);
   });
 
-  it("searches descriptions and applies category filters", () => {
+  it("matches any selected type or category, with AND across filter groups", () => {
     expect(
-      queryTransactions(transactions, "workspace-home", {
-        ...allQuery,
-        search: "grocer",
-        category: "Food & dining",
-        type: "expense",
-      }).map((item) => item.id),
+      queryTransactions(
+        transactions,
+        "workspace-home",
+        query({
+          types: ["income", "expense"],
+          categoryIds: ["category-household", "category-salary"],
+        }),
+      ).map((item) => item.id),
+    ).toEqual(["home-expense", "home-income"]);
+    expect(
+      queryTransactions(
+        transactions,
+        "workspace-home",
+        query({
+          types: ["income"],
+          categoryIds: ["category-household"],
+        }),
+      ),
+    ).toEqual([]);
+  });
+
+  it("matches a split transaction by any category ID in its splits", () => {
+    expect(
+      queryTransactions(
+        transactions,
+        "workspace-home",
+        query({ categoryIds: ["category-household"] }),
+      ).map((item) => item.id),
     ).toEqual(["home-expense"]);
   });
 
-  it("sorts without mutating persisted inputs", () => {
-    const originalIds = transactions.map((item) => item.id);
+  it("matches an account involved on either side of a transaction", () => {
+    expect(
+      queryTransactions(
+        transactions,
+        "workspace-home",
+        query({ accountId: "account-current" }),
+      ).map((item) => item.id),
+    ).toEqual(["home-transfer"]);
+    expect(
+      queryTransactions(
+        transactions,
+        "workspace-home",
+        query({ accountId: "account-savings" }),
+      ).map((item) => item.id),
+    ).toEqual(["home-transfer"]);
+  });
+
+  it("applies inclusive financial-date bounds without timezone conversion", () => {
+    expect(
+      queryTransactions(
+        transactions,
+        "workspace-home",
+        query({ startDate: "2026-12-05", endDate: "2026-12-09" }),
+      ).map((item) => item.id),
+    ).toEqual(["home-expense", "home-transfer"]);
+    expect(
+      queryTransactions(
+        transactions,
+        "workspace-home",
+        query({ startDate: "2026-12-02" }),
+      ).map((item) => item.id),
+    ).toEqual(["home-expense", "home-transfer"]);
+    expect(
+      queryTransactions(
+        transactions,
+        "workspace-home",
+        query({ endDate: "2026-12-05" }),
+      ).map((item) => item.id),
+    ).toEqual(["home-transfer", "home-income"]);
+  });
+
+  it("searches descriptions and preserves direction filtering", () => {
+    expect(
+      queryTransactions(
+        transactions,
+        "workspace-home",
+        query({ search: "grocer", direction: "out" }),
+      ).map((item) => item.id),
+    ).toEqual(["home-expense"]);
+  });
+
+  it("sorts without mutating persisted input or query arrays", () => {
+    const sourceIds = transactions.map((item) => item.id);
+    const selectedTypes = ["expense", "income"] as const;
+    const originalQuery = query({ types: selectedTypes });
     const result = queryTransactions(transactions, "workspace-home", {
-      ...allQuery,
+      ...originalQuery,
       sort: "oldest",
     });
-    expect(result[0]?.merchant).toBe("Salary");
-    expect(transactions.map((item) => item.id)).toEqual(originalIds);
+
+    expect(result.map((item) => item.id)).toEqual([
+      "home-income",
+      "home-expense",
+    ]);
+    expect(transactions.map((item) => item.id)).toEqual(sourceIds);
+    expect(originalQuery.types).toBe(selectedTypes);
+    expect(selectedTypes).toEqual(["expense", "income"]);
+    expect(
+      queryTransactions(transactions, "workspace-home", {
+        ...query(),
+        sort: "merchant",
+      }).map((item) => item.merchant),
+    ).toEqual(["Green Basket", "Move to savings", "Salary"]);
   });
 });

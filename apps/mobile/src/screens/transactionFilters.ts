@@ -1,0 +1,192 @@
+import type { TransactionQuery, TransactionType } from "../data/types";
+
+export type DateFilter =
+  | { preset: "all" | "this-month" | "last-month" }
+  | { preset: "custom"; startDate: string; endDate: string };
+
+export type TransactionFilterSelection = {
+  types: readonly TransactionType[];
+  categoryIds: readonly string[];
+  accountId: string | undefined;
+  direction: TransactionQuery["direction"];
+  date: DateFilter;
+};
+
+export type TransactionFilterKey =
+  | "type"
+  | "category"
+  | "account"
+  | "direction"
+  | "date";
+
+export function transactionFabProps(
+  navigate: (route: "FastEntry") => void,
+): {
+  accessibilityRole: "button";
+  accessibilityLabel: string;
+  accessibilityHint: string;
+  onPress: () => void;
+} {
+  return {
+    accessibilityRole: "button",
+    accessibilityLabel: "Add transaction",
+    accessibilityHint: "Opens the fast transaction entry form",
+    onPress: () => navigate("FastEntry"),
+  };
+}
+
+export function emptyTransactionFilters(): TransactionFilterSelection {
+  return {
+    types: [],
+    categoryIds: [],
+    accountId: undefined,
+    direction: "all",
+    date: { preset: "all" },
+  };
+}
+
+export function copyTransactionFilters(
+  selection: TransactionFilterSelection,
+): TransactionFilterSelection {
+  return {
+    ...selection,
+    types: [...selection.types],
+    categoryIds: [...selection.categoryIds],
+    date: { ...selection.date },
+  };
+}
+
+export function toggleFilterValue<T extends string>(
+  values: readonly T[],
+  value: T,
+): readonly T[] {
+  return values.includes(value)
+    ? values.filter((item) => item !== value)
+    : [...values, value];
+}
+
+export function removeTransactionFilter(
+  selection: TransactionFilterSelection,
+  key: TransactionFilterKey,
+  value?: string,
+): TransactionFilterSelection {
+  if (key === "type") {
+    return {
+      ...selection,
+      types: selection.types.filter((item) => item !== value),
+    };
+  }
+  if (key === "category") {
+    return {
+      ...selection,
+      categoryIds: selection.categoryIds.filter((item) => item !== value),
+    };
+  }
+  if (key === "account") return { ...selection, accountId: undefined };
+  if (key === "direction") return { ...selection, direction: "all" };
+  return { ...selection, date: { preset: "all" } };
+}
+
+export function transactionFilterCount(
+  selection: TransactionFilterSelection,
+): number {
+  return (
+    selection.types.length +
+    selection.categoryIds.length +
+    Number(selection.accountId !== undefined) +
+    Number(selection.direction !== "all") +
+    Number(selection.date.preset !== "all")
+  );
+}
+
+export function isValidFinancialDate(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(0);
+  date.setFullYear(year, month - 1, day);
+  date.setHours(0, 0, 0, 0);
+  return (
+    date.getFullYear() === year &&
+    date.getMonth() === month - 1 &&
+    date.getDate() === day
+  );
+}
+
+export function dateFromPicker(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+export function pickerDateFromFinancialDate(value: string): Date {
+  const parts = value.split("-");
+  const year = Number(parts[0] ?? 0);
+  const month = Number(parts[1] ?? 1);
+  const day = Number(parts[2] ?? 1);
+  const date = new Date(0);
+  date.setFullYear(year, month - 1, day);
+  date.setHours(12, 0, 0, 0);
+  return date;
+}
+
+export function dateRangeError(date: DateFilter): string {
+  if (date.preset !== "custom") return "";
+  if (
+    !isValidFinancialDate(date.startDate) ||
+    !isValidFinancialDate(date.endDate)
+  ) {
+    return "Choose valid start and end dates.";
+  }
+  if (date.startDate > date.endDate) {
+    return "Start date must be on or before the end date.";
+  }
+  return "";
+}
+
+function monthBounds(year: number, month: number): {
+  startDate: string;
+  endDate: string;
+} {
+  const start = new Date(0);
+  start.setFullYear(year, month, 1);
+  start.setHours(12, 0, 0, 0);
+  const end = new Date(0);
+  end.setFullYear(year, month + 1, 0);
+  end.setHours(12, 0, 0, 0);
+  return { startDate: dateFromPicker(start), endDate: dateFromPicker(end) };
+}
+
+export function dateFilterBounds(
+  date: DateFilter,
+  now: Date = new Date(),
+): { startDate?: string; endDate?: string } {
+  if (date.preset === "all") return {};
+  if (date.preset === "custom") {
+    if (dateRangeError(date)) return {};
+    return { startDate: date.startDate, endDate: date.endDate };
+  }
+  const year = now.getFullYear();
+  const month = now.getMonth() + (date.preset === "last-month" ? -1 : 0);
+  return monthBounds(year, month);
+}
+
+export function transactionQueryFromFilters(
+  selection: TransactionFilterSelection,
+  search: string,
+  sort: TransactionQuery["sort"],
+  now: Date = new Date(),
+): TransactionQuery {
+  return {
+    search,
+    types: [...selection.types],
+    categoryIds: [...selection.categoryIds],
+    ...(selection.accountId ? { accountId: selection.accountId } : {}),
+    ...dateFilterBounds(selection.date, now),
+    direction: selection.direction,
+    sort,
+  };
+}

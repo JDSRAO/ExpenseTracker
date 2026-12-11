@@ -19,7 +19,9 @@ export type TransactionView = {
   merchant: string;
   note: string;
   category: string;
+  categoryIds: readonly string[];
   account: string;
+  accountIds: readonly string[];
   paymentMode: string;
   type: TransactionType;
   amountLabel: string;
@@ -76,12 +78,28 @@ export type ReportView = {
 };
 
 export type TransactionQuery = {
-  search: string;
-  type: TransactionType | "all";
-  direction: "all" | "in" | "out";
-  category: string | "all";
-  account: string | "all";
-  sort: "newest" | "oldest" | "merchant";
+  readonly search: string;
+  readonly types?: readonly TransactionType[];
+  readonly categoryIds?: readonly string[];
+  readonly accountId?: string;
+  readonly startDate?: string;
+  readonly endDate?: string;
+  readonly direction: "all" | "in" | "out";
+  readonly sort: "newest" | "oldest" | "merchant";
+  /** @deprecated Retained for the existing Transactions screen until task 002. */
+  readonly type?: TransactionType | "all" | undefined;
+  /** @deprecated Retained for the existing Transactions screen until task 002. */
+  readonly category?: string | "all" | undefined;
+  /** @deprecated Retained for the existing Transactions screen until task 002. */
+  readonly account?: string | "all" | undefined;
+};
+
+export const ALL_TRANSACTIONS_QUERY: TransactionQuery = {
+  search: "",
+  types: [],
+  categoryIds: [],
+  direction: "all",
+  sort: "newest",
 };
 
 export type NewTransactionInput = {
@@ -110,6 +128,11 @@ export type EntryOptions = {
   paymentModes: readonly EntryOption[];
 };
 
+export type TransactionFilterOptions = {
+  accounts: readonly EntryOption[];
+  categories: readonly EntryOption[];
+};
+
 export type FinanceRepository = {
   initialize(): Promise<void>;
   workspaces(): Promise<readonly WorkspaceView[]>;
@@ -117,6 +140,9 @@ export type FinanceRepository = {
   selectWorkspace(id: string): Promise<void>;
   createWorkspace(name: string): Promise<WorkspaceView>;
   entryOptions(workspaceId: string): Promise<EntryOptions>;
+  transactionFilterOptions(
+    workspaceId: string,
+  ): Promise<TransactionFilterOptions>;
   dashboard(workspaceId: string): Promise<DashboardView>;
   transactions(
     workspaceId: string,
