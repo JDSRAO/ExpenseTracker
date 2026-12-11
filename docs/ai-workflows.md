@@ -25,22 +25,27 @@ declare the matching skill ID to load when selected.
 ## Feature planning output
 
 The planner is planning-only. It challenges the requested approach, presents a draft for approval,
-and creates:
+and creates new plans only after explicit approval:
 
 ```text
-docs/copilot_plans/features/<feature-slug>/
-  PLAN.md
+docs/copilot_plans/new/<plan-folder>/
+  plan.md
   tasks/
     001-<task-slug>.md
     002-<task-slug>.md
 ```
 
-`PLAN.md` describes scope, assumptions, package ownership, UX, architecture, risks, dependencies,
-and acceptance criteria. Each task file is independently actionable and records prerequisites,
-likely areas to inspect, verification, and completion criteria. The planner marks safe parallel
-work explicitly, avoids unnecessarily small tasks, and does not change product code or roadmap
-status.
+New plans start with status `planned`; their tasks start with status `pending`. The shared `planner`
+skill defines the plan and task status vocabularies and lifecycle. `plan.md` describes scope,
+assumptions, package ownership, UX, architecture, risks, dependencies, and acceptance criteria.
+Each task file is independently actionable and records prerequisites, likely areas to inspect,
+verification, and completion criteria. The planner marks safe parallel work explicitly, avoids
+unnecessarily small tasks, and does not change product code or roadmap status.
 
-After reviewing a feature plan, use `implement-plan` to execute its tasks one at a time. The
-implementer keeps planning artifacts read-only and reports validation and blockers per task. The
-planner does not archive plans or change roadmap status.
+Existing plans under `docs/copilot_plans/features/` are legacy plans and remain usable in their
+existing locations; they are not destinations for new plans.
+
+After reviewing a new or legacy plan, use `implement-plan` to execute its tasks one at a time. The
+implementer synchronizes persisted plan/task statuses with session todos, keeps other planning
+content read-only, and reports validation and blockers per task. The planner does not archive plans
+or change roadmap status.
