@@ -1,6 +1,6 @@
 # MVP implementation status and dependencies
 
-**Live status:** 5 completed / 20 planned
+**Live status:** 6 completed / 19 planned
 
 This document is the live MVP status index. Update it whenever a plan moves
 between `planned`, `in progress`, `completed`, or `archived`, and whenever an
@@ -39,7 +39,7 @@ its plan document and archive status say so.
 | Foundation | Durable local sync queue | Completed | [plan](../copilot_plans/completed/durable-local-sync-queue/plan.md) |
 | Foundation | Mobile E2E coverage | Planned | [plan](../copilot_plans/new/mobile-e2e-coverage/plan.md) |
 | Foundation | Performance and scalability | Planned | [plan](../copilot_plans/new/performance-scalability/plan.md) |
-| Core workflow | Split transactions | Planned | [plan](../copilot_plans/new/split-transactions/plan.md) |
+| Core workflow | Split transactions | Completed | [plan](../copilot_plans/completed/split-transactions/plan.md) |
 | Core workflow | Transfers, fees, and FX | Completed | [plan](../copilot_plans/completed/transfers-fees-fx/plan.md) |
 | Core workflow | Basic card purchases and repayments | Planned | [plan](../copilot_plans/new/basic-card-purchase-repayment/plan.md) |
 | Core workflow | Guided CSV import | Planned | [plan](../copilot_plans/new/guided-csv-import/plan.md) |
