@@ -163,8 +163,21 @@ DROP TABLE payment_modes_v1;
 CREATE INDEX payment_modes_workspace_idx ON payment_modes(workspace_id);
 `,
   },
+  {
+    version: 3,
+    name: "add-sync-queue-status-flags",
+    sql: `
+-- Add sync queue status and retry/block state columns to operation_log
+ALTER TABLE operation_log ADD COLUMN status TEXT NOT NULL DEFAULT 'ready';
+ALTER TABLE operation_log ADD COLUMN attempt_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE operation_log ADD COLUMN retry_after TEXT;
+ALTER TABLE operation_log ADD COLUMN last_error TEXT;
+ALTER TABLE operation_log ADD COLUMN block_reason TEXT;
+CREATE INDEX operation_log_status_idx ON operation_log(status, workspace_id);
+CREATE INDEX operation_log_attempt_count_idx ON operation_log(attempt_count);
+`,
+  },
 ] as const;
-
 export const CURRENT_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]?.version ?? 0;
 
 export async function migrateDatabase(database: SqliteDatabase): Promise<void> {

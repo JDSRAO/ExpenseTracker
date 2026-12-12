@@ -1,6 +1,6 @@
 # Complete and archive plan
 
-**Status:** pending
+**Status:** done
 **Plan:** [Durable local sync queue](../plan.md)
 
 ## Goal and scope

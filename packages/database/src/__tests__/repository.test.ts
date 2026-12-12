@@ -200,7 +200,7 @@ function categoryRecord(
 describe("SqliteExpenseRepository", () => {
   it("migrates once and seeds exact ledger accounts, categories and payment modes", async () => {
     const data = await fixture();
-    expect(await data.repository.getSchemaVersion()).toBe(2);
+    expect(await data.repository.getSchemaVersion()).toBe(3);
     expect(data.workspace.reportingCurrency).toBe("INR");
     expect(data.cashAccount.currency).toBe("INR");
     expect(data.categories).toHaveLength(10);
@@ -214,7 +214,7 @@ describe("SqliteExpenseRepository", () => {
       expect(ledgerAccount?.currency).toBe("INR");
     }
     await data.repository.initialize();
-    expect(await data.repository.getSchemaVersion()).toBe(2);
+    expect(await data.repository.getSchemaVersion()).toBe(3);
   });
 
   it("posts transaction and batch atomically and derives account state from postings", async () => {
@@ -699,7 +699,7 @@ describe("SqliteExpenseRepository", () => {
 
     const columns = await data.sqlite.getAllAsync<{ name: string }>("PRAGMA table_info(payment_modes)");
     expect(columns.map((column) => column.name)).not.toContain("code");
-    expect(await data.repository.getSchemaVersion()).toBe(2);
+    expect(await data.repository.getSchemaVersion()).toBe(3);
 
     const row = await data.sqlite.getFirstAsync<{
       id: string;

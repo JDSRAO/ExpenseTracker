@@ -1,6 +1,6 @@
 # Durable queue adapter
 
-**Status:** pending
+**Status:** done
 
 **Plan:** [Durable local sync queue](../plan.md)
 

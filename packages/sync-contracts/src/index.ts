@@ -1,3 +1,5 @@
+import type { SqliteDatabase } from "@expense/database/types.js";
+
 export type SyncOperationKind = "UPSERT" | "TOMBSTONE" | "CORRECTION";
 
 export type JsonPrimitive = string | number | boolean | null;
@@ -400,6 +402,107 @@ export class InMemorySyncAdapter implements SyncAdapter {
         payload: structuredClone(operation.payload),
       })),
     };
+  }
+}
+
+/**
+ * SQLite-backed implementation of the `PendingSyncQueue` interface.
+ * Uses the `operation_log` table with status/retry/block state columns
+ * added in migration v3.
+ */
+export class SQLiteSyncQueue implements PendingSyncQueue {
+  constructor(private readonly database: SqliteDatabase) {}
+
+  public async enqueue(operation: SyncOperation, enqueuedAt: string): Promise<PendingSyncOperation> {
+    assertSyncOperation(operation);
+    // Check for existing operation with same idempotency key (duplicate detection)
+    const existing = await this.database.getFirstAsync<PendingSyncOperation>(
+      `SELECT operation, retry, enqueuedAt FROM operation_log WHERE id = ?`,
+      [operation.operationId],
+    );
+    if (existing !== undefined && existing.operation.idempotencyKey === operation.idempotencyKey) {
+      // Update existing record's status back to ready if it was blocked/retry
+      await this.database.runAsync(
+        `UPDATE operation_log SET status = 'ready', attempt_count = 0, retry_after = NULL, last_error = NULL, block_reason = NULL WHERE id = ?`,
+        [operation.operationId],
+      );
+      // Return the existing pending operation with updated fields
+      return {
+        operation: existing.operation,
+        retry: { status: "ready", attemptCount: 0 },
+        enqueuedAt: existing.enqueuedAt,
+      };
+    }
+    // Insert new operation with status 'ready'
+    await this.database.runAsync(
+      `INSERT INTO operation_log (id, workspace_id, entity_type, entity_id, operation, revision, dependency_ids, payload, created_at, status, attempt_count, retry_after, last_error, block_reason, enqueued_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', 0, NULL, NULL, NULL, ?)`,
+      [
+        operation.operationId,
+        operation.workspaceId,
+        operation.entityType,
+        operation.entityId,
+        operation.kind,
+        operation.revision,
+        JSON.stringify(operation.dependsOnOperationIds),
+        JSON.stringify(operation.payload),
+        enqueuedAt,
+      ],
+    );
+    return {
+      operation,
+      retry: { status: "ready", attemptCount: 0 },
+      enqueuedAt,
+    };
+  }
+
+  public async peek(workspaceId: string): Promise<readonly PendingSyncOperation[]> {
+    const rows = await this.database.getAllAsync<{
+      operation: string;
+      retry: string;
+      enqueuedAt: string;
+    }>(`
+      SELECT operation_log.id, operation_log.workspace_id, operation_log.entity_type, operation_log.entity_id,
+             operation_log.operation, operation_log.revision, operation_log.dependency_ids,
+             operation_log.payload, operation_log.created_at,
+             operation_log.status, operation_log.attempt_count, operation_log.retry_after,
+             operation_log.last_error, operation_log.block_reason, operation_log.enqueued_at
+      FROM operation_log WHERE workspace_id = ? AND status != 'blocked'
+      ORDER BY operation_log.created_at, operation_log.id
+    `, [workspaceId]);
+    return rows.map((row) => ({
+      operation: JSON.parse(row.operation),
+      retry: JSON.parse(row.retry),
+      enqueuedAt: row.enqueuedAt,
+    }));
+  }
+
+  public async acknowledge(workspaceId: string, operationIds: readonly string[]): Promise<void> {
+    for (const operationId of operationIds) {
+      await this.database.runAsync(
+        `DELETE FROM operation_log WHERE id = ? AND workspace_id = ?`,
+        [operationId, workspaceId],
+      );
+    }
+  }
+
+  public async retry(
+    workspaceId: string,
+    operationId: string,
+    at: string,
+    error: string,
+  ): Promise<void> {
+    await this.database.runAsync(
+      `UPDATE operation_log SET status = 'retry', attempt_count = attempt_count + 1, retry_after = ?, last_error = ? WHERE id = ? AND workspace_id = ?`,
+      [at, error, operationId, workspaceId],
+    );
+  }
+
+  public async block(workspaceId: string, operationId: string, reason: string): Promise<void> {
+    await this.database.runAsync(
+      `UPDATE operation_log SET status = 'blocked', block_reason = ? WHERE id = ? AND workspace_id = ?`,
+      [reason, operationId, workspaceId],
+    );
   }
 }
 
