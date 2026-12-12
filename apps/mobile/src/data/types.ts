@@ -200,6 +200,12 @@ export const ALL_TRANSACTIONS_QUERY: TransactionQuery = {
   sort: "newest",
 };
 
+export type TransactionSplitInput = {
+  readonly categoryId: string;
+  readonly amountMinor: number;
+  readonly note?: string;
+};
+
 export type NewTransactionInput = {
   workspaceId: string;
   type: "expense" | "income" | "transfer";
@@ -226,6 +232,10 @@ export type NewTransactionInput = {
   feePayingAccountId?: string;
   /** For transfers: fee expense account ID */
   feeExpenseAccountId?: string;
+  /** Exact-minor allocations for expense/income transactions. */
+  splits?: readonly TransactionSplitInput[];
+  /** @deprecated Alias retained for existing callers; use splits. */
+  allocations?: readonly TransactionSplitInput[];
   /** Optional caller-supplied idempotency key for retries. */
   idempotencyKey?: string;
   /** Optional source reporting-currency rate for cross-currency transfers. */

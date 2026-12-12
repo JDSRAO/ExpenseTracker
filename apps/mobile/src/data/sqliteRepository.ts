@@ -674,11 +674,8 @@ export class SqliteFinanceRepository implements FinanceRepository {
     const payingAccount = accounts.find(
       (account) => account.id === input.accountId,
     );
-    const category = categories.find((item) => item.id === input.categoryId);
     if (payingAccount === undefined)
       throw new Error("Choose an available account.");
-    if (category === undefined)
-      throw new Error("Choose an available category.");
     if (
       !paymentModes.some(
         (item) =>
@@ -691,22 +688,10 @@ export class SqliteFinanceRepository implements FinanceRepository {
         "Payment mode is inactive or no longer available. Refresh entry choices and try again.",
       );
     }
-    const transactionId = Crypto.randomUUID();
-    const batchId = Crypto.randomUUID();
     const amount: Money = {
       amountMinor: input.amountMinor,
       currency: input.currency,
       scale: input.scale,
-    };
-    const context: LedgerBuildContext = {
-      workspaceId: input.workspaceId,
-      reportingCurrency: workspace.reportingCurrency,
-      financialDate: input.date,
-      postedAt: timestamp,
-      clientId: this.clientId,
-      source: "mobile-fast-entry",
-      correlationId: transactionId,
-      id: () => Crypto.randomUUID(),
     };
     const memo = input.merchant.trim();
     if (memo.length === 0) throw new Error("Description is required.");
@@ -718,37 +703,105 @@ export class SqliteFinanceRepository implements FinanceRepository {
     ) {
       throw new Error("Enter a valid amount in the workspace currency.");
     }
+    const splitInputs = input.splits ?? input.allocations;
+    const allocationsInput =
+      splitInputs === undefined
+        ? [{ categoryId: input.categoryId, amountMinor: input.amountMinor }]
+        : [...splitInputs];
+    if (allocationsInput.length === 0)
+      throw new Error("At least one category allocation is required.");
+
+    let allocationTotal = 0n;
+    const allocationDetails = allocationsInput.map((allocation) => {
+      if (!Number.isSafeInteger(allocation.amountMinor) || allocation.amountMinor <= 0)
+        throw new Error("Each category allocation must be a positive exact-minor amount.");
+      const allocatedCategory = categories.find((item) => item.id === allocation.categoryId);
+      if (allocatedCategory === undefined)
+        throw new Error("Choose an available category.");
+      const expectedType = input.type === "income" ? "INCOME" : "EXPENSE";
+      if (allocatedCategory.type !== expectedType)
+        throw new Error(`All category allocations must be ${expectedType}.`);
+      allocationTotal += BigInt(allocation.amountMinor);
+      return {
+        category: allocatedCategory,
+        amountMinor: allocation.amountMinor,
+        note: allocation.note,
+      };
+    });
+    if (allocationTotal !== BigInt(input.amountMinor))
+      throw new Error("Category allocations must equal the transaction amount.");
+
+    const idempotencyKey =
+      input.idempotencyKey?.trim() ||
+      `fast-entry:${input.workspaceId}:${input.type}:${input.accountId}:${input.date}:${input.amountMinor}:${input.currency}:${JSON.stringify(allocationsInput.map((allocation) => [allocation.categoryId, allocation.amountMinor]))}:${input.paymentModeId}:${memo}`;
+    const transactionId = stableUuid(idempotencyKey);
+    const batchId = stableUuid(`${idempotencyKey}:batch`);
+    const context: LedgerBuildContext = {
+      workspaceId: input.workspaceId,
+      reportingCurrency: workspace.reportingCurrency,
+      financialDate: input.date,
+      postedAt: timestamp,
+      clientId: this.clientId,
+      source: "mobile-fast-entry",
+      correlationId: transactionId,
+      id: () => Crypto.randomUUID(),
+    };
     const entry =
       input.type === "income"
         ? buildIncomeEntry(context, accounts, {
             transactionId,
             memo,
             receivingAccountId: input.accountId,
-            incomeAccountId: category.id,
             amount,
+            allocations: allocationDetails.map((allocation) => ({
+              categoryAccountId: allocation.category.id,
+              amount: {
+                amountMinor: allocation.amountMinor,
+                currency: input.currency,
+                scale: input.scale,
+              },
+              ...(allocation.note?.trim() ? { memo: allocation.note.trim() } : {}),
+            })),
             rates: {},
           })
         : buildExpenseEntry(context, accounts, {
             transactionId,
             memo,
             payingAccountId: input.accountId,
-            allocations: [{ categoryAccountId: category.id, amount, memo }],
+            amount,
+            allocations: allocationDetails.map((allocation) => ({
+              categoryAccountId: allocation.category.id,
+              amount: {
+                amountMinor: allocation.amountMinor,
+                currency: input.currency,
+                scale: input.scale,
+              },
+              ...(allocation.note?.trim() ? { memo: allocation.note.trim() } : {}),
+            })),
             rates: {},
           });
-    const split = {
+    const splits = allocationDetails.map((allocation, index) => ({
       ...durable(
         input.workspaceId,
-        Crypto.randomUUID(),
+        stableUuid(`${idempotencyKey}:split:${index}:${allocation.category.id}`),
         timestamp,
         this.clientId,
         "mobile-fast-entry",
         transactionId,
       ),
-      categoryId: category.id,
-      categoryType: category.type,
-      amount,
-      ...(input.note.trim() ? { note: input.note.trim() } : {}),
-    };
+      categoryId: allocation.category.id,
+      categoryType: allocation.category.type,
+      amount: {
+        amountMinor: allocation.amountMinor,
+        currency: input.currency,
+        scale: input.scale,
+      },
+      ...(allocation.note?.trim()
+        ? { note: allocation.note.trim() }
+        : input.note.trim()
+          ? { note: input.note.trim() }
+          : {}),
+    }));
     const transaction: Transaction = {
       ...durable(
         input.workspaceId,
@@ -765,9 +818,9 @@ export class SqliteFinanceRepository implements FinanceRepository {
       amount,
       paymentModeId: input.paymentModeId,
       accountId: input.accountId,
-      splits: [split],
+      splits,
       journalEntryIds: [entry.id],
-      idempotencyKey: `fast-entry:${transactionId}`,
+      idempotencyKey,
     };
     const batch: JournalBatch = {
       ...durable(

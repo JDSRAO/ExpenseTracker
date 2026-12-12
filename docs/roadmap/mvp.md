@@ -1,99 +1,162 @@
-# MVP implementation order and dependencies
+# MVP implementation status and dependencies
 
-This document recommends an implementation sequence for the plans under
-`docs/copilot_plans/new/`. It orders work by prerequisite and shared foundation,
-not by plan status. Independent plans may proceed in parallel when they do not
-compete for the same files or decisions.
+**Live status:** 5 completed / 20 planned
 
-## Recommended order
+This document is the live MVP status index. Update it whenever a plan moves
+between `planned`, `in progress`, `completed`, or `archived`, and whenever an
+implemented feature changes the roadmap summary. Keep plan status consistent
+with the plan's own `Status` field and archive location. Completed plans must
+link to `docs/copilot_plans/completed/`, not `docs/copilot_plans/new/`.
+
+## Implemented feature summary
+
+- Exact-money, immutable, double-entry ledger primitives for income, expense,
+  transfer, fee, card purchase/repayment, refund, opening balance, reversal,
+  and correction operations.
+- Ledger-derived account balances and account activity, with SQLite
+  repositories and numbered migrations.
+- Account, category, and payment-mode lifecycle screens and SQLite-backed data
+  flows.
+- Account transfers, fees, and FX persistence and mobile entry support.
+- Transaction entry, search, sorting, date/type/account/category/payment filters,
+  transaction detail, dashboard summaries, and ledger-derived reports.
+- A durable, idempotent SQLite sync operation queue with a disabled network
+  adapter. Cloud synchronization is not active.
+- CSV parsing/export, retry-safe import batch primitives, and backup snapshot
+  validation primitives. Guided mobile import and restore workflows remain
+  planned.
+
+Package or screen implementations do not mark a broader MVP plan complete unless
+its plan document and archive status say so.
+
+## Plan status
+
+| Phase | Plan | Status | Plan link |
+| --- | --- | --- | --- |
+| Foundation | Account management | Completed | [plan](../copilot_plans/completed/account-management/plan.md) |
+| Foundation | Category management | Completed | [plan](../copilot_plans/completed/category-management/plan.md) |
+| Foundation | Payment-mode management | Completed | [plan](../copilot_plans/completed/payment-mode-management/plan.md) |
+| Foundation | Durable local sync queue | Completed | [plan](../copilot_plans/completed/durable-local-sync-queue/plan.md) |
+| Foundation | Mobile E2E coverage | Planned | [plan](../copilot_plans/new/mobile-e2e-coverage/plan.md) |
+| Foundation | Performance and scalability | Planned | [plan](../copilot_plans/new/performance-scalability/plan.md) |
+| Core workflow | Split transactions | Planned | [plan](../copilot_plans/new/split-transactions/plan.md) |
+| Core workflow | Transfers, fees, and FX | Completed | [plan](../copilot_plans/completed/transfers-fees-fx/plan.md) |
+| Core workflow | Basic card purchases and repayments | Planned | [plan](../copilot_plans/new/basic-card-purchase-repayment/plan.md) |
+| Core workflow | Guided CSV import | Planned | [plan](../copilot_plans/new/guided-csv-import/plan.md) |
+| Core workflow | Local backup and restore workflow | Planned | [plan](../copilot_plans/new/backup-restore-workflow/plan.md) |
+| Ledger workflow | Refunds and corrections | Planned | [plan](../copilot_plans/new/refunds-corrections/plan.md) |
+| Ledger workflow | Reconciliation | Planned | [plan](../copilot_plans/new/reconciliation/plan.md) |
+| Ledger workflow | Recurring transactions | Planned | [plan](../copilot_plans/new/recurring-transactions/plan.md) |
+| Ledger workflow | Budget workflows | Planned | [plan](../copilot_plans/new/budget-workflows/plan.md) |
+| Ledger workflow | Credit-card statements and reminders | Planned | [plan](../copilot_plans/new/credit-card-statements-reminders/plan.md) |
+| Reports and export | Advanced reports and dashboard | Planned | [plan](../copilot_plans/new/advanced-reports-dashboard/plan.md) |
+| Reports and export | XLSX/PDF export | Planned | [plan](../copilot_plans/new/xlsx-pdf-export/plan.md) |
+| Reports and export | Bank-specific import adapters | Planned | [plan](../copilot_plans/new/bank-import-adapters/plan.md) |
+| Cloud and devices | Authentication | Planned | [plan](../copilot_plans/new/authentication/plan.md) |
+| Cloud and devices | Cloud synchronization | Planned | [plan](../copilot_plans/new/cloud-synchronization/plan.md) |
+| Cloud and devices | Conflict-resolution UX | Planned | [plan](../copilot_plans/new/conflict-resolution-ux/plan.md) |
+| Cloud and devices | Multi-device deployment | Planned | [plan](../copilot_plans/new/multi-device-deployment/plan.md) |
+| Cloud and devices | Encrypted remote backup | Planned | [plan](../copilot_plans/new/encrypted-remote-backup/plan.md) |
+| Cloud and devices | Shared-workspaces decision | Planned | [plan](../copilot_plans/new/shared-workspaces-decision/plan.md) |
+
+## Recommended implementation order
 
 ### 1. Foundations
 
-Start these in parallel:
+Start the remaining independent work in parallel:
 
-1. [Account management](../copilot_plans/new/account-management/plan.md) — establishes account creation, classification, and selection.
-2. [Category management](../copilot_plans/new/category-management/plan.md) — establishes compatible income/expense categories.
-3. [Payment-mode management](../copilot_plans/new/payment-mode-management/plan.md) — manages descriptive payment modes independently of accounts.
-4. [Durable local sync queue](../copilot_plans/new/durable-local-sync-queue/plan.md) — prepares persistence for future synchronization; keep the adapter disabled and make no network calls.
-5. [Mobile E2E coverage](../copilot_plans/new/mobile-e2e-coverage/plan.md): tooling and journey contract — choose the test approach and define journeys early; device journeys follow as features become available.
-6. [Performance and scalability](../copilot_plans/new/performance-scalability/plan.md): workload and target decision — agree on measurable targets before optimization.
+1. Mobile E2E tooling and journey contract.
+2. Performance targets and workload decision.
+3. Core workflows that unblock the ledger: splits, card accounting, guided CSV
+   import, and local backup/restore.
 
 ### 2. Core transaction workflows
 
-After the relevant foundations:
-
-- [Split transactions](../copilot_plans/new/split-transactions/plan.md) depend on [category management](../copilot_plans/new/category-management/plan.md) and the existing expense/income entry path.
-- [Transfers, fees, and FX](../copilot_plans/new/transfers-fees-fx/plan.md) depend on [account management](../copilot_plans/new/account-management/plan.md).
-- [Basic card purchases and repayments](../copilot_plans/new/basic-card-purchase-repayment/plan.md) depend on [account management](../copilot_plans/new/account-management/plan.md).
-- [Guided CSV import](../copilot_plans/new/guided-csv-import/plan.md) depends on account/category mapping and its import commit contract.
-- [Local backup and restore workflow](../copilot_plans/new/backup-restore-workflow/plan.md) can proceed alongside these, but must include every durable entity as new schemas are added.
+- Split transactions depend on category management and the existing
+  income/expense entry path.
+- Basic card accounting depends on account management.
+- Guided CSV import depends on account/category mapping and an approved import
+  commit contract.
+- Local backup/restore can proceed alongside these workflows, but must cover
+  every durable entity as schemas are added.
 
 ### 3. Ledger-dependent workflows
 
-- [Refunds and corrections](../copilot_plans/new/refunds-corrections/plan.md) depend on transaction history; split-specific refunds also depend on [split transactions](../copilot_plans/new/split-transactions/plan.md).
-- [Reconciliation](../copilot_plans/new/reconciliation/plan.md) depends on [account management](../copilot_plans/new/account-management/plan.md) and ledger-derived account activity.
-- [Recurring transactions](../copilot_plans/new/recurring-transactions/plan.md) can proceed after its supported transaction types, missed-date behavior, and calendar policies are approved.
-- [Budget workflows](../copilot_plans/new/budget-workflows/plan.md) depend on [category management](../copilot_plans/new/category-management/plan.md) and settled split/refund semantics.
-- [Credit-card statements and reminders](../copilot_plans/new/credit-card-statements-reminders/plan.md) depend on [basic card purchase/repayment accounting](../copilot_plans/new/basic-card-purchase-repayment/plan.md) and an approved statement/reminder policy.
+- Refunds and corrections depend on transaction history; split refunds also
+  depend on split transactions.
+- Reconciliation depends on accounts and ledger-derived account activity.
+- Recurring transactions depend on approved transaction types and missed-date
+  policy.
+- Budget workflows depend on categories, splits, and refund semantics.
+- Card statements/reminders depend on card accounting and an approved
+  statement/reminder policy.
 
 ### 4. Reports, exports, and import extensions
 
-- [Advanced reports and dashboard](../copilot_plans/new/advanced-reports-dashboard/plan.md) should follow the data workflows they present, especially [refunds](../copilot_plans/new/refunds-corrections/plan.md), [budgets](../copilot_plans/new/budget-workflows/plan.md), and [card statements](../copilot_plans/new/credit-card-statements-reminders/plan.md). Keep calculations in reporting services.
-- [XLSX/PDF export](../copilot_plans/new/xlsx-pdf-export/plan.md) depends on a stable report contract and an approved offline-compatible library/format decision.
-- [Bank-specific import adapters](../copilot_plans/new/bank-import-adapters/plan.md) depend on [guided CSV import](../copilot_plans/new/guided-csv-import/plan.md) and explicit approval of the initial bank formats.
+- Advanced reports depend on the data workflows they present and reporting
+  service contracts.
+- XLSX/PDF export depends on a stable report contract and an offline-compatible
+  library/format decision.
+- Bank-specific imports depend on guided CSV import and an approved format list.
 
 ### 5. Optional cloud and multi-device features
 
-Do not begin live cloud implementation until the required product, provider, privacy, and security decisions are approved.
+Do not begin live cloud implementation until the required product, provider,
+privacy, and security decisions are approved:
 
-1. [Authentication](../copilot_plans/new/authentication/plan.md) starts with approval of the identity provider and local-data ownership/recovery behavior.
-2. [Cloud synchronization](../copilot_plans/new/cloud-synchronization/plan.md) starts with an approved server/protocol/provider decision. It depends on the [durable local queue](../copilot_plans/new/durable-local-sync-queue/plan.md) and a defined conflict contract.
-3. [Conflict-resolution UX](../copilot_plans/new/conflict-resolution-ux/plan.md) depends on the sync conflict contract and working adapter responses. Its UI follows the provider integration; posted ledger data must be corrected, never overwritten.
-4. [Multi-device deployment](../copilot_plans/new/multi-device-deployment/plan.md) depends on [authentication](../copilot_plans/new/authentication/plan.md), [cloud sync](../copilot_plans/new/cloud-synchronization/plan.md), and conflict-resolution behavior.
-5. [Encrypted remote backup](../copilot_plans/new/encrypted-remote-backup/plan.md) depends on a threat model/key-recovery decision, an approved remote provider, and validated [local backup/restore](../copilot_plans/new/backup-restore-workflow/plan.md) behavior. It is separate from transaction synchronization.
-6. [Shared-workspaces decision](../copilot_plans/new/shared-workspaces-decision/plan.md) is decision-only. Any implementation requires a separate approved plan.
-
-### 6. Cross-cutting follow-through
-
-- Add [mobile E2E journeys](../copilot_plans/new/mobile-e2e-coverage/plan.md) as each workflow becomes executable; do not make screenshots the sole acceptance evidence.
-- After [performance targets](../copilot_plans/new/performance-scalability/plan.md) are approved, measure representative workloads and optimize only verified bottlenecks.
-- Update migrations, backup coverage, accounting/report documentation, and deterministic tests with the feature that introduces each durable entity or rule.
+1. Authentication: identity provider and local-data ownership/recovery.
+2. Cloud synchronization: provider/protocol and conflict contract.
+3. Conflict-resolution UX: adapter responses and immutable-ledger corrections.
+4. Multi-device deployment: authentication, cloud sync, and conflicts.
+5. Encrypted remote backup: threat model, key recovery, provider, and validated
+   local backup/restore.
+6. Shared-workspaces: decision-only unless a separate implementation plan is
+   approved.
 
 ## Dependency summary
 
 | Plan | Prerequisite |
 | --- | --- |
-| Plan | Prerequisite |
-| --- | --- |
-| [Account management](../copilot_plans/new/account-management/plan.md) | None |
-| [Category management](../copilot_plans/new/category-management/plan.md) | None |
-| [Payment-mode management](../copilot_plans/new/payment-mode-management/plan.md) | None |
-| [Durable local sync queue](../copilot_plans/new/durable-local-sync-queue/plan.md) | None; retain the no-network adapter |
-| [Split transactions](../copilot_plans/new/split-transactions/plan.md) | [Category management](../copilot_plans/new/category-management/plan.md) |
-| [Transfers, fees, and FX](../copilot_plans/new/transfers-fees-fx/plan.md) | [Account management](../copilot_plans/new/account-management/plan.md) |
-| [Basic card purchases and repayments](../copilot_plans/new/basic-card-purchase-repayment/plan.md) | [Account management](../copilot_plans/new/account-management/plan.md) |
-| [Guided CSV import](../copilot_plans/new/guided-csv-import/plan.md) | Account and category mapping |
-| [Local backup and restore](../copilot_plans/new/backup-restore-workflow/plan.md) | Coordinate coverage with all durable-schema changes |
-| [Credit-card statements and reminders](../copilot_plans/new/credit-card-statements-reminders/plan.md) | [Basic card accounting](../copilot_plans/new/basic-card-purchase-repayment/plan.md); approved statement/reminder policy |
-| [Reconciliation](../copilot_plans/new/reconciliation/plan.md) | [Account management](../copilot_plans/new/account-management/plan.md) and account activity |
-| [Recurring transactions](../copilot_plans/new/recurring-transactions/plan.md) | Approved recurrence behavior |
-| [Refunds and corrections](../copilot_plans/new/refunds-corrections/plan.md) | Transaction history; [split transactions](../copilot_plans/new/split-transactions/plan.md) for split-specific refunds |
-| [Budget workflows](../copilot_plans/new/budget-workflows/plan.md) | Category, split, and refund semantics |
-| [Advanced reports and dashboard](../copilot_plans/new/advanced-reports-dashboard/plan.md) | Relevant data workflows and report contracts |
-| [XLSX/PDF export](../copilot_plans/new/xlsx-pdf-export/plan.md) | Stable reporting contract and library/format decision |
-| [Bank-specific import adapters](../copilot_plans/new/bank-import-adapters/plan.md) | [Guided CSV import](../copilot_plans/new/guided-csv-import/plan.md) and approved format list |
-| [Authentication](../copilot_plans/new/authentication/plan.md) | Approved identity and local-data ownership decision |
-| [Cloud synchronization](../copilot_plans/new/cloud-synchronization/plan.md) | [Durable local queue](../copilot_plans/new/durable-local-sync-queue/plan.md), approved provider/protocol, defined conflict contract |
-| [Conflict-resolution UX](../copilot_plans/new/conflict-resolution-ux/plan.md) | Sync conflict contract and adapter responses |
-| [Multi-device deployment](../copilot_plans/new/multi-device-deployment/plan.md) | Authentication, cloud sync, and conflict-resolution behavior |
-| [Encrypted remote backup](../copilot_plans/new/encrypted-remote-backup/plan.md) | Threat model/key decision, remote provider, validated local backup/restore |
-| [Shared-workspaces decision](../copilot_plans/new/shared-workspaces-decision/plan.md) | Product/security decision only; implementation needs a separate plan |
-| [Performance and scalability](../copilot_plans/new/performance-scalability/plan.md) | Approved measurable workload targets before optimization |
-| [Mobile E2E coverage](../copilot_plans/new/mobile-e2e-coverage/plan.md) | Tooling decision first; journeys follow implemented workflows |
+| Account management | None |
+| Category management | None |
+| Payment-mode management | None |
+| Durable local sync queue | None; keep the no-network adapter |
+| Split transactions | Category management |
+| Transfers, fees, and FX | Account management |
+| Basic card purchases and repayments | Account management |
+| Guided CSV import | Account/category mapping and import commit contract |
+| Local backup and restore | Coverage for all durable entities |
+| Refunds and corrections | Transaction history; splits for split refunds |
+| Reconciliation | Accounts and ledger-derived account activity |
+| Recurring transactions | Approved recurrence behavior |
+| Budget workflows | Categories, split and refund semantics |
+| Credit-card statements and reminders | Card accounting and approved policy |
+| Advanced reports and dashboard | Relevant ledger workflows and report contracts |
+| XLSX/PDF export | Stable report contract and format decision |
+| Bank-specific import adapters | Guided CSV import and approved formats |
+| Authentication | Approved identity and local-data ownership decision |
+| Cloud synchronization | Durable queue, provider/protocol decision, conflict contract |
+| Conflict-resolution UX | Sync contract and adapter responses |
+| Multi-device deployment | Authentication, cloud sync, and conflict behavior |
+| Encrypted remote backup | Threat model/key decision, provider, local backup/restore |
+| Shared-workspaces decision | Product/security decision only |
+| Performance and scalability | Approved measurable workload targets |
+| Mobile E2E coverage | Tooling decision; journeys follow implemented workflows |
 
-## Decisions that must remain explicit
+## Live-update instructions
 
-Resolve these with the relevant plan before implementation: authentication and sync providers;
-encryption threat model, key ownership, and recovery; initial bank formats; recurring transaction
-types and missed-date policy; statement/reminder rules; shared-workspace go/no-go; and performance
-targets. Do not infer these choices from this ordering.
+At the end of every MVP plan implementation:
+
+1. Update the plan and task statuses.
+2. Move a fully completed plan directory from `docs/copilot_plans/new/` to
+   `docs/copilot_plans/completed/`.
+3. Update this document's status count, plan status, links, and implemented
+   feature summary.
+4. Run the relevant verification and accounting tests before marking the plan
+   complete.
+5. Do not mark a plan complete until its final archive task and verification
+   criteria pass.
+
+Keep this document active until every plan is completed or an explicit decision
+archives it separately. Planned or in-progress work must remain visible in the
+status table.

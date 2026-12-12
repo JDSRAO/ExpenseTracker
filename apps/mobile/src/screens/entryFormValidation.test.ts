@@ -4,6 +4,7 @@ import {
   firstInvalidEntryField,
   validateEntryForm,
   validateTransferForm,
+  validateSplitAllocations,
   type EntryFormValues,
 } from "./entryFormValidation";
 
@@ -64,6 +65,46 @@ describe("fast entry validation and error targeting", () => {
     expect(corrected.errors).toEqual({});
     expect(corrected.amountMinor).toBe(1234);
     expect(firstInvalidEntryField(corrected.errors)).toBeUndefined();
+  });
+
+  it("validates exact split allocations and reports the remaining minor amount", () => {
+    const categories = [
+      { id: "food", name: "Food" },
+      { id: "travel", name: "Travel" },
+    ];
+    const result = validateSplitAllocations({
+      amount: "12.34",
+      currency: "INR",
+      scale: 2,
+      categoryType: "expense",
+      categories,
+      allocations: [
+        { key: "one", categoryId: "food", amount: "8.00" },
+        { key: "two", categoryId: "travel", amount: "4.34" },
+      ],
+    });
+
+    expect(result.errors).toEqual({});
+    expect(result.remainingMinor).toBe(0);
+    expect(result.splits).toEqual([
+      { categoryId: "food", amountMinor: 800 },
+      { categoryId: "travel", amountMinor: 434 },
+    ]);
+
+    const partial = validateSplitAllocations({
+      amount: "12.34",
+      currency: "INR",
+      scale: 2,
+      categoryType: "expense",
+      categories,
+      allocations: [
+        { key: "one", categoryId: "food", amount: "8.00" },
+      ],
+    });
+    expect(partial.errors.allocations).toBe(
+      "Category allocations must equal the transaction amount.",
+    );
+    expect(partial.remainingMinor).toBe(434);
   });
 
   it("keeps an unclassified repository failure general", () => {

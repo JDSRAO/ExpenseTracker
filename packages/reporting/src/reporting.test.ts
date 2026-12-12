@@ -56,6 +56,7 @@ const accounts: Account[] = [
   { ...record(), name: "Food", type: "EXPENSE", classification: "EXPENSE", currency: "USD", scale: 2, active: true },
   { ...record(), name: "Salary", type: "INCOME", classification: "INCOME", currency: "USD", scale: 2, active: true },
   { ...record(), name: "Card", type: "CREDIT_CARD", classification: "LIABILITY", currency: "USD", scale: 2, active: true },
+  { ...record(), name: "Travel", type: "EXPENSE", classification: "EXPENSE", currency: "USD", scale: 2, active: true },
 ];
 
 function posting(account: Account, side: "DEBIT" | "CREDIT", amountMinor: number) {
@@ -90,7 +91,8 @@ function entry(
 const expenseTransactionId = "20000000-0000-4000-8000-000000000001";
 const incomeTransactionId = "20000000-0000-4000-8000-000000000002";
 const expense = entry("EXPENSE", "2026-01-05", expenseTransactionId, [
-  posting(accounts[1]!, "DEBIT", 1250),
+  posting(accounts[1]!, "DEBIT", 800),
+  posting(accounts[4]!, "DEBIT", 450),
   posting(accounts[0]!, "CREDIT", 1250),
 ]);
 const income = entry("INCOME", "2026-02-01", incomeTransactionId, [
@@ -111,7 +113,22 @@ const transaction = (item: {
   amount: usd(item.amount),
   paymentModeId: item.paymentModeId,
   accountId: accounts[0]!.id,
-  splits: [],
+  splits: item.id === expenseTransactionId
+    ? [
+        {
+          ...record(),
+          categoryId: accounts[1]!.id,
+          categoryType: "EXPENSE",
+          amount: usd(800),
+        },
+        {
+          ...record(),
+          categoryId: accounts[4]!.id,
+          categoryType: "EXPENSE",
+          amount: usd(450),
+        },
+      ]
+    : [],
   journalEntryIds: [],
   idempotencyKey: `tx:${item.id}`,
 });
@@ -135,6 +152,31 @@ const input: ReportingInput = {
 };
 
 describe("ledger-derived reporting", () => {
+  it("matches split transaction facts with posted category postings", () => {
+    const splitTransaction = transactions.find(
+      (item) => item.id === expenseTransactionId,
+    );
+    const splitTotal = splitTransaction?.splits.reduce(
+      (total, split) => total + BigInt(split.amount.amountMinor),
+      0n,
+    );
+    const postedCategoryTotal = expense.postings
+      .filter((posting) =>
+        ["DEBIT"].includes(posting.side) &&
+        ["EXPENSE"].includes(
+          accounts.find((account) => account.id === posting.accountId)
+            ?.classification ?? "",
+        ),
+      )
+      .reduce(
+        (total, posting) => total + BigInt(posting.accountAmount.amountMinor),
+        0n,
+      );
+
+    expect(splitTotal).toBe(1250n);
+    expect(postedCategoryTotal).toBe(splitTotal);
+  });
+
   it("produces exact income, expense, and cash-flow totals from postings", () => {
     expect(generateIncomeReport(parameters, input).summary.income?.amountMinor).toBe(5000);
     expect(generateExpenseReport(parameters, input).summary.expenses?.amountMinor).toBe(1250);
@@ -150,7 +192,7 @@ describe("ledger-derived reporting", () => {
       "Bank transfer",
       "Credit card",
     ]);
-    expect(generateAccountActivityReport(parameters, input).rows).toHaveLength(4);
+    expect(generateAccountActivityReport(parameters, input).rows).toHaveLength(5);
     expect(generateCurrencyExposureReport(parameters, input).rows[0]?.amount.converted.amountMinor)
       .toBe(3750);
     expect(generateMonthlyComparison(parameters, input).rows.map((row) => [
@@ -209,7 +251,7 @@ describe("ledger-derived reporting", () => {
       creditCards: [card],
     };
     expect(generateBudgetActualReport(parameters, extraInput).summary)
-      .toMatchObject({ allocated: { amountMinor: 2000 }, actual: { amountMinor: 2050 }, remaining: { amountMinor: -50 } });
+      .toMatchObject({ allocated: { amountMinor: 2000 }, actual: { amountMinor: 1600 }, remaining: { amountMinor: 400 } });
     expect(generateCreditCardOutstandingReport(parameters, extraInput).rows[0]?.amount.converted.amountMinor)
       .toBe(800);
     expect(generateCreditCardOutstandingReport(parameters, extraInput).rows[0]?.childRows?.[0]?.amount.converted.amountMinor)

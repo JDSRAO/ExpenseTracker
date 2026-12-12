@@ -196,6 +196,18 @@ describe("double-entry journal", () => {
         rates: { toReporting: one },
       }),
     ).toThrow(ValidationError);
+    expect(() =>
+      buildExpenseEntry(context(6500), accounts, {
+        ...common(uuid()),
+        payingAccountId: cash.id,
+        amount: usd(1000),
+        allocations: [
+          { categoryAccountId: food.id, amount: usd(600) },
+          { categoryAccountId: fees.id, amount: usd(300) },
+        ],
+        rates: { toReporting: one },
+      }),
+    ).toThrow(/Expense allocations must equal the expense amount/);
   });
 });
 

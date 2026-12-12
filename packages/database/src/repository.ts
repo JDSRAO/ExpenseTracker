@@ -672,6 +672,26 @@ export class SqliteExpenseRepository implements ExpenseRepository {
       if (transaction.workspaceId !== batch.workspaceId || transaction.id !== batch.transactionId) {
         throw new ConflictError("Transaction and journal batch do not match");
       }
+      const categories = await this.listCategories(transaction.workspaceId, true);
+      for (const split of transaction.splits) {
+        const category = categories.find((item) => item.id === split.categoryId);
+        if (
+          category === undefined ||
+          category.workspaceId !== transaction.workspaceId ||
+          category.type !== split.categoryType
+        ) {
+          throw new ConflictError("Split category is unavailable or incompatible.");
+        }
+        const expectedCategoryType =
+          transaction.type === "INCOME"
+            ? "INCOME"
+            : transaction.type === "EXPENSE"
+              ? "EXPENSE"
+              : undefined;
+        if (expectedCategoryType !== undefined && category.type !== expectedCategoryType) {
+          throw new ConflictError("Split category type is incompatible with the transaction.");
+        }
+      }
       if (transaction.paymentModeId !== undefined) {
         const paymentMode = await this.getPaymentMode(transaction.paymentModeId);
         if (

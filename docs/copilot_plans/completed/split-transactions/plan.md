@@ -1,6 +1,6 @@
 # Split transactions
 
-**Status:** planned
+**Status:** completed
 
 ## Goal and user value
 Allocate one expense or income transaction across multiple compatible categories without losing one-action traceability.

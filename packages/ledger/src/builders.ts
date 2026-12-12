@@ -61,6 +61,8 @@ export interface ExpenseInput extends CommonEntryInput {
   readonly payingAccountId: string;
   readonly allocations: readonly CategoryAllocation[];
   readonly rates: PostingRate;
+  /** Optional parent total; when supplied, allocations must reconcile exactly. */
+  readonly amount?: Money;
 }
 
 export interface TransferInput extends CommonEntryInput {
@@ -334,6 +336,12 @@ export function buildExpenseEntry(
     fail("Expense must be paid from an asset or credit-card liability");
   }
   const total = assertAllocationCompatibility(input.allocations, "EXPENSE", accounts);
+  if (input.amount !== undefined) {
+    assertMoney(input.amount);
+    if (total.amountMinor !== input.amount.amountMinor || total.currency !== input.amount.currency) {
+      fail("Expense allocations must equal the expense amount");
+    }
+  }
   const ids = contextIds(context);
   const postings = input.allocations.map((allocation) =>
     convertedPosting(

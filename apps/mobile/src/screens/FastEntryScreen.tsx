@@ -23,6 +23,8 @@ import {
 } from "react-native";
 import { currencyScale } from "@expense/validation";
 import type { EntryOption } from "../data/types";
+import type { AllocationFormRow } from "./entryFormValidation";
+import { formatMoney } from "../data/money";
 import type { RootStackParamList } from "../navigation/types";
 import { useFinance } from "../state/FinanceProvider";
 import {
@@ -39,6 +41,7 @@ import {
   validateTransferForm,
   type EntryField,
   type EntryFieldErrors,
+  validateSplitAllocations,
 } from "./entryFormValidation";
 
 type Props = NativeStackScreenProps<RootStackParamList, "FastEntry">;
@@ -56,6 +59,9 @@ export function FastEntryScreen({ navigation }: Props): React.JSX.Element {
     dateForFinancialDate(date),
   );
   const [categoryId, setCategoryId] = useState("");
+  const [splitEnabled, setSplitEnabled] = useState(false);
+  const [allocations, setAllocations] = useState<readonly AllocationFormRow[]>([]);
+  const allocationKeyRef = useRef(0);
   const [accountId, setAccountId] = useState("");
   const [paymentModeId, setPaymentModeId] = useState("");
   const [accounts, setAccounts] = useState<readonly EntryOption[]>([]);
@@ -226,6 +232,27 @@ export function FastEntryScreen({ navigation }: Props): React.JSX.Element {
     () => sortEntryOptionsAlphabetically(activePaymentModes),
     [activePaymentModes],
   );
+  const splitPreview = useMemo(
+    () =>
+      splitEnabled && type !== "transfer"
+        ? validateSplitAllocations({
+            amount,
+            currency: workspace.currency,
+            scale: currencyScale(workspace.currency),
+            categoryType: type,
+            categories: activeCategories,
+            allocations,
+          })
+        : undefined,
+    [
+      activeCategories,
+      allocations,
+      amount,
+      splitEnabled,
+      type,
+      workspace.currency,
+    ],
+  );
   const transferSource = accounts.find(
     (account) => account.id === transfer.sourceAccountId,
   );
@@ -324,6 +351,9 @@ export function FastEntryScreen({ navigation }: Props): React.JSX.Element {
       categories: activeCategories,
       accounts,
       paymentModes,
+      splitEnabled,
+      splitCategoryType: type,
+      allocations,
     });
     setFieldErrors(validation.errors);
     if (firstInvalidEntryField(validation.errors)) {
@@ -346,6 +376,9 @@ export function FastEntryScreen({ navigation }: Props): React.JSX.Element {
         accountId,
         paymentModeId,
         note,
+        ...(splitEnabled && validation.splits
+          ? { splits: validation.splits }
+          : {}),
       });
       refresh();
       navigation.replace("TransactionDetail", {
@@ -375,6 +408,8 @@ export function FastEntryScreen({ navigation }: Props): React.JSX.Element {
         : expenseCategories;
     typeRef.current = nextType;
     setType(nextType);
+    setSplitEnabled(false);
+    setAllocations([]);
     setCategoryId((current) => validCategoryId(current, categories));
     // When switching away from transfer, reset transfer fields
     if (nextType !== "transfer") {
@@ -550,22 +585,173 @@ export function FastEntryScreen({ navigation }: Props): React.JSX.Element {
         {type !== "transfer" ? (
           <>
         <View
-          ref={(node) => setFieldAnchor("category", node)}
+          ref={(node) =>
+            setFieldAnchor(splitEnabled ? "allocations" : "category", node)
+          }
           collapsable={false}
         >
-          <DropdownField
-            label="Category"
-            options={sortedCategories}
-            selectedId={categoryId}
-            onSelect={setCategoryId}
-            disabled={loadingOptions}
-            emptyMessage={
-              loadingOptions
-                ? "Loading categories…"
-                : "No categories available."
-            }
+          <Button
+            label={splitEnabled ? "Use one category" : "Split across categories"}
+            variant="secondary"
+            disabled={loadingOptions || sortedCategories.length === 0}
+            onPress={() => {
+              if (splitEnabled) {
+                setSplitEnabled(false);
+              } else {
+                allocationKeyRef.current += 1;
+                setAllocations([
+                  {
+                    key: `allocation-${allocationKeyRef.current}`,
+                    categoryId: categoryId || sortedCategories[0]?.id || "",
+                    amount: "",
+                  },
+                ]);
+                setSplitEnabled(true);
+              }
+            }}
           />
-          <InlineFieldError message={fieldErrors.category} />
+          {loadingOptions ? (
+            <AppText variant="caption">Loading categories…</AppText>
+          ) : sortedCategories.length === 0 ? (
+            <AppText variant="caption">
+              Split entry is unavailable because no {type} categories are available.
+            </AppText>
+          ) : null}
+          {!splitEnabled ? (
+            <>
+              <View style={{ marginTop: theme.spacing.md }}>
+                <DropdownField
+                  label="Category"
+                  options={sortedCategories}
+                  selectedId={categoryId}
+                  onSelect={setCategoryId}
+                  disabled={loadingOptions}
+                  emptyMessage={
+                    loadingOptions
+                      ? "Loading categories…"
+                      : "No categories available."
+                  }
+                />
+              </View>
+              <InlineFieldError message={fieldErrors.category} />
+            </>
+          ) : (
+            <View style={{ marginTop: theme.spacing.md }}>
+              {allocations.map((allocation, index) => (
+                <View
+                  key={allocation.key}
+                  style={{
+                    marginBottom: theme.spacing.md,
+                    padding: theme.spacing.md,
+                    borderWidth: 1,
+                    borderColor: theme.colors.border,
+                    borderRadius: theme.radius.md,
+                    backgroundColor: theme.colors.surface,
+                  }}
+                >
+                  <DropdownField
+                    label={`Allocation ${index + 1} category`}
+                    options={sortedCategories}
+                    selectedId={allocation.categoryId}
+                    onSelect={(categoryId) =>
+                      setAllocations((current) =>
+                        current.map((row) =>
+                          row.key === allocation.key
+                            ? { ...row, categoryId }
+                            : row,
+                        ),
+                      )
+                    }
+                    disabled={loadingOptions}
+                    emptyMessage={`No ${type} categories available.`}
+                  />
+                  <Field
+                    label={`Allocation ${index + 1} amount (${workspace.currency})`}
+                    value={allocation.amount}
+                    onChangeText={(value) =>
+                      setAllocations((current) =>
+                        current.map((row) =>
+                          row.key === allocation.key
+                            ? { ...row, amount: value }
+                            : row,
+                        ),
+                      )
+                    }
+                    keyboardType="decimal-pad"
+                    placeholder="0.00"
+                    accessibilityHint="Enter an exact amount in the transaction currency."
+                  />
+                  <Button
+                    label={`Remove allocation ${index + 1}`}
+                    variant="danger"
+                    disabled={allocations.length === 1}
+                    onPress={() =>
+                      setAllocations((current) =>
+                        current.filter((row) => row.key !== allocation.key),
+                      )
+                    }
+                  />
+                </View>
+              ))}
+              {allocations.length === 1 ? (
+                <AppText variant="caption">
+                  At least one allocation is required; add another to remove this one.
+                </AppText>
+              ) : null}
+              <Button
+                label="Add allocation"
+                variant="secondary"
+                disabled={sortedCategories.length === 0}
+                onPress={() => {
+                  allocationKeyRef.current += 1;
+                  setAllocations((current) => [
+                    ...current,
+                    {
+                      key: `allocation-${allocationKeyRef.current}`,
+                      categoryId: sortedCategories[0]?.id ?? "",
+                      amount: "",
+                    },
+                  ]);
+                }}
+              />
+              {splitPreview?.remainingMinor !== undefined ? (
+                <Text
+                  accessibilityLiveRegion="polite"
+                  style={{
+                    color:
+                      splitPreview.remainingMinor === 0
+                        ? theme.colors.success
+                        : splitPreview.remainingMinor > 0
+                          ? theme.colors.primary
+                          : theme.colors.danger,
+                    marginTop: theme.spacing.md,
+                  }}
+                >
+                  {splitPreview.remainingMinor === 0
+                    ? "Fully allocated"
+                    : splitPreview.remainingMinor > 0
+                      ? `Remaining: ${formatMoney(
+                          splitPreview.remainingMinor,
+                          workspace.currency,
+                          currencyScale(workspace.currency),
+                        )}`
+                      : `Over allocated: ${formatMoney(
+                          splitPreview.remainingMinor,
+                          workspace.currency,
+                          currencyScale(workspace.currency),
+                        )}`}
+                </Text>
+              ) : (
+                <Text
+                  accessibilityLiveRegion="polite"
+                  style={{ color: theme.colors.muted, marginTop: theme.spacing.md }}
+                >
+                  Enter the parent amount and allocation amounts.
+                </Text>
+              )}
+              <InlineFieldError message={fieldErrors.allocations} />
+            </View>
+          )}
         </View>
         <View
           ref={(node) => setFieldAnchor("account", node)}

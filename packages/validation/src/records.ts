@@ -113,7 +113,7 @@ export function assertTransaction(transaction: Transaction): void {
     if (split.workspaceId !== transaction.workspaceId) fail("split belongs to another workspace");
     assertUuid(split.categoryId, "split.categoryId");
     assertMoney(split.amount, "split.amount");
-    if (split.amount.amountMinor === 0) fail("split amount must be positive");
+    if (split.amount.amountMinor <= 0) fail("split amount must be positive");
     if (split.amount.currency !== transaction.amount.currency) {
       fail("split currency must match transaction currency");
     }
@@ -123,4 +123,17 @@ export function assertTransaction(transaction: Transaction): void {
   }
   const categoryTypes = new Set(transaction.splits.map((split) => split.categoryType));
   if (categoryTypes.size > 1) fail("a transaction may not mix income and expense categories");
+  const expectedCategoryType =
+    transaction.type === "INCOME"
+      ? "INCOME"
+      : transaction.type === "EXPENSE"
+        ? "EXPENSE"
+        : undefined;
+  if (expectedCategoryType !== undefined) {
+    for (const split of transaction.splits) {
+      if (split.categoryType !== expectedCategoryType) {
+        fail(`all splits must be ${expectedCategoryType}`);
+      }
+    }
+  }
 }

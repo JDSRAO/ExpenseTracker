@@ -249,6 +249,82 @@ describe("SqliteExpenseRepository", () => {
       .rejects.toBeInstanceOf(IdempotencyConflictError);
   });
 
+  it("persists stable split allocations atomically and retries idempotently", async () => {
+    const data = await fixture();
+    const expenses = data.categories.filter((category) => category.type === "EXPENSE");
+    expect(expenses.length).toBeGreaterThanOrEqual(2);
+    const entryId = ids();
+    const entry = buildExpenseEntry(
+      {
+        workspaceId: data.workspace.id,
+        reportingCurrency: "INR",
+        financialDate: "2026-01-02",
+        postedAt: NOW,
+        clientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        source: "test",
+        id: entryId,
+      },
+      data.accounts,
+      {
+        transactionId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        payingAccountId: data.cashAccount.id,
+        memo: "Split lunch",
+        amount: { amountMinor: 12300, currency: "INR", scale: 2 },
+        allocations: [
+          { categoryAccountId: expenses[0]!.id, amount: { amountMinor: 8000, currency: "INR", scale: 2 } },
+          { categoryAccountId: expenses[1]!.id, amount: { amountMinor: 4300, currency: "INR", scale: 2 } },
+        ],
+        rates: {},
+      },
+    );
+    const durable = {
+      id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      workspaceId: data.workspace.id,
+      createdAt: NOW,
+      updatedAt: NOW,
+      schemaVersion: 1,
+      source: "test",
+      sync: {
+        revision: 0,
+        originClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        updatedByClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        changeId: entryId(),
+        status: "local-only" as const,
+        dependsOnChangeIds: [],
+      },
+    };
+    const transaction: Transaction = {
+      ...durable,
+      type: "EXPENSE",
+      financialDate: "2026-01-02",
+      description: "Split lunch",
+      amount: { amountMinor: 12300, currency: "INR", scale: 2 },
+      accountId: data.cashAccount.id,
+      splits: [
+        { ...durable, id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", categoryId: expenses[0]!.id, categoryType: "EXPENSE", amount: { amountMinor: 8000, currency: "INR", scale: 2 } },
+        { ...durable, id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", categoryId: expenses[1]!.id, categoryType: "EXPENSE", amount: { amountMinor: 4300, currency: "INR", scale: 2 } },
+      ],
+      journalEntryIds: [entry.id],
+      idempotencyKey: "transaction:split-lunch",
+    };
+    const batch: JournalBatch = {
+      ...durable,
+      id: "ffffffff-ffff-4fff-8fff-ffffffffffff",
+      transactionId: transaction.id,
+      entries: [entry],
+      idempotencyKey: "batch:split-lunch",
+      sync: { ...durable.sync, changeId: entryId() },
+    };
+
+    await expect(data.repository.postJournalBatch(batch, transaction)).resolves.toMatchObject({ posted: true });
+    await expect(data.repository.postJournalBatch(batch, transaction)).resolves.toMatchObject({ duplicate: true });
+    const stored = await data.repository.getTransaction(transaction.id);
+    expect(stored?.splits.map((split) => [split.categoryId, split.amount.amountMinor])).toEqual([
+      [expenses[0]!.id, 8000],
+      [expenses[1]!.id, 4300],
+    ]);
+  });
+
   it("rolls back a crashed posting and can safely retry", async () => {
     const data = await fixture();
     const expense = data.categories.find((category) => category.type === "EXPENSE")!;

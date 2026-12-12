@@ -1,6 +1,6 @@
 # Split mobile flow
 
-**Status:** pending
+**Status:** done
 
 **Plan:** [Split transactions](../plan.md)
 

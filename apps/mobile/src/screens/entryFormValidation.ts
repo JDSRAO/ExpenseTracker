@@ -1,5 +1,5 @@
 import { assertFinancialDate, parseExactExchangeRate } from "@expense/validation";
-import type { EntryOption } from "../data/types";
+import type { EntryOption, TransactionSplitInput } from "../data/types";
 import { parseExactMoney } from "../data/money";
 
 export const ENTRY_FIELD_ORDER = [
@@ -7,6 +7,7 @@ export const ENTRY_FIELD_ORDER = [
   "merchant",
   "date",
   "category",
+  "allocations",
   "account",
   "paymentMode",
   "transferSource",
@@ -32,12 +33,97 @@ export type EntryFormValues = {
   categories: readonly EntryOption[];
   accounts: readonly EntryOption[];
   paymentModes: readonly EntryOption[];
+  splitEnabled?: boolean;
+  allocations?: readonly AllocationFormRow[];
+  splitCategoryType?: "income" | "expense";
+};
+
+export type AllocationFormRow = {
+  key: string;
+  categoryId: string;
+  amount: string;
 };
 
 export type EntryFormValidation = {
   errors: EntryFieldErrors;
   amountMinor: number | undefined;
+  splits: readonly TransactionSplitInput[] | undefined;
 };
+
+export type SplitAllocationValidation = {
+  errors: EntryFieldErrors;
+  splits: readonly TransactionSplitInput[] | undefined;
+  remainingMinor: number | undefined;
+};
+
+export function validateSplitAllocations(values: {
+  amount: string;
+  currency: string;
+  scale: number;
+  categoryType: "income" | "expense";
+  categories: readonly EntryOption[];
+  allocations: readonly AllocationFormRow[];
+}): SplitAllocationValidation {
+  const errors: EntryFieldErrors = {};
+  let parentMinor: number | undefined;
+  try {
+    parentMinor = parseExactMoney(
+      values.amount,
+      values.currency,
+      values.scale,
+    ).amountMinor;
+  } catch (cause) {
+    errors.allocations =
+      cause instanceof Error ? cause.message : "Enter a valid amount.";
+  }
+
+  if (values.allocations.length === 0) {
+    errors.allocations = "At least one category allocation is required.";
+    return { errors, splits: undefined, remainingMinor: parentMinor };
+  }
+
+  let total = 0n;
+  const splits: TransactionSplitInput[] = [];
+  for (const allocation of values.allocations) {
+    if (!values.categories.some((category) => category.id === allocation.categoryId)) {
+      errors.allocations =
+        `Choose an available ${values.categoryType} category for every allocation.`;
+    }
+    try {
+      const amount = parseExactMoney(
+        allocation.amount,
+        values.currency,
+        values.scale,
+      );
+      splits.push({ categoryId: allocation.categoryId, amountMinor: amount.amountMinor });
+      total += BigInt(amount.amountMinor);
+    } catch (cause) {
+      errors.allocations =
+        cause instanceof Error
+          ? cause.message
+          : "Enter a valid allocation amount.";
+    }
+  }
+
+  if (parentMinor !== undefined) {
+    const remaining = BigInt(parentMinor) - total;
+    if (remaining !== 0n && errors.allocations === undefined) {
+      errors.allocations =
+        "Category allocations must equal the transaction amount.";
+    }
+    if (remaining < BigInt(Number.MIN_SAFE_INTEGER) ||
+        remaining > BigInt(Number.MAX_SAFE_INTEGER)) {
+      return { errors, splits: undefined, remainingMinor: undefined };
+    }
+    const remainingMinor = Number(remaining);
+    return {
+      errors,
+      splits: Object.keys(errors).length === 0 ? splits : undefined,
+      remainingMinor,
+    };
+  }
+  return { errors, splits: undefined, remainingMinor: undefined };
+}
 
 export type TransferFormValues = {
   amount: string;
@@ -234,7 +320,21 @@ export function validateEntryForm(
       cause instanceof Error ? cause.message : "Enter a valid financial date.";
   }
 
-  if (!isAvailable(values.categoryId, values.categories)) {
+  let splits: readonly TransactionSplitInput[] | undefined;
+  if (values.splitEnabled) {
+    const splitValidation = validateSplitAllocations({
+      amount: values.amount,
+      currency: values.currency,
+      scale: values.scale,
+      categoryType: values.splitCategoryType ?? "expense",
+      categories: values.categories,
+      allocations: values.allocations ?? [],
+    });
+    for (const [field, message] of Object.entries(splitValidation.errors)) {
+      if (message) errors[field as EntryField] = message;
+    }
+    splits = splitValidation.splits;
+  } else if (!isAvailable(values.categoryId, values.categories)) {
     errors.category = "Choose an available category.";
   }
   if (!isAvailable(values.accountId, values.accounts)) {
@@ -248,7 +348,7 @@ export function validateEntryForm(
       "Payment mode is inactive or no longer available. Refresh entry choices and try again.";
   }
 
-  return { errors, amountMinor };
+  return { errors, amountMinor, splits };
 }
 
 export function firstInvalidEntryField(
@@ -265,6 +365,16 @@ export function classifyEntryRepositoryError(
       ? cause.message
       : "The transaction could not be saved.";
 
+  if (message.startsWith("All category allocations must be ")) {
+    return {
+      kind: "field",
+      errors: {
+        allocations:
+          "Choose only categories matching the transaction type.",
+      },
+    };
+  }
+
   switch (message) {
     case "Enter a valid amount in the workspace currency.":
       return { kind: "field", errors: { amount: message } };
@@ -272,6 +382,10 @@ export function classifyEntryRepositoryError(
       return { kind: "field", errors: { merchant: message } };
     case "Choose an available category.":
       return { kind: "field", errors: { category: message } };
+    case "At least one category allocation is required.":
+    case "Category allocations must equal the transaction amount.":
+    case "Each category allocation must be a positive exact-minor amount.":
+      return { kind: "field", errors: { allocations: message } };
     case "Choose an available account.":
       return { kind: "field", errors: { account: message } };
     case "Payment mode is inactive or no longer available. Refresh entry choices and try again.":
