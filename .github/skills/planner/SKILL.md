@@ -67,6 +67,19 @@ Use a concise, stable folder slug for `<plan-folder>`. The plan must include a p
 `completed`, and `blocked`. Use only these lower-case task statuses: `pending`, `in_progress`,
 `done`, and `blocked`.
 
+Every new plan must end its ordered task list with a final task to complete and archive the plan.
+Give it the next sequential task number and make it dependent on every preceding task, since the
+plan cannot be completed until all planned work is finished. Its task file must require verifying
+the plan and every task status, and confirming all required task verification has passed, before
+moving the entire plan folder (including `plan.md` and `tasks/`) from
+`docs/copilot_plans/new/<plan-folder>/` to `docs/copilot_plans/completed/<plan-folder>/`.
+If any task is not `done`, the plan is not `completed`, or required verification is missing or
+failed, do not move the folder; keep the plan in `new/` and correct the statuses or resolve the
+remaining work first. When the audit passes, set the final archive task to `done` and the plan to
+`completed`, persist those statuses, then move the folder. The move is the final filing action, not
+unfinished implementation work. Verify the plan/task links still resolve after the move. Never
+move or archive existing plans as part of routine planning.
+
 ### Persisted status lifecycle
 
 - Keep a newly approved plan as a draft until the user explicitly approves it. Approval is
@@ -87,6 +100,10 @@ Use a concise, stable folder slug for `<plan-folder>`. The plan must include a p
 - Set the plan to `completed` only after every task is `done` and its required verification has
   passed. A blocked plan must resume as `in_progress` before it can become `completed`. Do not
   infer completion from elapsed time, session status, or a task's description.
+- The final archive task is the last task in every new plan. Its status audit is the completion
+  gate: do not mark it `done`, mark the plan `completed`, or move the folder unless all preceding
+  tasks are `done` and their required verification has passed. If the gate fails, leave the plan
+  under `new/`; never move an incomplete or blocked plan to `completed/`.
 - Persist status changes in the corresponding Markdown plan/task files. Do not change the
   session-todo status vocabulary when keeping execution tracking.
 
@@ -116,12 +133,18 @@ Each task file is independently actionable and includes:
   only when they truly have no dependency or shared-file conflict.
 - Exact contracts and user-facing behavior where confirmed by source. State unresolved decisions
   explicitly rather than delegating product choices to implementers.
+- The final archive task must link to every prerequisite task, audit the persisted plan and task
+  status fields plus required verification, and move the whole plan folder to
+  `docs/copilot_plans/completed/<plan-folder>/` only after that audit passes.
 
 ## Boundaries and finish
 
 - Do not implement the feature, modify product source, or silently edit `docs/roadmap.md`.
 - Existing plans in `docs/copilot_plans/features/` are legacy/existing plans, not destinations for
   new output. Do not migrate, overwrite, move, or archive them as part of routine planning.
+- New plans remain under `docs/copilot_plans/new/` until their final archive task verifies every
+  task is `done`, every required verification has passed, and the plan is `completed`; only then
+  move the entire plan folder to `docs/copilot_plans/completed/<plan-folder>/`.
 - Do not create planning notes outside the approved new plan folder. Do not overwrite an existing
   plan without reviewing it and preserving relevant work.
 - Use repository conventions and exact existing commands; never claim an unverified command was

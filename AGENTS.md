@@ -39,6 +39,8 @@ Reusable task guidance lives in `.github/skills/`. OpenCode agent profiles are i
 share the same skill and purpose. See [docs/ai-workflows.md](docs/ai-workflows.md) for the catalog
 and usage. The planner's shared skill writes newly approved plans to
 `docs/copilot_plans/new/<plan-folder>/plan.md`, with task files in the same folder's `tasks/`
-directory. Existing plans under `docs/copilot_plans/features/` are legacy plans, not the
-destination for new plans. Planning remains approval-gated and does not include product-code or
-roadmap edits.
+directory. Every new plan ends with a task that verifies all plan/task statuses and required
+verification before moving the complete folder to
+`docs/copilot_plans/completed/<plan-folder>/`. Existing plans under
+`docs/copilot_plans/features/` are legacy plans, not the destination for new plans. Planning
+remains approval-gated and does not include product-code or roadmap edits.
