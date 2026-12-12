@@ -20,6 +20,7 @@ Provider, identity model, and data retention on sign-out require approval throug
 ## Tasks and dependencies
 1. [001 - Authentication decision](tasks/001-auth-provider-and-data-ownership-decision.md) — prerequisite; prerequisite task files: none (independent of other planned tasks); any external approval or policy gate remains as stated.
 2. [002 - Authentication integration](tasks/002-auth-integration-and-recovery.md) — blocked until [001 - Authentication decision](tasks/001-auth-provider-and-data-ownership-decision.md) is approved; prerequisite task files: [001 - Authentication decision](tasks/001-auth-provider-and-data-ownership-decision.md).
+3. [003 - Complete and archive plan](tasks/003-complete-and-archive-plan.md) — final status audit and archive gate; depends on [001 - Authentication decision](tasks/001-auth-provider-and-data-ownership-decision.md) and [002 - Authentication integration](tasks/002-auth-integration-and-recovery.md).
 
 
 ## Acceptance-criteria traceability

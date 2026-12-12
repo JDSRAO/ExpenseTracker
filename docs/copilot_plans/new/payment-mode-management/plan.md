@@ -22,6 +22,8 @@ Keep modes independent from accounts, currencies, and ledger rules. Acceptance: 
 2. [002 - Entry integration](tasks/002-entry-integration-and-verification.md) — depends on [001 - Payment mode UI](tasks/001-payment-mode-ui.md); prerequisite task files: [001 - Payment mode UI](tasks/001-payment-mode-ui.md).
 
 
+3. [003 - Complete and archive plan](tasks/003-complete-and-archive-plan.md) — final status audit and archive gate; depends on [001 - Payment mode UI](tasks/001-payment-mode-ui.md) and [002 - Entry integration](tasks/002-entry-integration-and-verification.md).
+
 ## Acceptance-criteria traceability
 
 | Criterion | Task(s) | Verification |

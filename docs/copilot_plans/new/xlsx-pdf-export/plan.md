@@ -22,6 +22,8 @@ Choose maintained Expo-compatible libraries after checking platform support/lice
 2. [002 - Export adapters and mobile flow](tasks/002-export-adapters-and-mobile-flow.md) — depends on [001 - Export format decision](tasks/001-export-format-and-library-decision.md); prerequisite task files: [001 - Export format decision](tasks/001-export-format-and-library-decision.md), [001 - Report coverage and parameters](../advanced-reports-dashboard/tasks/001-report-coverage-and-parameters.md).
 
 
+3. [003 - Complete and archive plan](tasks/003-complete-and-archive-plan.md) — final status audit and archive gate; depends on [001 - Export format decision](tasks/001-export-format-and-library-decision.md) and [002 - Export adapters and mobile flow](tasks/002-export-adapters-and-mobile-flow.md).
+
 ## Acceptance-criteria traceability
 
 | Criterion | Task(s) | Verification |

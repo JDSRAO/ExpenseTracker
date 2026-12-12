@@ -22,6 +22,8 @@ Supported device count/platform and device revocation policy require approval. A
 2. [002 - Multi-device validation](tasks/002-multi-device-validation.md) — depends on [001 - Device lifecycle and bootstrap](tasks/001-device-lifecycle-and-bootstrap-design.md) and conflict UX; prerequisite task files: [001 - Device lifecycle and bootstrap](tasks/001-device-lifecycle-and-bootstrap-design.md), [002 - Conflict review UI](../conflict-resolution-ux/tasks/002-conflict-review-ui-and-tests.md).
 
 
+3. [003 - Complete and archive plan](tasks/003-complete-and-archive-plan.md) — final status audit and archive gate; depends on [001 - Device lifecycle and bootstrap](tasks/001-device-lifecycle-and-bootstrap-design.md) and [002 - Multi-device validation](tasks/002-multi-device-validation.md).
+
 ## Acceptance-criteria traceability
 
 | Criterion | Task(s) | Verification |

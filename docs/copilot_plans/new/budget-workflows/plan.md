@@ -22,6 +22,8 @@ Use documented refund policy choices and preserve stable period boundaries. Acce
 2. [002 - Budget management and read model](tasks/002-budget-management-and-read-model.md) — depends on [001 - Budget storage and period contract](tasks/001-budget-storage-and-period-contract.md); prerequisite task files: [001 - Budget storage and period contract](tasks/001-budget-storage-and-period-contract.md).
 
 
+3. [003 - Complete and archive plan](tasks/003-complete-and-archive-plan.md) — final status audit and archive gate; depends on [001 - Budget storage and period contract](tasks/001-budget-storage-and-period-contract.md) and [002 - Budget management and read model](tasks/002-budget-management-and-read-model.md).
+
 ## Acceptance-criteria traceability
 
 | Criterion | Task(s) | Verification |

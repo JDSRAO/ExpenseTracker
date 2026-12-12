@@ -22,6 +22,8 @@ Use provider protocol's entity-specific dispositions. Acceptance: every conflict
 2. [002 - Conflict review UI](tasks/002-conflict-review-ui-and-tests.md) — depends on [001 - Conflict state contract](tasks/001-conflict-state-contract.md); prerequisite task files: [001 - Conflict state contract](tasks/001-conflict-state-contract.md), [002 - Provider adapter and atomic apply](../cloud-synchronization/tasks/002-provider-adapter-and-atomic-apply.md).
 
 
+3. [003 - Complete and archive plan](tasks/003-complete-and-archive-plan.md) — final status audit and archive gate; depends on [001 - Conflict state contract](tasks/001-conflict-state-contract.md) and [002 - Conflict review UI](tasks/002-conflict-review-ui-and-tests.md).
+
 ## Acceptance-criteria traceability
 
 | Criterion | Task(s) | Verification |

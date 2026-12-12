@@ -22,6 +22,8 @@ No duplicate mutable card balance. Confirm reminder timing and statement snapsho
 2. [002 - Statement and reminder UX](tasks/002-statement-reminder-ux.md) — depends on [001 - Card statement contract](tasks/001-card-statement-contract.md) and approved reminder policy; prerequisite task files: [001 - Card statement contract](tasks/001-card-statement-contract.md).
 
 
+3. [003 - Complete and archive plan](tasks/003-complete-and-archive-plan.md) — final status audit and archive gate; depends on [001 - Card statement contract](tasks/001-card-statement-contract.md) and [002 - Statement and reminder UX](tasks/002-statement-reminder-ux.md).
+
 ## Acceptance-criteria traceability
 
 | Criterion | Task(s) | Verification |

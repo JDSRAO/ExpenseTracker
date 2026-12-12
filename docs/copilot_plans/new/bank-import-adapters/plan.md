@@ -22,6 +22,8 @@ Initial bank/format list is an open product decision; do not infer a region or i
 2. [002 - Bank adapter implementation](tasks/002-adapter-implementation.md) — depends on [001 - Select formats and test contracts](tasks/001-format-selection-and-contract-tests.md); prerequisite task files: [001 - Select formats and test contracts](tasks/001-format-selection-and-contract-tests.md).
 
 
+3. [003 - Complete and archive plan](tasks/003-complete-and-archive-plan.md) — final status audit and archive gate; depends on [001 - Select formats and test contracts](tasks/001-format-selection-and-contract-tests.md) and [002 - Bank adapter implementation](tasks/002-adapter-implementation.md).
+
 ## Acceptance-criteria traceability
 
 | Criterion | Task(s) | Verification |

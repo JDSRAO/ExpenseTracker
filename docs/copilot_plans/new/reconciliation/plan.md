@@ -18,9 +18,11 @@ Choose account/date, enter statement balance, review included activity/differenc
 Never alter or delete posted entries to force a match. Resolve whether reconciled status is reversible and how adjustments are represented. Acceptance: ledger balance and statement difference are reproducible.
 
 ## Tasks and dependencies
-1. [001 - Reconciliation service](tasks/001-reconciliation-service.md) — depends on account activity/balance; prerequisite task files: [001 - Account lifecycle](../account-management/tasks/001-account-lifecycle.md).
+1. [001 - Reconciliation service](tasks/001-reconciliation-service.md) — depends on account activity/balance; prerequisite task files: [001 - Account lifecycle](../../completed/account-management/tasks/001-account-lifecycle.md).
 2. [002 - Reconciliation UI](tasks/002-reconciliation-ui-and-tests.md) — depends on [001 - Reconciliation service](tasks/001-reconciliation-service.md); prerequisite task files: [001 - Reconciliation service](tasks/001-reconciliation-service.md).
 
+
+3. [003 - Complete and archive plan](tasks/003-complete-and-archive-plan.md) — final status audit and archive gate; depends on [001 - Reconciliation service](tasks/001-reconciliation-service.md) and [002 - Reconciliation UI](tasks/002-reconciliation-ui-and-tests.md).
 
 ## Acceptance-criteria traceability
 

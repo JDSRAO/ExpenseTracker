@@ -22,6 +22,8 @@ Keep `DisabledSyncAdapter` default and no networking in domain. Acceptance: queu
 2. [002 - Durable queue adapter](tasks/002-queue-adapter-and-invariants.md) — depends on [001 - SQLite sync queue](tasks/001-sqlite-queue-schema.md); prerequisite task files: [001 - SQLite sync queue](tasks/001-sqlite-queue-schema.md).
 
 
+3. [003 - Complete and archive plan](tasks/003-complete-and-archive-plan.md) — final status audit and archive gate; depends on [001 - SQLite sync queue](tasks/001-sqlite-queue-schema.md) and [002 - Durable queue adapter](tasks/002-queue-adapter-and-invariants.md).
+
 ## Acceptance-criteria traceability
 
 | Criterion | Task(s) | Verification |

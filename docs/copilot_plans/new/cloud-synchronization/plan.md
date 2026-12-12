@@ -22,6 +22,8 @@ Server/provider/hosting and rollout require approval. Posted finance data is nev
 2. [002 - Provider adapter and atomic apply](tasks/002-provider-adapter-and-atomic-apply.md) — depends on decision, durable local queue, and conflict-state contract; prerequisite task files: [001 - Sync provider decision](tasks/001-sync-provider-protocol-decision.md), [002 - Durable queue adapter](../durable-local-sync-queue/tasks/002-queue-adapter-and-invariants.md), [001 - Conflict state contract](../conflict-resolution-ux/tasks/001-conflict-state-contract.md).
 
 
+3. [003 - Complete and archive plan](tasks/003-complete-and-archive-plan.md) — final status audit and archive gate; depends on [001 - Sync provider decision](tasks/001-sync-provider-protocol-decision.md) and [002 - Provider adapter and atomic apply](tasks/002-provider-adapter-and-atomic-apply.md).
+
 ## Acceptance-criteria traceability
 
 | Criterion | Task(s) | Verification |

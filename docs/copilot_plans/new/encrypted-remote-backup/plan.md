@@ -22,6 +22,8 @@ Require approved threat model, cryptographic design, key ownership/recovery, pro
 2. [002 - Encrypted remote backup](tasks/002-encrypted-upload-and-restore.md) — blocked until approval; coordinate auth/provider if chosen; prerequisite task files: [001 - Backup threat model and key decision](tasks/001-backup-threat-model-and-key-decision.md), [001 - Authentication decision](../authentication/tasks/001-auth-provider-and-data-ownership-decision.md), [001 - Sync provider decision](../cloud-synchronization/tasks/001-sync-provider-protocol-decision.md).
 
 
+3. [003 - Complete and archive plan](tasks/003-complete-and-archive-plan.md) — final status audit and archive gate; depends on [001 - Backup threat model and key decision](tasks/001-backup-threat-model-and-key-decision.md) and [002 - Encrypted remote backup](tasks/002-encrypted-upload-and-restore.md).
+
 ## Acceptance-criteria traceability
 
 | Criterion | Task(s) | Verification |

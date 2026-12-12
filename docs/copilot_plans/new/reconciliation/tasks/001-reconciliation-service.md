@@ -10,7 +10,7 @@ Persist reconciliation sessions and calculate balances/activity from existing le
 ## Dependencies and files to inspect
 Depends on account management. Inspect reconciliation domain model, database migrations/repository, ledger balances, and account activity query.
 
-**Prerequisite task files:** [001 - Account lifecycle](../../account-management/tasks/001-account-lifecycle.md).
+**Prerequisite task files:** [001 - Account lifecycle](../../../completed/account-management/tasks/001-account-lifecycle.md).
 
 ## Outcomes and invariants
 Persist account, statement date/balance, included entry IDs, difference, and status; validate currency/workspace/date. Any adjustment is a separate balanced journal; never mutate source postings.

@@ -1,6 +1,6 @@
 # Category management
 
-**Status:** completed
+**Status:** in_progress
 
 ## Goal and user value
 Allow people to manage income and expense categories, including a safe parent/child hierarchy.
@@ -21,6 +21,8 @@ Preserve seeded defaults as editable records. Do not infer or change a transacti
 1. [001 - Category lifecycle](tasks/001-category-lifecycle.md) — independent; prerequisite task files: none (independent of other planned tasks); any external approval or policy gate remains as stated.
 2. [002 - Hierarchy validation](tasks/002-hierarchy-validation-and-verification.md) — depends on [001 - Category lifecycle](tasks/001-category-lifecycle.md); prerequisite task files: [001 - Category lifecycle](tasks/001-category-lifecycle.md).
 
+
+3. [003 - Complete and archive plan](tasks/003-complete-and-archive-plan.md) — final status audit and archive gate; depends on [001 - Category lifecycle](tasks/001-category-lifecycle.md) and [002 - Hierarchy validation](tasks/002-hierarchy-validation-and-verification.md).
 
 ## Acceptance-criteria traceability
 

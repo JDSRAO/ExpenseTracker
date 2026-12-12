@@ -22,6 +22,8 @@ Deliver a documented go/no-go decision with approved scope and security/accounti
 2. [002 - Shared workspace approval gate](tasks/002-approval-gate.md) — depends on brief; implementation is outside this plan; prerequisite task files: [001 - Shared workspace decision brief](tasks/001-shared-workspace-decision-brief.md).
 
 
+3. [003 - Complete and archive plan](tasks/003-complete-and-archive-plan.md) — final status audit and archive gate; depends on [001 - Shared workspace decision brief](tasks/001-shared-workspace-decision-brief.md) and [002 - Shared workspace approval gate](tasks/002-approval-gate.md).
+
 ## Acceptance-criteria traceability
 
 | Criterion | Task(s) | Verification |

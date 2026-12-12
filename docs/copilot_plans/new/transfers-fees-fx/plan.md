@@ -18,9 +18,11 @@ Select distinct source/destination accounts; require explicit destination amount
 Use approved documented rounding/FX accounts from accounting rules; never fetch or invent rates. Acceptance: transfer excluded from income/expense, fee included as expense, and any failed/retried operation is atomic/idempotent.
 
 ## Tasks and dependencies
-1. [001 - Transfer persistence and rates](tasks/001-transfer-persistence-and-rates.md) — depends on account availability; prerequisite task files: [001 - Account lifecycle](../account-management/tasks/001-account-lifecycle.md).
+1. [001 - Transfer persistence and rates](tasks/001-transfer-persistence-and-rates.md) — depends on account availability; prerequisite task files: [001 - Account lifecycle](../../completed/account-management/tasks/001-account-lifecycle.md).
 2. [002 - Transfer UI](tasks/002-transfer-ui-and-validation.md) — depends on [001 - Transfer persistence and rates](tasks/001-transfer-persistence-and-rates.md); prerequisite task files: [001 - Transfer persistence and rates](tasks/001-transfer-persistence-and-rates.md).
 
+
+3. [003 - Complete and archive plan](tasks/003-complete-and-archive-plan.md) — final status audit and archive gate; depends on [001 - Transfer persistence and rates](tasks/001-transfer-persistence-and-rates.md) and [002 - Transfer UI](tasks/002-transfer-ui-and-validation.md).
 
 ## Acceptance-criteria traceability
 

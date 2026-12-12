@@ -20,6 +20,7 @@ No encryption claim; no overwrite before successful validation. Each new durable
 ## Tasks and dependencies
 1. [001 - Backup file boundary](tasks/001-backup-file-boundary.md) — independent of feature plans, but coordinate schema coverage; prerequisite task files: none (independent of other planned tasks); any external approval or policy gate remains as stated.
 2. [002 - Settings backup and restore](tasks/002-settings-flow-and-restore-tests.md) — depends on [001 - Backup file boundary](tasks/001-backup-file-boundary.md); prerequisite task files: [001 - Backup file boundary](tasks/001-backup-file-boundary.md).
+3. [003 - Complete and archive plan](tasks/003-complete-and-archive-plan.md) — final status audit and archive gate; depends on [001 - Backup file boundary](tasks/001-backup-file-boundary.md) and [002 - Settings backup and restore](tasks/002-settings-flow-and-restore-tests.md).
 
 
 ## Acceptance-criteria traceability

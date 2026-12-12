@@ -18,9 +18,11 @@ Purchases select expense allocations and linked liability; repayments select fun
 Card state derives from linked liability postings. Preserve partial repayment and correction semantics. Acceptance: purchase increases liability/expense; repayment reduces liability and is excluded from expense/budget.
 
 ## Tasks and dependencies
-1. [001 - Card ledger integration](tasks/001-card-ledger-integration.md) — depends on account management; prerequisite task files: [001 - Account lifecycle](../account-management/tasks/001-account-lifecycle.md).
+1. [001 - Card ledger integration](tasks/001-card-ledger-integration.md) — depends on account management; prerequisite task files: [001 - Account lifecycle](../../completed/account-management/tasks/001-account-lifecycle.md).
 2. [002 - Card entry and history](tasks/002-card-entry-and-history.md) — depends on [001 - Card ledger integration](tasks/001-card-ledger-integration.md); prerequisite task files: [001 - Card ledger integration](tasks/001-card-ledger-integration.md).
 
+
+3. [003 - Complete and archive plan](tasks/003-complete-and-archive-plan.md) — final status audit and archive gate; depends on [001 - Card ledger integration](tasks/001-card-ledger-integration.md) and [002 - Card entry and history](tasks/002-card-entry-and-history.md).
 
 ## Acceptance-criteria traceability
 

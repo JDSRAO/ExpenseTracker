@@ -22,6 +22,8 @@ Use the transaction currency and existing exact-money validators. Acceptance: al
 2. [002 - Split mobile flow](tasks/002-mobile-flow-and-invariant-tests.md) — depends on [001 - Split entry contract](tasks/001-split-entry-contract.md); prerequisite task files: [001 - Split entry contract](tasks/001-split-entry-contract.md).
 
 
+3. [003 - Complete and archive plan](tasks/003-complete-and-archive-plan.md) — final status audit and archive gate; depends on [001 - Split entry contract](tasks/001-split-entry-contract.md) and [002 - Split mobile flow](tasks/002-mobile-flow-and-invariant-tests.md).
+
 ## Acceptance-criteria traceability
 
 | Criterion | Task(s) | Verification |

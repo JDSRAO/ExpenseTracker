@@ -22,6 +22,8 @@ Approved targets are measured reproducibly; changes improve measured bottlenecks
 2. [002 - Measure and optimize](tasks/002-measure-and-optimize.md) — depends on [001 - Workload and target decision](tasks/001-workload-and-target-decision.md); prerequisite task files: [001 - Workload and target decision](tasks/001-workload-and-target-decision.md).
 
 
+3. [003 - Complete and archive plan](tasks/003-complete-and-archive-plan.md) — final status audit and archive gate; depends on [001 - Workload and target decision](tasks/001-workload-and-target-decision.md) and [002 - Measure and optimize](tasks/002-measure-and-optimize.md).
+
 ## Acceptance-criteria traceability
 
 | Criterion | Task(s) | Verification |

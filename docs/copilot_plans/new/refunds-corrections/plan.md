@@ -22,6 +22,8 @@ Honor both documented report attribution policies. Before implementation, resolv
 2. [002 - Refund and correction UI](tasks/002-refund-correction-ui-and-verification.md) — depends on [001 - Refund links and posting](tasks/001-refund-links-and-atomic-posting.md); prerequisite task files: [001 - Refund links and posting](tasks/001-refund-links-and-atomic-posting.md).
 
 
+3. [003 - Complete and archive plan](tasks/003-complete-and-archive-plan.md) — final status audit and archive gate; depends on [001 - Refund links and posting](tasks/001-refund-links-and-atomic-posting.md) and [002 - Refund and correction UI](tasks/002-refund-correction-ui-and-verification.md).
+
 ## Acceptance-criteria traceability
 
 | Criterion | Task(s) | Verification |
