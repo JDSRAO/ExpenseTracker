@@ -1,6 +1,6 @@
 # Category lifecycle
 
-**Status:** pending
+**Status:** done
 
 **Plan:** [Category management](../plan.md)
 

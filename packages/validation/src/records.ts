@@ -1,4 +1,10 @@
-import type { Account, DurableRecord, Transaction, Workspace } from "@expense/domain";
+import type {
+  Account,
+  Category,
+  DurableRecord,
+  Transaction,
+  Workspace,
+} from "@expense/domain";
 import { ACCOUNT_CLASSIFICATIONS } from "@expense/domain";
 import { assertCurrencyCode, assertMoney } from "./currency.js";
 import { fail } from "./errors.js";
@@ -74,6 +80,25 @@ export function assertAccount(account: Account): void {
     if (account.openingBalanceDate === undefined) fail("openingBalanceDate is required with openingBalance");
   }
   if (account.openingBalanceDate !== undefined) assertFinancialDate(account.openingBalanceDate, "openingBalanceDate");
+}
+
+export function assertCategory(category: Category): void {
+  assertDurableRecord(category);
+  if (!category.name.trim()) fail("category name is required");
+  if (category.type !== "INCOME" && category.type !== "EXPENSE") {
+    fail("category type must be INCOME or EXPENSE");
+  }
+  if (category.parentId !== undefined) assertUuid(category.parentId, "parentId");
+  if (
+    category.color !== undefined &&
+    !/^#[0-9a-f]{6}$/i.test(category.color)
+  ) {
+    fail("category color must be a six-digit hex color");
+  }
+  if (category.icon !== undefined && !category.icon.trim()) {
+    fail("category icon must not be empty");
+  }
+  if (typeof category.active !== "boolean") fail("category active state is required");
 }
 
 export function assertTransaction(transaction: Transaction): void {

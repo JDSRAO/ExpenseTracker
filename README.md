@@ -33,7 +33,9 @@ pnpm build
 ```
 
 `pnpm dev` starts Expo Go with an ngrok tunnel. Scan the newly generated QR code each time.
-If Metro reports stale bundle/cache errors, run `pnpm --filter @expense/mobile start:clear`.
+The app's workspace package dependencies are rebuilt before each app launch. If Metro reports stale
+bundle/cache errors, run `pnpm run build:mobile-dependencies` and then
+`pnpm --filter @expense/mobile start:clear`.
 For a faster local-network connection, use `pnpm --filter @expense/mobile start:lan`.
 
 ## Packages

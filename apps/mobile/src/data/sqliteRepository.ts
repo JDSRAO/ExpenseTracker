@@ -38,7 +38,11 @@ import {
   type ReportingInput,
 } from "@expense/reporting";
 import type { SyncAdapter } from "@expense/sync-contracts";
-import { assertFinancialDate, currencyScale } from "@expense/validation";
+import {
+  assertCategory,
+  assertFinancialDate,
+  currencyScale,
+} from "@expense/validation";
 import * as Crypto from "expo-crypto";
 import type { SQLiteDatabase } from "expo-sqlite";
 import { formatMoney } from "./money";
@@ -49,16 +53,19 @@ import type {
   AccountView,
   AccountActivityView,
   BudgetView,
+  CategoryView,
   DashboardView,
   EntryOptions,
   FinanceRepository,
   NewAccountInput,
+  NewCategoryInput,
   NewTransactionInput,
   ReportView,
   SetOpeningBalanceInput,
   TransactionFilterOptions,
   TransactionView,
   UpdateAccountInput,
+  UpdateCategoryInput,
   WorkspaceView,
 } from "./types";
 
@@ -913,6 +920,95 @@ export class SqliteFinanceRepository implements FinanceRepository {
   async archiveAccount(id: string): Promise<void> {
     const repository = await this.expenseRepository();
     await repository.archiveAccount(id, new Date().toISOString());
+  }
+
+  async categories(workspaceId: string): Promise<readonly CategoryView[]> {
+    const repository = await this.expenseRepository();
+    const categories = await repository.listCategories(workspaceId, true);
+    return categories.map((category) => ({
+      id: category.id,
+      name: category.name,
+      type: category.type,
+      ...(category.parentId === undefined
+        ? {}
+        : { parentId: category.parentId }),
+      ...(category.color === undefined ? {} : { color: category.color }),
+      ...(category.icon === undefined ? {} : { icon: category.icon }),
+      active: category.active,
+      archived: category.archivedAt !== undefined,
+    }));
+  }
+
+  async createCategory(input: NewCategoryInput): Promise<void> {
+    const repository = await this.expenseRepository();
+    const timestamp = new Date().toISOString();
+    const category: Category = {
+      ...durable(
+        input.workspaceId,
+        Crypto.randomUUID(),
+        timestamp,
+        this.clientId,
+        "mobile-category-management",
+      ),
+      name: input.name.trim(),
+      type: input.type,
+      ...(input.parentId === undefined || input.parentId === ""
+        ? {}
+        : { parentId: input.parentId }),
+      ...(input.color === undefined ? {} : { color: input.color }),
+      ...(input.icon === undefined ? {} : { icon: input.icon }),
+      active: input.active,
+    };
+    assertCategory(category);
+    await repository.createCategory(category);
+  }
+
+  async updateCategory(input: UpdateCategoryInput): Promise<void> {
+    const repository = await this.expenseRepository();
+    const current = await repository.getCategory(input.id);
+    if (current === null || current.archivedAt !== undefined) {
+      throw new Error(
+        "This category is no longer available. Refresh and try again.",
+      );
+    }
+    if (current.type !== input.type) {
+      throw new Error(
+        "Category type cannot be changed after creation, to preserve history.",
+      );
+    }
+
+    const timestamp = new Date().toISOString();
+    const {
+      parentId: previousParentId,
+      color: previousColor,
+      icon: previousIcon,
+      ...currentWithoutPresentation
+    } = current;
+    void previousParentId;
+    void previousColor;
+    void previousIcon;
+    const category: Category = {
+      ...currentWithoutPresentation,
+      name: input.name.trim(),
+      ...(input.parentId === "" ? {} : { parentId: input.parentId }),
+      color: input.color,
+      icon: input.icon,
+      active: input.active,
+      updatedAt: timestamp,
+      sync: {
+        ...current.sync,
+        revision: current.sync.revision + 1,
+        updatedByClientId: this.clientId,
+        changeId: Crypto.randomUUID(),
+      },
+    };
+    assertCategory(category);
+    await repository.updateCategory(category);
+  }
+
+  async archiveCategory(id: string): Promise<void> {
+    const repository = await this.expenseRepository();
+    await repository.archiveCategory(id, new Date().toISOString());
   }
 
   async budgets(): Promise<readonly BudgetView[]> {

@@ -1,6 +1,6 @@
 # Category management
 
-**Status:** planned
+**Status:** completed
 
 ## Goal and user value
 Allow people to manage income and expense categories, including a safe parent/child hierarchy.

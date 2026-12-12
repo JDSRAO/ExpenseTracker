@@ -1,4 +1,8 @@
-import type { AccountClassification, UserAccountType } from "@expense/domain";
+import type {
+  AccountClassification,
+  Category,
+  UserAccountType,
+} from "@expense/domain";
 import type { JournalEntry } from "@expense/ledger";
 
 export type TransactionType =
@@ -112,6 +116,33 @@ export type UpdateAccountInput = Omit<NewAccountInput, "workspaceId"> & {
   id: string;
 };
 
+export type CategoryView = Pick<
+  Category,
+  "id" | "name" | "type" | "parentId" | "color" | "icon" | "active"
+> & {
+  archived: boolean;
+};
+
+export type NewCategoryInput = {
+  workspaceId: string;
+  name: string;
+  type: Category["type"];
+  parentId?: string;
+  color?: string;
+  icon?: string;
+  active: boolean;
+};
+
+export type UpdateCategoryInput = Omit<
+  NewCategoryInput,
+  "workspaceId" | "parentId" | "color" | "icon"
+> & {
+  id: string;
+  parentId: string;
+  color: string;
+  icon: string;
+};
+
 export type ReportView = {
   id: string;
   name: string;
@@ -200,6 +231,10 @@ export type FinanceRepository = {
   createAccount(input: NewAccountInput): Promise<void>;
   updateAccount(input: UpdateAccountInput): Promise<void>;
   archiveAccount(id: string): Promise<void>;
+  categories(workspaceId: string): Promise<readonly CategoryView[]>;
+  createCategory(input: NewCategoryInput): Promise<void>;
+  updateCategory(input: UpdateCategoryInput): Promise<void>;
+  archiveCategory(id: string): Promise<void>;
   reports(workspaceId: string): Promise<readonly ReportView[]>;
   exportTransactionsCsv(workspaceId: string): Promise<string>;
 };

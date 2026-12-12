@@ -13,4 +13,5 @@ export type RootStackParamList = {
   Tabs: NavigatorScreenParams<TabsParamList>;
   FastEntry: undefined;
   TransactionDetail: { transactionId: string };
+  Categories: undefined;
 };

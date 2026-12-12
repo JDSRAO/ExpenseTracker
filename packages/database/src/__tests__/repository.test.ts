@@ -135,6 +135,13 @@ function journalFixture(
       dependsOnChangeIds: [],
     },
   };
+  const split = {
+    ...durable,
+    id: entryId(),
+    categoryId: expenseId,
+    categoryType: "EXPENSE" as const,
+    amount: { amountMinor: 12300, currency: "INR", scale: 2 },
+  };
   const transaction: Transaction = {
     ...durable,
     id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
@@ -143,7 +150,7 @@ function journalFixture(
     description: "Lunch",
     amount: { amountMinor: 12300, currency: "INR", scale: 2 },
     accountId: cashId,
-    splits: [],
+    splits: [split],
     journalEntryIds: [entry.id],
     idempotencyKey: "transaction:lunch",
   };
@@ -156,6 +163,36 @@ function journalFixture(
     sync: { ...durable.sync, changeId: entryId() },
   };
   return { transaction, batch };
+}
+
+function categoryRecord(
+  id: string,
+  workspaceId: string,
+  name: string,
+  type: "INCOME" | "EXPENSE" = "EXPENSE",
+  parentId?: string,
+) {
+  const suffix = id.slice(-12);
+  return {
+    id,
+    workspaceId,
+    createdAt: NOW,
+    updatedAt: NOW,
+    schemaVersion: 1,
+    source: "category-hierarchy-test",
+    sync: {
+      revision: 0,
+      originClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      updatedByClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      changeId: `20000000-0000-4000-8000-${suffix}`,
+      status: "local-only" as const,
+      dependsOnChangeIds: [],
+    },
+    name,
+    type,
+    ...(parentId === undefined ? {} : { parentId }),
+    active: true,
+  };
 }
 
 describe("SqliteExpenseRepository", () => {
@@ -240,7 +277,7 @@ describe("SqliteExpenseRepository", () => {
     )).rejects.toThrow("immutable");
   });
 
-  it("archives records as tombstones without deleting ledger history", async () => {
+  it("archives categories as tombstones while keeping transaction category history", async () => {
     const data = await fixture();
     const expense = data.categories.find((category) => category.type === "EXPENSE")!;
     const { transaction, batch } = journalFixture(
@@ -255,15 +292,195 @@ describe("SqliteExpenseRepository", () => {
     );
 
     await data.repository.archiveAccount(data.cashAccount.id, "2026-01-03T00:00:00.000Z");
+    await data.repository.archiveCategory(expense.id, "2026-01-03T00:00:00.000Z");
     expect((await data.repository.listAccounts(data.workspace.id))).not.toContainEqual(
       expect.objectContaining({ id: data.cashAccount.id }),
+    );
+    expect(await data.repository.listCategories(data.workspace.id)).not.toContainEqual(
+      expect.objectContaining({ id: expense.id }),
+    );
+    expect(await data.repository.listCategories(data.workspace.id, true)).toContainEqual(
+      expect.objectContaining({
+        id: expense.id,
+        archivedAt: "2026-01-03T00:00:00.000Z",
+        active: false,
+      }),
     );
     expect(await data.repository.getJournalEntries(data.workspace.id)).toEqual(
       postedEntriesBeforeArchive,
     );
+    expect(await data.repository.listTransactions(data.workspace.id)).toContainEqual(
+      expect.objectContaining({
+        id: transaction.id,
+        splits: [
+          expect.objectContaining({
+            categoryId: expense.id,
+            categoryType: "EXPENSE",
+          }),
+        ],
+      }),
+    );
     const archived = await data.repository.getAccount(data.cashAccount.id);
     expect(archived?.archivedAt).toBe("2026-01-03T00:00:00.000Z");
     expect((await data.repository.listOperationLog(data.workspace.id)).at(-1)?.operation).toBe("ARCHIVE");
+  });
+
+  it("rejects self-parenting and incompatible or cross-workspace category parents", async () => {
+    const data = await fixture();
+    const expense = data.categories.find((category) => category.type === "EXPENSE")!;
+    const income = data.categories.find((category) => category.type === "INCOME")!;
+    const secondWorkspace = await data.repository.createWorkspace({
+      name: "Second",
+      reportingCurrency: "INR",
+      locale: "en-IN",
+      timeZone: "Asia/Kolkata",
+    });
+    const otherWorkspaceCategory = secondWorkspace.categories.find(
+      (category) => category.type === "EXPENSE",
+    )!;
+
+    await expect(data.repository.createCategory(categoryRecord(
+      "10000000-0000-4000-8000-000000000001",
+      data.workspace.id,
+      "Self parent",
+      "EXPENSE",
+      "10000000-0000-4000-8000-000000000001",
+    ))).rejects.toThrow("own parent");
+    await expect(data.repository.createCategory(categoryRecord(
+      "10000000-0000-4000-8000-000000000002",
+      data.workspace.id,
+      "Wrong type parent",
+      "EXPENSE",
+      income.id,
+    ))).rejects.toThrow("same workspace and have the same type");
+    await expect(data.repository.createCategory(categoryRecord(
+      "10000000-0000-4000-8000-000000000003",
+      data.workspace.id,
+      "Wrong workspace parent",
+      "EXPENSE",
+      otherWorkspaceCategory.id,
+    ))).rejects.toThrow("same workspace and have the same type");
+
+    const parent = await data.repository.createCategory(categoryRecord(
+      "10000000-0000-4000-8000-000000000004",
+      data.workspace.id,
+      "Original parent",
+      "EXPENSE",
+      expense.id,
+    ));
+    const movable = await data.repository.createCategory(categoryRecord(
+      "10000000-0000-4000-8000-000000000008",
+      data.workspace.id,
+      "Movable category",
+      "EXPENSE",
+      expense.id,
+    ));
+    const invalidTypeParentUpdate = {
+      ...movable,
+      parentId: income.id,
+      updatedAt: "2026-01-03T00:00:00.000Z",
+      sync: {
+        ...movable.sync,
+        revision: 1,
+        changeId: "30000000-0000-4000-8000-000000000003",
+      },
+    };
+    await expect(data.repository.updateCategory(invalidTypeParentUpdate))
+      .rejects.toThrow("same workspace and have the same type");
+    await expect(data.repository.updateCategory({
+      ...invalidTypeParentUpdate,
+      parentId: otherWorkspaceCategory.id,
+      sync: {
+        ...invalidTypeParentUpdate.sync,
+        changeId: "30000000-0000-4000-8000-000000000004",
+      },
+    })).rejects.toThrow("same workspace and have the same type");
+
+    const child = await data.repository.createCategory(categoryRecord(
+      "10000000-0000-4000-8000-000000000005",
+      data.workspace.id,
+      "Child",
+      "EXPENSE",
+      parent.id,
+    ));
+    const grandchild = await data.repository.createCategory(categoryRecord(
+      "10000000-0000-4000-8000-000000000006",
+      data.workspace.id,
+      "Grandchild",
+      "EXPENSE",
+      child.id,
+    ));
+    const { transaction, batch } = journalFixture(
+      data.workspace.id,
+      await data.repository.listAccounts(data.workspace.id),
+      data.cashAccount.id,
+      grandchild.id,
+    );
+    await data.repository.postJournalBatch(batch, transaction);
+    const replacementParent = await data.repository.createCategory(categoryRecord(
+      "10000000-0000-4000-8000-000000000007",
+      data.workspace.id,
+      "Replacement parent",
+      "EXPENSE",
+      expense.id,
+    ));
+
+    await expect(data.repository.updateCategory({
+      ...parent,
+      parentId: grandchild.id,
+      updatedAt: "2026-01-03T00:00:00.000Z",
+      sync: {
+        ...parent.sync,
+        revision: 1,
+        changeId: "30000000-0000-4000-8000-000000000001",
+      },
+    })).rejects.toThrow("cycle or self-parent");
+
+    await data.repository.updateCategory({
+      ...child,
+      parentId: replacementParent.id,
+      updatedAt: "2026-01-03T00:00:00.000Z",
+      sync: {
+        ...child.sync,
+        revision: 1,
+        changeId: "30000000-0000-4000-8000-000000000002",
+      },
+    });
+    expect((await data.repository.getCategory(child.id))?.parentId).toBe(replacementParent.id);
+    expect((await data.repository.getCategory(grandchild.id))?.parentId).toBe(child.id);
+    expect((await data.repository.getTransaction(transaction.id))?.splits[0]?.categoryId)
+      .toBe(grandchild.id);
+  });
+
+  it("blocks archiving while children are active, then preserves archived children without cascading", async () => {
+    const data = await fixture();
+    const expense = data.categories.find((category) => category.type === "EXPENSE")!;
+    const parent = await data.repository.createCategory(categoryRecord(
+      "10000000-0000-4000-8000-000000000011",
+      data.workspace.id,
+      "Parent to archive",
+      "EXPENSE",
+      expense.id,
+    ));
+    const child = await data.repository.createCategory(categoryRecord(
+      "10000000-0000-4000-8000-000000000012",
+      data.workspace.id,
+      "Child to archive first",
+      "EXPENSE",
+      parent.id,
+    ));
+    const operationCountBefore = (await data.repository.listOperationLog(data.workspace.id)).length;
+
+    await expect(data.repository.archiveCategory(parent.id, "2026-01-04T00:00:00.000Z"))
+      .rejects.toThrow("Reparent or archive its children first");
+    expect((await data.repository.getCategory(parent.id))?.archivedAt).toBeUndefined();
+    expect((await data.repository.listOperationLog(data.workspace.id)).length).toBe(operationCountBefore);
+
+    await data.repository.archiveCategory(child.id, "2026-01-03T00:00:00.000Z");
+    await data.repository.archiveCategory(parent.id, "2026-01-04T00:00:00.000Z");
+    expect((await data.repository.getCategory(parent.id))?.archivedAt).toBe("2026-01-04T00:00:00.000Z");
+    expect((await data.repository.getCategory(child.id))?.archivedAt).toBe("2026-01-03T00:00:00.000Z");
+    expect((await data.repository.getCategory(child.id))?.parentId).toBe(parent.id);
   });
 
   it("validates a staged backup before any restore write", async () => {

@@ -5,10 +5,13 @@ Expo/React Native TypeScript shell for the offline-first Expense Tracker.
 ## Run
 
 ```sh
-pnpm --filter @expense/mobile start
-pnpm --filter @expense/mobile android
-pnpm --filter @expense/mobile ios
+pnpm dev
+pnpm android
+pnpm ios
 ```
+
+Run these commands from the workspace root. They build the mobile app's workspace package
+dependencies first so runtime exports stay in sync with their TypeScript sources.
 
 `SqliteFinanceRepository` opens Expo SQLite through
 `openExpoSqliteDatabase`, initializes `SqliteExpenseRepository`, and seeds one

@@ -12,6 +12,7 @@ import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import type { RootStackParamList, TabsParamList } from "./navigation/types";
 import { AccountsScreen } from "./screens/AccountsScreen";
+import { CategoriesScreen } from "./screens/CategoriesScreen";
 import { BudgetsScreen } from "./screens/BudgetsScreen";
 import { DashboardScreen } from "./screens/DashboardScreen";
 import { FastEntryScreen } from "./screens/FastEntryScreen";
@@ -219,6 +220,11 @@ function AppNavigation(): React.JSX.Element {
           name="TransactionDetail"
           component={TransactionDetailScreen}
           options={{ title: "Transaction" }}
+        />
+        <Stack.Screen
+          name="Categories"
+          component={CategoriesScreen}
+          options={{ title: "Manage categories" }}
         />
       </Stack.Navigator>
     </NavigationContainer>

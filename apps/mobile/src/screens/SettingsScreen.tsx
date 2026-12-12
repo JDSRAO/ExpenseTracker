@@ -1,14 +1,19 @@
 import { AppText, Button, Card, Row, Screen, useTheme } from "@expense/ui";
 import type { ThemeMode } from "@expense/ui";
+import { useNavigation } from "@react-navigation/native";
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useState } from "react";
 import { Alert, ScrollView, Share } from "react-native";
 import { WorkspaceHeader } from "../components/WorkspaceHeader";
 import { localOnlySyncAdapter } from "../data/sqliteRepository";
+import type { RootStackParamList } from "../navigation/types";
 import { useFinance } from "../state/FinanceProvider";
 
 export function SettingsScreen(): React.JSX.Element {
   const { theme, setMode } = useTheme();
   const { repository, workspaceId } = useFinance();
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const [exporting, setExporting] = useState(false);
   const modes: readonly ThemeMode[] = ["system", "light", "dark"];
   return (
@@ -44,6 +49,11 @@ export function SettingsScreen(): React.JSX.Element {
             local Expense Tracker SQLite database. Core workflows do not require
             network access.
           </AppText>
+          <Button
+            label="Manage categories"
+            variant="secondary"
+            onPress={() => navigation.navigate("Categories")}
+          />
         </Card>
         <Card>
           <AppText variant="heading">Export</AppText>

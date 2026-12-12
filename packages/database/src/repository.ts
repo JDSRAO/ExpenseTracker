@@ -226,6 +226,9 @@ export class SqliteExpenseRepository implements ExpenseRepository {
   private async insertCategory(category: Category): Promise<void> {
     assertDurableRecord(category);
     if (category.name.trim().length === 0) throw new ConflictError("Category name is required");
+    if (category.type !== "INCOME" && category.type !== "EXPENSE") {
+      throw new ConflictError("Category type must be INCOME or EXPENSE");
+    }
     await this.database.runAsync(
       `INSERT INTO categories (id, workspace_id, type, parent_id, archived_at, payload)
        VALUES (?, ?, ?, ?, ?, ?)`,
@@ -349,16 +352,37 @@ export class SqliteExpenseRepository implements ExpenseRepository {
 
   private async assertParentCategory(category: Category): Promise<void> {
     if (category.parentId === undefined) return;
+    if (category.parentId === category.id) {
+      throw new ConflictError("A category cannot be its own parent");
+    }
     const parent = await this.getCategory(category.parentId);
     if (parent === null || parent.workspaceId !== category.workspaceId || parent.type !== category.type) {
       throw new ConflictError("A category parent must be in the same workspace and have the same type");
     }
+    if (parent.archivedAt !== undefined) {
+      throw new ConflictError("An archived category cannot be used as a parent");
+    }
     const visited = new Set([category.id]);
     let current: Category | null = parent;
     while (current !== null) {
-      if (visited.has(current.id)) throw new ConflictError("Category reparenting would create a cycle");
+      if (visited.has(current.id)) {
+        throw new ConflictError("Category parent assignment would create a cycle or self-parent");
+      }
       visited.add(current.id);
       current = current.parentId === undefined ? null : await this.getCategory(current.parentId);
+    }
+  }
+
+  private async assertCategoryCanBeArchived(category: Category): Promise<void> {
+    if (category.archivedAt === undefined) return;
+    const child = await this.database.getFirstAsync(
+      "SELECT id FROM categories WHERE parent_id = ? AND archived_at IS NULL LIMIT 1",
+      [category.id],
+    );
+    if (child !== null) {
+      throw new ConflictError(
+        "A category with non-archived children cannot be archived. Reparent or archive its children first; children are never archived automatically.",
+      );
     }
   }
 
@@ -430,10 +454,12 @@ export class SqliteExpenseRepository implements ExpenseRepository {
 
   public async createCategory(category: Category): Promise<Category> {
     await this.ready();
-    await this.assertParentCategory(category);
+    assertDurableRecord(category);
+    if (category.name.trim().length === 0) throw new ConflictError("Category name is required");
     const money = await this.categoryWorkspaceCurrency(category.workspaceId);
     const account: Account = { ...this.categoryAccount(category), ...money };
     await this.database.withTransactionAsync(async () => {
+      await this.assertParentCategory(category);
       await this.insertCategory(category);
       await this.insertAccount(account);
       await this.logOperation("UPSERT", category.workspaceId, "category", category.id, category.sync.revision, category.sync.dependsOnChangeIds);
@@ -508,11 +534,14 @@ export class SqliteExpenseRepository implements ExpenseRepository {
     const current = await this.getCategory(category.id);
     if (current === null) throw new NotFoundError("category", category.id);
     if (current.type !== category.type) throw new ConflictError("Category type is immutable");
-    await this.assertParentCategory(category);
+    assertDurableRecord(category);
+    if (category.name.trim().length === 0) throw new ConflictError("Category name is required");
     const linked = await this.getAccount(category.id);
     if (linked === null) throw new ConflictError("Category ledger account is missing");
     const account = this.accountForCategory(category, linked);
     await this.database.withTransactionAsync(async () => {
+      await this.assertParentCategory(category);
+      await this.assertCategoryCanBeArchived(category);
       await this.database.runAsync(
         "UPDATE categories SET parent_id = ?, archived_at = ?, payload = ? WHERE id = ?",
         [category.parentId ?? null, category.archivedAt ?? null, serializeRecord(category), category.id],

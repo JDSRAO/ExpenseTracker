@@ -8,7 +8,7 @@ UTC ISO 8601. IDs are locally generated UUID v4 strings.
 | --- | --- |
 | workspace | reporting currency, active state, device-local settings |
 | account | name, user-facing type, classification, currency, optional card relation |
-| category | type (`INCOME`/`EXPENSE`), parent, color, icon, active state |
+| category | type (`INCOME`/`EXPENSE`), same-workspace/same-type parent, color, icon, active state; cycles and self-parenting are rejected. Reparenting preserves the category's descendants as a subtree and does not rewrite transaction allocations. Archiving is blocked while non-archived children remain; reparent or archive children first, with no cascade. Already archived children remain attached. Archival otherwise hides a category from new activity but keeps its record and historical transaction label |
 | payment_mode | independent descriptive payment mechanism |
 | transaction | financial date, type, amount, currency, payment account, description, archive state |
 | transaction_split | transaction, category, exact minor amount, original/converted amount |
@@ -25,3 +25,6 @@ UTC ISO 8601. IDs are locally generated UUID v4 strings.
 
 Money fields do not use `REAL`, `FLOAT`, or decimal text as a calculation source. SQLite integer
 minor units and exact rate numerator/denominator are authoritative.
+
+Seeded default categories are editable records rather than immutable templates. Category type
+remains fixed after creation so existing transaction classifications stay distinct.

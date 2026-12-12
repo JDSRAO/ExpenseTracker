@@ -3,9 +3,10 @@
   "private": true,
   "packageManager": "pnpm@10.14.0",
   "scripts": {
-    "dev": "pnpm --filter @expense/mobile start",
-    "android": "pnpm --filter @expense/mobile android",
-    "ios": "pnpm --filter @expense/mobile ios",
+    "build:mobile-dependencies": "pnpm exec turbo run build --filter=\"@expense/mobile^...\"",
+    "dev": "pnpm run build:mobile-dependencies && pnpm --filter @expense/mobile start",
+    "android": "pnpm run build:mobile-dependencies && pnpm --filter @expense/mobile android",
+    "ios": "pnpm run build:mobile-dependencies && pnpm --filter @expense/mobile ios",
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "lint": "turbo run lint",
