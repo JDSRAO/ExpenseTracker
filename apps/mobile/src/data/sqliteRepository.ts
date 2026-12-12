@@ -22,6 +22,7 @@ import {
   buildExpenseEntry,
   buildIncomeEntry,
   buildOpeningBalanceEntry,
+  buildTransferBatch,
   calculateAccountBalance,
   type JournalBatch,
   type LedgerBuildContext,
@@ -42,6 +43,7 @@ import {
   assertCategory,
   assertFinancialDate,
   currencyScale,
+  parseExactExchangeRate,
 } from "@expense/validation";
 import * as Crypto from "expo-crypto";
 import type { SQLiteDatabase } from "expo-sqlite";
@@ -71,6 +73,18 @@ import type {
   UpdatePaymentModeInput,
   WorkspaceView,
 } from "./types";
+
+function stableUuid(key: string): string {
+  let hashA = 0x811c9dc5;
+  let hashB = 0x9e3779b9;
+  for (let index = 0; index < key.length; index += 1) {
+    const code = key.charCodeAt(index);
+    hashA = Math.imul(hashA ^ code, 0x01000193) >>> 0;
+    hashB = Math.imul(hashB ^ code, 0x85ebca6b) >>> 0;
+  }
+  const hex = (value: number) => value.toString(16).padStart(8, "0");
+  return `${hex(hashA).slice(0, 8)}-${hex(hashB).slice(0, 4)}-4${hex(hashA ^ hashB).slice(1, 4)}-8${hex(hashA + hashB).slice(1, 4)}-${hex(hashA).padEnd(12, "0").slice(0, 12)}`;
+}
 
 class ExpoSqliteAdapter implements SqliteDatabase {
   public constructor(private readonly database: SQLiteDatabase) {}
@@ -315,7 +329,13 @@ export class SqliteFinanceRepository implements FinanceRepository {
             account.classification === "ASSET" ||
             account.classification === "LIABILITY",
         )
-        .map(({ id, name }) => ({ id, name })),
+        .map(({ id, name, currency, scale, classification }) => ({
+          id,
+          name,
+          currency,
+          scale,
+          classification,
+        })),
       incomeCategories: categories
         .filter((category) => category.type === "INCOME")
         .map(({ id, name }) => ({ id, name })),
@@ -374,6 +394,42 @@ export class SqliteFinanceRepository implements FinanceRepository {
     paymentModes: readonly PaymentMode[],
   ): TransactionView {
     const account = accounts.find((item) => item.id === transaction.accountId);
+    const destinationAccount = accounts.find(
+      (item) => item.id === transaction.destinationAccountId,
+    );
+    let destinationAmountLabel: string | undefined;
+    let feeAmountLabel: string | undefined;
+    if (transaction.type === "TRANSFER") {
+      for (const entry of entries) {
+        if (entry.transactionId !== transaction.id) continue;
+        if (entry.kind === "TRANSFER") {
+          const destinationPosting = entry.postings.find(
+            (posting) =>
+              posting.accountId === transaction.destinationAccountId &&
+              posting.side === "DEBIT",
+          );
+          if (destinationPosting) {
+            destinationAmountLabel = formatMoney(
+              destinationPosting.accountAmount.amountMinor,
+              destinationPosting.accountAmount.currency,
+              destinationPosting.accountAmount.scale,
+            );
+          }
+        }
+        if (entry.kind === "TRANSFER_FEE") {
+          const feePosting = entry.postings.find(
+            (posting) => posting.side === "DEBIT",
+          );
+          if (feePosting) {
+            feeAmountLabel = formatMoney(
+              feePosting.accountAmount.amountMinor,
+              feePosting.accountAmount.currency,
+              feePosting.accountAmount.scale,
+            );
+          }
+        }
+      }
+    }
     const categoryIds = new Set(
       transaction.splits.map((split) => split.categoryId),
     );
@@ -410,6 +466,9 @@ export class SqliteFinanceRepository implements FinanceRepository {
       ),
       direction: direction(transaction.type),
       status: "posted",
+      ...(destinationAccount ? { destinationAccount: destinationAccount.name } : {}),
+      ...(destinationAmountLabel ? { destinationAmountLabel } : {}),
+      ...(feeAmountLabel ? { feeAmountLabel } : {}),
     };
   }
 
@@ -465,6 +524,153 @@ export class SqliteFinanceRepository implements FinanceRepository {
       repository.listPaymentModes(input.workspaceId, true),
     ]);
     if (workspace === null) throw new Error("Workspace could not be found.");
+    const timestamp = new Date().toISOString();
+
+    if (input.type === "transfer") {
+      const source = accounts.find((account) => account.id === input.sourceAccountId);
+      const destination = accounts.find((account) => account.id === input.destinationAccountId);
+      if (source === undefined || destination === undefined)
+        throw new Error("Choose available source and destination accounts.");
+      if (source.id === destination.id)
+        throw new Error("Source and destination accounts must be different.");
+      if (!Number.isSafeInteger(input.amountMinor) || input.amountMinor <= 0)
+        throw new Error("Enter a valid positive source amount.");
+      if (
+        input.currency !== source.currency ||
+        input.scale !== source.scale ||
+        input.scale !== currencyScale(source.currency)
+      )
+        throw new Error("Source amount currency and scale must match the source account.");
+
+      const destinationAmountMinor =
+        input.destinationAmountMinor === undefined
+          ? (source.currency === destination.currency ? input.amountMinor : undefined)
+          : input.destinationAmountMinor;
+      if (
+        destinationAmountMinor === undefined ||
+        !Number.isSafeInteger(destinationAmountMinor) ||
+        destinationAmountMinor <= 0
+      )
+        throw new Error("Enter a valid positive destination amount.");
+
+      let transferRate;
+      if (source.currency === destination.currency) {
+        if (destinationAmountMinor !== input.amountMinor)
+          throw new Error("Source and destination amounts must match for a same-currency transfer.");
+      } else {
+        if (!input.transferRate)
+          throw new Error("An explicit exchange rate is required for cross-currency transfers.");
+        transferRate = parseExactExchangeRate(input.transferRate);
+      }
+      const memo = input.merchant.trim();
+      if (memo.length === 0) throw new Error("Description is required.");
+
+      const idempotencyKey =
+        input.idempotencyKey?.trim() ||
+        `transfer:${input.workspaceId}:${source.id}:${destination.id}:${input.amountMinor}:${destinationAmountMinor}:${input.date}:${memo}:${input.transferRate ?? "1"}:${input.feeAmountMinor ?? "0"}:${input.feePayingAccountId ?? ""}:${input.feeExpenseAccountId ?? ""}`;
+      const transferIdentity = stableUuid(idempotencyKey);
+      const transactionId = transferIdentity;
+      const batchId = stableUuid(`${idempotencyKey}:batch`);
+
+      const context: LedgerBuildContext = {
+        workspaceId: input.workspaceId,
+        reportingCurrency: workspace.reportingCurrency,
+        financialDate: input.date,
+        postedAt: timestamp,
+        clientId: this.clientId,
+        source: "mobile-fast-entry",
+        correlationId: transactionId,
+        id: () => Crypto.randomUUID(),
+      };
+      const sourceAmount: Money = {
+        amountMinor: input.amountMinor,
+        currency: source.currency,
+        scale: source.scale,
+      };
+      const destinationAmount: Money = {
+        amountMinor: destinationAmountMinor,
+        currency: destination.currency,
+        scale: destination.scale,
+      };
+      const fee =
+        input.feeAmountMinor === undefined
+          ? undefined
+          : (() => {
+              if (!Number.isSafeInteger(input.feeAmountMinor) || input.feeAmountMinor <= 0)
+                throw new Error("Enter a valid positive transfer fee.");
+              const feePaying = accounts.find((account) => account.id === input.feePayingAccountId);
+              const feeExpense = categories.find((category) => category.id === input.feeExpenseAccountId);
+              if (feePaying === undefined || feePaying.id !== source.id)
+                throw new Error("The fee must be paid by the source account.");
+              if (feeExpense === undefined || feeExpense.type !== "EXPENSE")
+                throw new Error("Choose an available expense category for the transfer fee.");
+              return {
+                payingAccountId: feePaying.id,
+                expenseAccountId: feeExpense.id,
+                amount: {
+                  amountMinor: input.feeAmountMinor,
+                  currency: feePaying.currency,
+                  scale: feePaying.scale,
+                },
+                rates:
+                  feePaying.currency === workspace.reportingCurrency
+                    ? { toReporting: { value: "1" } }
+                    : input.sourceReportingRate
+                      ? { toReporting: parseExactExchangeRate(input.sourceReportingRate) }
+                      : {},
+              };
+            })();
+
+      const batch = buildTransferBatch(context, accounts, {
+        transactionId,
+        memo,
+        sourceAccountId: source.id,
+        destinationAccountId: destination.id,
+        sourceAmount,
+        destinationAmount,
+        transferRate:
+          transferRate ??
+          (source.currency === destination.currency ? { value: "1" } : parseExactExchangeRate("1")),
+        ...(input.sourceReportingRate
+          ? { sourceReportingRate: parseExactExchangeRate(input.sourceReportingRate) }
+          : {}),
+        ...(input.destinationReportingRate
+          ? { destinationReportingRate: parseExactExchangeRate(input.destinationReportingRate) }
+          : {}),
+        ...(input.fxLossAccountId ? { fxLossAccountId: input.fxLossAccountId } : {}),
+        ...(input.fxGainAccountId ? { fxGainAccountId: input.fxGainAccountId } : {}),
+        ...(fee ? { fee } : {}),
+      });
+      const transaction: Transaction = {
+        ...durable(
+          input.workspaceId,
+          transactionId,
+          timestamp,
+          this.clientId,
+          "mobile-fast-entry",
+          batchId,
+        ),
+        type: "TRANSFER",
+        financialDate: input.date,
+        description: memo,
+        ...(input.note.trim() ? { notes: input.note.trim() } : {}),
+        amount: sourceAmount,
+        accountId: source.id,
+        destinationAccountId: destination.id,
+        splits: [],
+        journalEntryIds: batch.entries.map((entry) => entry.id),
+        idempotencyKey,
+      };
+      await repository.postJournalBatch(batch, transaction);
+      return this.transactionView(
+        transaction,
+        accounts,
+        [...batch.entries],
+        categories,
+        paymentModes,
+      );
+    }
+
     const payingAccount = accounts.find(
       (account) => account.id === input.accountId,
     );
@@ -485,7 +691,6 @@ export class SqliteFinanceRepository implements FinanceRepository {
         "Payment mode is inactive or no longer available. Refresh entry choices and try again.",
       );
     }
-    const timestamp = new Date().toISOString();
     const transactionId = Crypto.randomUUID();
     const batchId = Crypto.randomUUID();
     const amount: Money = {

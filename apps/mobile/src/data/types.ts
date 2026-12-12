@@ -35,6 +35,9 @@ export type TransactionView = {
   amountLabel: string;
   direction: "in" | "out" | "neutral";
   status: "posted" | "pending";
+  destinationAccount?: string;
+  destinationAmountLabel?: string;
+  feeAmountLabel?: string;
 };
 
 export type DashboardView = {
@@ -199,7 +202,7 @@ export const ALL_TRANSACTIONS_QUERY: TransactionQuery = {
 
 export type NewTransactionInput = {
   workspaceId: string;
-  type: "expense" | "income";
+  type: "expense" | "income" | "transfer";
   amountMinor: number;
   currency: string;
   scale: number;
@@ -209,12 +212,39 @@ export type NewTransactionInput = {
   paymentModeId: string;
   note: string;
   date: string;
+  /** For transfers: source account ID */
+  sourceAccountId?: string;
+  /** For transfers: destination account ID */
+  destinationAccountId?: string;
+  /** For transfers: explicit exchange rate (minor units ratio as string) */
+  transferRate?: string;
+  /** For transfers: destination amount in minor units (optional, for cross-currency) */
+  destinationAmountMinor?: number;
+  /** For transfers: optional fee amount in minor units */
+  feeAmountMinor?: number;
+  /** For transfers: fee paying account ID */
+  feePayingAccountId?: string;
+  /** For transfers: fee expense account ID */
+  feeExpenseAccountId?: string;
+  /** Optional caller-supplied idempotency key for retries. */
+  idempotencyKey?: string;
+  /** Optional source reporting-currency rate for cross-currency transfers. */
+  sourceReportingRate?: string;
+  /** Optional destination reporting-currency rate for cross-currency transfers. */
+  destinationReportingRate?: string;
+  /** Optional workspace expense account used for cross-currency FX loss. */
+  fxLossAccountId?: string;
+  /** Optional workspace income account used for cross-currency FX gain. */
+  fxGainAccountId?: string;
 };
 
 export type EntryOption = {
   id: string;
   name: string;
   active?: boolean;
+  currency?: string;
+  scale?: number;
+  classification?: AccountClassification;
 };
 
 export type EntryOptions = {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Account, Budget, DurableRecord, Money } from "@expense/domain";
-import { convertMoneyExact, ValidationError } from "@expense/validation";
+import { convertMoneyExact, parseExactExchangeRate, ValidationError } from "@expense/validation";
 import {
   buildCorrectionBatch,
   buildCreditCardFee,
@@ -200,6 +200,13 @@ describe("double-entry journal", () => {
 });
 
 describe("account movements", () => {
+  it("parses exact transfer rates without JavaScript floats", () => {
+    expect(parseExactExchangeRate("0.9")).toEqual({ value: "0.9" });
+    expect(parseExactExchangeRate("9/10")).toEqual({ numerator: "9", denominator: "10" });
+    expect(() => parseExactExchangeRate("0.9000000000000001")).not.toThrow();
+    expect(() => parseExactExchangeRate("NaN")).toThrow(ValidationError);
+  });
+
   it("treats transfers and card repayments as balance movements, never expenses", () => {
     const transfer = buildTransferBatch(context(), accounts, {
       ...common(uuid()),

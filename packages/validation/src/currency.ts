@@ -37,6 +37,18 @@ export function currencyScale(currency: string): number {
   return scale;
 }
 
+export function parseExactExchangeRate(value: string): ExactExchangeRate {
+  const trimmed = value.trim();
+  if (/^[1-9]\d*\/[1-9]\d*$/.test(trimmed)) {
+    const [numerator, denominator] = trimmed.split("/");
+    return { numerator: numerator!, denominator: denominator! };
+  }
+  if (/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(trimmed)) {
+    return { value: trimmed };
+  }
+  fail("exchange rate must be an exact positive decimal or rational");
+}
+
 export function assertMoney(value: Money, field = "money", positive = true): void {
   if (!Number.isSafeInteger(value.amountMinor) || (positive && value.amountMinor < 0)) {
     fail(`${field}.amountMinor must be a safe ${positive ? "non-negative " : ""}integer`);

@@ -43,6 +43,15 @@ export function TransactionDetailScreen({
               <Detail label="Financial date" value={data.date} />
               <Detail label="Category" value={data.category} />
               <Detail label="Account" value={data.account} />
+              {data.destinationAccount ? (
+                <Detail label="Destination account" value={data.destinationAccount} />
+              ) : null}
+              {data.destinationAmountLabel ? (
+                <Detail label="Destination amount" value={data.destinationAmountLabel} />
+              ) : null}
+              {data.feeAmountLabel ? (
+                <Detail label="Transfer fee" value={data.feeAmountLabel} />
+              ) : null}
               <Detail label="Payment mode" value={data.paymentMode} />
               <Detail label="Status" value={data.status} />
               {data.note ? <Detail label="Note" value={data.note} /> : null}

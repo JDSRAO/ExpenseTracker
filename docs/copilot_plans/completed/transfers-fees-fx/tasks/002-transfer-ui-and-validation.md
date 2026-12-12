@@ -1,6 +1,6 @@
 # Transfer UI
 
-**Status:** pending
+**Status:** done
 
 **Plan:** [Transfers, fees, and foreign currency](../plan.md)
 
