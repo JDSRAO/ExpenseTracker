@@ -1,4 +1,4 @@
-import type { SqliteDatabase } from "@expense/database/types.js";
+import type { SqliteDatabase } from "@expense/database";
 
 export type SyncOperationKind = "UPSERT" | "TOMBSTONE" | "CORRECTION";
 
@@ -121,6 +121,12 @@ export interface PendingSyncQueue {
   retry(workspaceId: string, operationId: string, at: string, error: string): Promise<void>;
   block(workspaceId: string, operationId: string, reason: string): Promise<void>;
 }
+
+type SQLitePendingSyncRow = {
+  readonly operation: string;
+  readonly retry: string;
+  readonly enqueuedAt: string;
+};
 
 export function validateSyncOperation(operation: SyncOperation): readonly string[] {
   const issues: string[] = [];
@@ -415,28 +421,26 @@ export class SQLiteSyncQueue implements PendingSyncQueue {
 
   public async enqueue(operation: SyncOperation, enqueuedAt: string): Promise<PendingSyncOperation> {
     assertSyncOperation(operation);
-    // Check for existing operation with same idempotency key (duplicate detection)
-    const existing = await this.database.getFirstAsync<PendingSyncOperation>(
-      `SELECT operation, retry, enqueuedAt FROM operation_log WHERE id = ?`,
+    // Check for an existing operation by its stable operation ID.
+    const existing = await this.database.getFirstAsync<{ readonly id: string }>(
+      `SELECT id FROM operation_log WHERE id = ?`,
       [operation.operationId],
     );
-    if (existing !== undefined && existing.operation.idempotencyKey === operation.idempotencyKey) {
-      // Update existing record's status back to ready if it was blocked/retry
+    if (existing !== null) {
       await this.database.runAsync(
         `UPDATE operation_log SET status = 'ready', attempt_count = 0, retry_after = NULL, last_error = NULL, block_reason = NULL WHERE id = ?`,
         [operation.operationId],
       );
-      // Return the existing pending operation with updated fields
       return {
-        operation: existing.operation,
+        operation,
         retry: { status: "ready", attemptCount: 0 },
-        enqueuedAt: existing.enqueuedAt,
+        enqueuedAt,
       };
     }
     // Insert new operation with status 'ready'
     await this.database.runAsync(
-      `INSERT INTO operation_log (id, workspace_id, entity_type, entity_id, operation, revision, dependency_ids, payload, created_at, status, attempt_count, retry_after, last_error, block_reason, enqueued_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', 0, NULL, NULL, NULL, ?)`,
+      `INSERT INTO operation_log (id, workspace_id, entity_type, entity_id, operation, revision, dependency_ids, payload, created_at, status, attempt_count, retry_after, last_error, block_reason)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', 0, NULL, NULL, NULL)`,
       [
         operation.operationId,
         operation.workspaceId,
@@ -457,11 +461,7 @@ export class SQLiteSyncQueue implements PendingSyncQueue {
   }
 
   public async peek(workspaceId: string): Promise<readonly PendingSyncOperation[]> {
-    const rows = await this.database.getAllAsync<{
-      operation: string;
-      retry: string;
-      enqueuedAt: string;
-    }>(`
+    const rows = await this.database.getAllAsync<SQLitePendingSyncRow>(`
       SELECT operation_log.id, operation_log.workspace_id, operation_log.entity_type, operation_log.entity_id,
              operation_log.operation, operation_log.revision, operation_log.dependency_ids,
              operation_log.payload, operation_log.created_at,
