@@ -3,6 +3,7 @@ import {
   classifyEntryRepositoryError,
   firstInvalidEntryField,
   validateEntryForm,
+  validateTransferForm,
   type EntryFormValues,
 } from "./entryFormValidation";
 
@@ -99,5 +100,84 @@ describe("fast entry validation and error targeting", () => {
         paymentModes: [{ id: "cash", name: "Cash", active: true }],
       }).errors.paymentMode,
     ).toBeUndefined();
+  });
+
+  it("validates distinct transfer accounts and exact same-currency amounts", () => {
+    const accounts = [
+      { id: "cash", name: "Cash", currency: "INR", scale: 2, classification: "ASSET" as const },
+      { id: "bank", name: "Bank", currency: "INR", scale: 2, classification: "ASSET" as const },
+    ];
+    const result = validateTransferForm({
+      amount: "12.34",
+      merchant: "Move",
+      date: "2025-03-08",
+      sourceAccountId: "cash",
+      destinationAccountId: "cash",
+      transferRate: "1",
+      destinationAmount: "12.35",
+      feeAmount: "",
+      feeExpenseCategoryId: "",
+      accounts,
+      expenseCategories: [],
+    });
+    expect(result.errors.transferDestination).toBe(
+      "Source and destination accounts must be different.",
+    );
+
+    const valid = validateTransferForm({
+      amount: "12.34",
+      merchant: "Move",
+      date: "2025-03-08",
+      sourceAccountId: "cash",
+      destinationAccountId: "bank",
+      transferRate: "1",
+      destinationAmount: "",
+      feeAmount: "",
+      feeExpenseCategoryId: "",
+      accounts,
+      expenseCategories: [],
+    });
+    expect(valid.errors).toEqual({});
+    expect(valid.amountMinor).toBe(1234);
+    expect(valid.destinationAmountMinor).toBe(1234);
+  });
+
+  it("requires exact cross-currency destination amount and rate", () => {
+    const accounts = [
+      { id: "inr", name: "INR wallet", currency: "INR", scale: 2, classification: "ASSET" as const },
+      { id: "usd", name: "USD wallet", currency: "USD", scale: 2, classification: "ASSET" as const },
+    ];
+    const missing = validateTransferForm({
+      amount: "100.00",
+      merchant: "FX move",
+      date: "2025-03-08",
+      sourceAccountId: "inr",
+      destinationAccountId: "usd",
+      transferRate: "",
+      destinationAmount: "",
+      feeAmount: "",
+      feeExpenseCategoryId: "",
+      accounts,
+      expenseCategories: [{ id: "bank-fee", name: "Bank fee" }],
+    });
+    expect(missing.errors.transferRate).toBeDefined();
+    expect(missing.errors.destinationAmount).toBeDefined();
+
+    const valid = validateTransferForm({
+      amount: "100.00",
+      merchant: "FX move",
+      date: "2025-03-08",
+      sourceAccountId: "inr",
+      destinationAccountId: "usd",
+      transferRate: "83/100",
+      destinationAmount: "83.00",
+      feeAmount: "1.00",
+      feeExpenseCategoryId: "bank-fee",
+      accounts,
+      expenseCategories: [{ id: "bank-fee", name: "Bank fee" }],
+    });
+    expect(valid.errors).toEqual({});
+    expect(valid.destinationAmountMinor).toBe(8300);
+    expect(valid.feeAmountMinor).toBe(100);
   });
 });

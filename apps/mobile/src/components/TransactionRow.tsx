@@ -65,7 +65,9 @@ export function TransactionRow({
             </AppText>
             <AppText variant="caption">
               {transaction.status === "posted"
-                ? transaction.account
+                ? transaction.type === "transfer" && transaction.destinationAccount
+                  ? `${transaction.account} → ${transaction.destinationAccount}`
+                  : transaction.account
                 : "Awaiting posting"}
             </AppText>
           </View>

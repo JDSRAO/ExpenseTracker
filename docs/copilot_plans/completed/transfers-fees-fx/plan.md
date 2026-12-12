@@ -1,6 +1,6 @@
 # Transfers, fees, and foreign currency
 
-**Status:** planned
+**Status:** completed
 
 ## Goal and user value
 Move funds between accounts accurately, including explicit cross-currency exchange and separately recorded transfer fees.
