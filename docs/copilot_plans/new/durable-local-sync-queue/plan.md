@@ -1,6 +1,6 @@
 # Durable local sync queue
 
-**Status:** planned
+**Status:** completed
 
 ## Goal and user value
 Preserve future sync operations locally across app restarts without enabling network synchronization.
