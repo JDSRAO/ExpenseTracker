@@ -22,6 +22,7 @@ declare the matching skill ID to load when selected.
 | `react-native-ui-implementer`    | Implement Expo/React Native screens using repository services and shared UI.                                |
 | `mobile-accessibility-reviewer`  | Review mobile screen accessibility and interaction behavior.                                                |
 | `app-strategy-reviewer`          | Challenge product requirements, identify gaps, and propose grounded app alternatives.                         |
+| `ui-ux-reviewer`                 | Review complete mobile workflows for usability, visual clarity, resilience, accessibility, and financial trust. |
 
 ## Feature planning output
 
