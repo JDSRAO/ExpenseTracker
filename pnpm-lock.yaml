@@ -195,6 +195,9 @@ importers:
 
   packages/sync-contracts:
     dependencies:
+      '@expense/database':
+        specifier: workspace:*
+        version: link:../database
       '@expense/domain':
         specifier: workspace:*
         version: link:../domain

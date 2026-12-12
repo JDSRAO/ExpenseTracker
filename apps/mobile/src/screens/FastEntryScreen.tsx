@@ -36,6 +36,7 @@ import {
   classifyEntryRepositoryError,
   firstInvalidEntryField,
   validateEntryForm,
+  validateTransferForm,
   type EntryField,
   type EntryFieldErrors,
 } from "./entryFormValidation";
@@ -45,7 +46,7 @@ type Props = NativeStackScreenProps<RootStackParamList, "FastEntry">;
 export function FastEntryScreen({ navigation }: Props): React.JSX.Element {
   const { theme } = useTheme();
   const { repository, workspaceId, refresh, workspace } = useFinance();
-  const [type, setType] = useState<"expense" | "income">("expense");
+  const [type, setType] = useState<"expense" | "income" | "transfer">("expense");
   const typeRef = useRef(type);
   const [amount, setAmount] = useState("");
   const [merchant, setMerchant] = useState("");
@@ -78,6 +79,22 @@ export function FastEntryScreen({ navigation }: Props): React.JSX.Element {
     Partial<Record<EntryField, React.ElementRef<typeof View>>>
   >({});
   const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const [transfer, setTransfer] = useState<{
+    sourceAccountId: string;
+    destinationAccountId: string;
+    transferRate: string;
+    destinationAmount: string;
+    feeAmount: string;
+    feeExpenseCategoryId: string;
+  }>({
+    sourceAccountId: "",
+    destinationAccountId: "",
+    transferRate: "1",
+    destinationAmount: "",
+    feeAmount: "",
+    feeExpenseCategoryId: "",
+  });
+  const [previewTransfer, setPreviewTransfer] = useState(false);
 
   useEffect(() => {
     const showSubscription = Keyboard.addListener("keyboardDidShow", () =>
@@ -128,6 +145,27 @@ export function FastEntryScreen({ navigation }: Props): React.JSX.Element {
       setPaymentModes(activeModes);
       setActivePaymentModes(activeModes);
       setAccountId(options.accounts[0]?.id ?? "");
+      setTransfer((current) => ({
+        ...current,
+        sourceAccountId: options.accounts
+          .filter((account) => account.classification === "ASSET")
+          .some(
+          (account) => account.id === current.sourceAccountId,
+        )
+          ? current.sourceAccountId
+          : options.accounts.find((account) => account.classification === "ASSET")?.id ?? "",
+        destinationAccountId: options.accounts
+          .filter((account) => account.classification === "ASSET")
+          .some(
+          (account) => account.id === current.destinationAccountId,
+        )
+          ? current.destinationAccountId
+          : options.accounts
+              .filter((account) => account.classification === "ASSET")
+              .find(
+              (account) => account.id !== (current.sourceAccountId || options.accounts.find((item) => item.classification === "ASSET")?.id),
+            )?.id ?? "",
+      }));
       setCategoryId(
         validCategoryId(
           "",
@@ -160,22 +198,120 @@ export function FastEntryScreen({ navigation }: Props): React.JSX.Element {
   }, [loadOptions, navigation]);
 
   const activeCategories =
-    type === "income" ? incomeCategories : expenseCategories;
+    type === "income"
+      ? incomeCategories
+      : type === "transfer"
+      ? [] // transfers don't use categories
+      : expenseCategories;
   const sortedCategories = useMemo(
     () => sortEntryOptionsAlphabetically(activeCategories),
     [activeCategories],
   );
+  const sortedFeeCategories = useMemo(
+    () => sortEntryOptionsAlphabetically(expenseCategories),
+    [expenseCategories],
+  );
   const sortedAccounts = useMemo(
     () => sortEntryOptionsAlphabetically(accounts),
+    [accounts],
+  );
+  const sortedTransferAccounts = useMemo(
+    () =>
+      sortEntryOptionsAlphabetically(
+        accounts.filter((account) => account.classification === "ASSET"),
+      ),
     [accounts],
   );
   const sortedPaymentModes = useMemo(
     () => sortEntryOptionsAlphabetically(activePaymentModes),
     [activePaymentModes],
   );
+  const transferSource = accounts.find(
+    (account) => account.id === transfer.sourceAccountId,
+  );
+  const transferDestination = accounts.find(
+    (account) => account.id === transfer.destinationAccountId,
+  );
+  const crossCurrency =
+    transferSource?.currency !== undefined &&
+    transferDestination?.currency !== undefined &&
+    transferSource.currency !== transferDestination.currency;
 
   const submit = async (): Promise<void> => {
     setGeneralError("");
+    // Transfer-specific validation and handling
+    if (type === "transfer") {
+      const validation = validateTransferForm({
+        amount,
+        merchant,
+        date,
+        sourceAccountId: transfer.sourceAccountId,
+        destinationAccountId: transfer.destinationAccountId,
+        transferRate: transfer.transferRate,
+        destinationAmount: transfer.destinationAmount,
+        feeAmount: transfer.feeAmount,
+        feeExpenseCategoryId: transfer.feeExpenseCategoryId,
+        accounts,
+        expenseCategories,
+      });
+      setFieldErrors(validation.errors);
+      if (firstInvalidEntryField(validation.errors)) {
+        Keyboard.dismiss();
+        return;
+      }
+      if (
+        validation.amountMinor === undefined ||
+        validation.destinationAmountMinor === undefined
+      )
+        return;
+
+      setSaving(true);
+      try {
+        const transaction = await repository.addTransaction({
+          workspaceId,
+          type: "transfer" as const,
+          amountMinor: validation.amountMinor,
+          currency: transferSource!.currency!,
+          scale: transferSource!.scale!,
+          merchant,
+          date,
+          categoryId: "",
+          accountId: transfer.sourceAccountId,
+          paymentModeId: "",
+          note,
+          sourceAccountId: transfer.sourceAccountId,
+          destinationAccountId: transfer.destinationAccountId,
+          ...(crossCurrency ? { transferRate: transfer.transferRate } : {}),
+          destinationAmountMinor: validation.destinationAmountMinor,
+          ...(validation.feeAmountMinor === undefined
+            ? {}
+            : {
+                feeAmountMinor: validation.feeAmountMinor,
+                feePayingAccountId: transfer.sourceAccountId,
+                feeExpenseAccountId: transfer.feeExpenseCategoryId,
+              }),
+        });
+        setPreviewTransfer(false);
+        refresh();
+        navigation.replace("TransactionDetail", {
+          transactionId: transaction.id,
+        });
+      } catch (cause) {
+        const failure = classifyEntryRepositoryError(cause);
+        if (failure.kind === "field") {
+          setFieldErrors(failure.errors);
+          setGeneralError("");
+          Keyboard.dismiss();
+        } else {
+          setFieldErrors({});
+          setGeneralError(failure.message);
+        }
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+
     const validation = validateEntryForm({
       amount,
       currency: workspace.currency,
@@ -230,12 +366,27 @@ export function FastEntryScreen({ navigation }: Props): React.JSX.Element {
     }
   };
 
-  const changeType = (nextType: "expense" | "income"): void => {
+  const changeType = (nextType: "expense" | "income" | "transfer"): void => {
     const categories =
-      nextType === "income" ? incomeCategories : expenseCategories;
+      nextType === "income"
+        ? incomeCategories
+        : nextType === "transfer"
+        ? [] // transfers don't use categories
+        : expenseCategories;
     typeRef.current = nextType;
     setType(nextType);
     setCategoryId((current) => validCategoryId(current, categories));
+    // When switching away from transfer, reset transfer fields
+    if (nextType !== "transfer") {
+      setTransfer({
+        sourceAccountId: "",
+        destinationAccountId: "",
+        transferRate: "1",
+        destinationAmount: "",
+        feeAmount: "",
+        feeExpenseCategoryId: "",
+      });
+    }
   };
 
   const openDatePicker = (): void => {
@@ -290,13 +441,22 @@ export function FastEntryScreen({ navigation }: Props): React.JSX.Element {
             label="Income"
             onPress={() => changeType("income")}
           />
+          <Choice
+            selected={type === "transfer"}
+            label="Transfer"
+            onPress={() => changeType("transfer")}
+          />
         </Row>
         <View
           ref={(node) => setFieldAnchor("amount", node)}
           collapsable={false}
         >
           <Field
-            label={`Amount (${workspace.currency})`}
+            label={
+              type === "transfer"
+                ? `Source amount (${transferSource?.currency ?? "account currency"})`
+                : `Amount (${workspace.currency})`
+            }
             value={amount}
             onChangeText={setAmount}
             keyboardType="decimal-pad"
@@ -387,6 +547,8 @@ export function FastEntryScreen({ navigation }: Props): React.JSX.Element {
             }
           />
         ) : null}
+        {type !== "transfer" ? (
+          <>
         <View
           ref={(node) => setFieldAnchor("category", node)}
           collapsable={false}
@@ -441,6 +603,161 @@ export function FastEntryScreen({ navigation }: Props): React.JSX.Element {
           />
           <InlineFieldError message={fieldErrors.paymentMode} />
         </View>
+          </>
+        ) : null}
+        {type === "transfer" ? (
+          <View collapsable={false}>
+            <View
+              ref={(node) => setFieldAnchor("transferSource", node)}
+              collapsable={false}
+              style={{ marginBottom: theme.spacing.md }}
+            >
+              <DropdownField
+                label="Source account"
+                options={sortedTransferAccounts}
+                selectedId={transfer.sourceAccountId}
+                onSelect={(id) =>
+                  setTransfer((t) => ({ ...t, sourceAccountId: id }))
+                }
+                disabled={loadingOptions}
+                emptyMessage={
+                  loadingOptions ? "Loading accounts…" : "No accounts available."
+                }
+              />
+              <InlineFieldError message={fieldErrors.transferSource} />
+            </View>
+            <View
+              ref={(node) => setFieldAnchor("transferDestination", node)}
+              collapsable={false}
+              style={{ marginBottom: theme.spacing.md }}
+            >
+              <DropdownField
+                label="Destination account"
+                options={sortedTransferAccounts}
+                selectedId={transfer.destinationAccountId}
+                onSelect={(id) =>
+                  setTransfer((t) => ({ ...t, destinationAccountId: id }))
+                }
+                disabled={loadingOptions}
+                emptyMessage={
+                  loadingOptions ? "Loading accounts…" : "No accounts available."
+                }
+              />
+              {transferSource &&
+              transferDestination &&
+              transferSource.id === transferDestination.id ? (
+                <InlineFieldError
+                  message="Source and destination accounts must be different."
+                />
+              ) : null}
+              <InlineFieldError message={fieldErrors.transferDestination} />
+            </View>
+            {crossCurrency ? (
+              <View
+                ref={(node) => setFieldAnchor("transferRate", node)}
+                collapsable={false}
+              >
+              <Field
+                label={`Exchange rate (${transferSource?.currency} to ${transferDestination?.currency})`}
+                value={transfer.transferRate}
+                onChangeText={(v) =>
+                  setTransfer((t) => ({ ...t, transferRate: v }))
+                }
+                keyboardType="decimal-pad"
+                placeholder="e.g. 83 or 83/1"
+                {...(fieldErrors.transferRate
+                  ? { error: fieldErrors.transferRate }
+                  : {})}
+              />
+              <InlineFieldError message={fieldErrors.transferRate} />
+              </View>
+            ) : null}
+            {crossCurrency ? (
+              <View
+                ref={(node) => setFieldAnchor("destinationAmount", node)}
+                collapsable={false}
+              >
+                <Field
+                  label={`Destination amount (${transferDestination?.currency})`}
+                  value={transfer.destinationAmount}
+                  onChangeText={(value) =>
+                    setTransfer((current) => ({
+                      ...current,
+                      destinationAmount: value,
+                    }))
+                  }
+                  keyboardType="decimal-pad"
+                  placeholder="0.00"
+                  accessibilityHint="Enter exact destination minor units; do not include currency symbols."
+                  {...(fieldErrors.destinationAmount
+                    ? {
+                        error: fieldErrors.destinationAmount,
+                        accessibilityHint: fieldErrors.destinationAmount,
+                      }
+                    : {})}
+                />
+                <InlineFieldError message={fieldErrors.destinationAmount} />
+              </View>
+            ) : null}
+            <View style={{ marginTop: theme.spacing.md }}>
+              <View
+                ref={(node) => setFieldAnchor("feeAmount", node)}
+                collapsable={false}
+              >
+              <Field
+                label={`Transfer fee (optional, ${transferSource?.currency ?? "source currency"})`}
+                value={transfer.feeAmount}
+                onChangeText={(value) =>
+                  setTransfer((current) => ({
+                    ...current,
+                    feeAmount: value,
+                  }))
+                }
+                keyboardType="decimal-pad"
+                placeholder="0.00"
+                {...(fieldErrors.feeAmount
+                  ? {
+                      error: fieldErrors.feeAmount,
+                      accessibilityHint: fieldErrors.feeAmount,
+                    }
+                  : {})}
+              />
+              <InlineFieldError message={fieldErrors.feeAmount} />
+              </View>
+              {transfer.feeAmount.trim() ? (
+                <View
+                  ref={(node) => setFieldAnchor("feeCategory", node)}
+                  collapsable={false}
+                  style={{ marginTop: theme.spacing.md }}
+                >
+                  <DropdownField
+                    label="Fee expense category"
+                    options={sortedFeeCategories}
+                    selectedId={transfer.feeExpenseCategoryId}
+                    onSelect={(id) =>
+                      setTransfer((current) => ({
+                        ...current,
+                        feeExpenseCategoryId: id,
+                      }))
+                    }
+                    disabled={loadingOptions}
+                    emptyMessage={
+                      loadingOptions
+                        ? "Loading categories…"
+                        : "No expense categories available."
+                    }
+                  />
+                  <InlineFieldError message={fieldErrors.feeCategory} />
+                </View>
+              ) : null}
+              {transfer.feeAmount.trim() ? (
+                <AppText variant="caption">
+                  Fee is paid from the selected source account.
+                </AppText>
+              ) : null}
+            </View>
+          </View>
+        ) : null}
         <Field
           label="Note (optional)"
           value={note}
@@ -458,10 +775,34 @@ export function FastEntryScreen({ navigation }: Props): React.JSX.Element {
           </Text>
         ) : null}
         <Button
-          label="Save transaction offline"
+          label={type === "transfer" ? "Preview transfer" : "Save transaction offline"}
           busy={saving || loadingOptions}
           disabled={loadingOptions || accounts.length === 0}
-          onPress={() => void submit()}
+          onPress={() => {
+            if (type !== "transfer") {
+              void submit();
+              return;
+            }
+            const validation = validateTransferForm({
+              amount,
+              merchant,
+              date,
+              sourceAccountId: transfer.sourceAccountId,
+              destinationAccountId: transfer.destinationAccountId,
+              transferRate: transfer.transferRate,
+              destinationAmount: transfer.destinationAmount,
+              feeAmount: transfer.feeAmount,
+              feeExpenseCategoryId: transfer.feeExpenseCategoryId,
+              accounts,
+              expenseCategories,
+            });
+            setFieldErrors(validation.errors);
+            if (firstInvalidEntryField(validation.errors)) {
+              Keyboard.dismiss();
+              return;
+            }
+            setPreviewTransfer(true);
+          }}
         />
         <Button
           label="Cancel"
@@ -483,6 +824,65 @@ export function FastEntryScreen({ navigation }: Props): React.JSX.Element {
             } else navigation.goBack();
           }}
         />
+        {previewTransfer ? (
+          <Modal
+            animationType="slide"
+            presentationStyle="pageSheet"
+            visible
+            onRequestClose={() => setPreviewTransfer(false)}
+          >
+            <View
+              style={{
+                flex: 1,
+                justifyContent: "center",
+                backgroundColor: theme.colors.background,
+                padding: theme.spacing.lg,
+              }}
+            >
+              <AppText variant="title" accessibilityRole="header">
+                Confirm transfer
+              </AppText>
+              <CardPreview label="From" value={transferSource?.name ?? "Source account"} />
+              <CardPreview label="To" value={transferDestination?.name ?? "Destination account"} />
+              <CardPreview label="Source amount" value={`${amount} ${transferSource?.currency ?? ""}`} />
+              {crossCurrency ? (
+                <>
+                  <CardPreview
+                    label="Destination amount"
+                    value={`${transfer.destinationAmount} ${transferDestination?.currency ?? ""}`}
+                  />
+                  <CardPreview label="Exchange rate" value={transfer.transferRate} />
+                </>
+              ) : null}
+              {transfer.feeAmount.trim() ? (
+                <CardPreview
+                  label="Transfer fee"
+                  value={`${transfer.feeAmount} ${transferSource?.currency ?? ""}`}
+                />
+              ) : null}
+              <AppText variant="caption">
+                Posting creates the transfer and fee as one atomic local transaction.
+              </AppText>
+              {generalError ? (
+                <Text accessibilityRole="alert" style={{ color: theme.colors.danger }}>
+                  {generalError}
+                </Text>
+              ) : null}
+              <Row>
+                <Button
+                  label="Edit"
+                  variant="secondary"
+                  onPress={() => setPreviewTransfer(false)}
+                />
+                <Button
+                  label="Post transfer"
+                  busy={saving}
+                  onPress={() => void submit()}
+                />
+              </Row>
+            </View>
+          </Modal>
+        ) : null}
       </ScrollView>
     </Screen>
   );
@@ -564,6 +964,30 @@ function InlineFieldError({
     >
       {message}
     </Text>
+  );
+}
+
+function CardPreview({
+  label,
+  value,
+}: {
+  label: string;
+  value: string;
+}): React.JSX.Element {
+  const { theme } = useTheme();
+  return (
+    <Row
+      style={{
+        minHeight: 48,
+        marginTop: theme.spacing.sm,
+        paddingHorizontal: theme.spacing.md,
+        borderBottomWidth: 1,
+        borderBottomColor: theme.colors.border,
+      }}
+    >
+      <AppText variant="caption">{label}</AppText>
+      <AppText>{value}</AppText>
+    </Row>
   );
 }
 

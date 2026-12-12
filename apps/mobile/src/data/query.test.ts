@@ -54,6 +54,9 @@ const transactions: readonly TransactionView[] = [
     amountLabel: "₹1,000.00",
     direction: "neutral",
     status: "posted",
+    destinationAccount: "Savings",
+    destinationAmountLabel: "₹1,000.00",
+    feeAmountLabel: "₹20.00",
   },
   {
     id: "other",
@@ -142,6 +145,8 @@ describe("queryTransactions", () => {
         query({ accountId: "account-savings" }),
       ).map((item) => item.id),
     ).toEqual(["home-transfer"]);
+    expect(transactions[2]?.destinationAmountLabel).toBe("₹1,000.00");
+    expect(transactions[2]?.feeAmountLabel).toBe("₹20.00");
   });
 
   it("applies inclusive financial-date bounds without timezone conversion", () => {

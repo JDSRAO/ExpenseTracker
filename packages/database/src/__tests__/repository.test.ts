@@ -1,7 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Transaction } from "@expense/domain";
-import { buildExpenseEntry } from "@expense/ledger";
+import { buildExpenseEntry, buildTransferBatch } from "@expense/ledger";
 import type { JournalBatch } from "@expense/ledger";
 import {
   BackupValidationError,
@@ -264,6 +264,90 @@ describe("SqliteExpenseRepository", () => {
     expect(await data.repository.getTransaction(transaction.id)).toBeNull();
     data.sqlite.failBefore = undefined;
     await expect(data.repository.postJournalBatch(batch, transaction)).resolves.toMatchObject({ posted: true });
+  });
+
+  it("posts a transfer and fee atomically and retries idempotently", async () => {
+    const data = await fixture();
+    const destination = await data.repository.createAccount({
+      id: "50000000-0000-4000-8000-000000000001",
+      workspaceId: data.workspace.id,
+      createdAt: NOW,
+      updatedAt: NOW,
+      schemaVersion: 1,
+      source: "transfer-test",
+      sync: {
+        revision: 0,
+        originClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        updatedByClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        changeId: "50000000-0000-4000-8000-000000000002",
+        status: "local-only",
+        dependsOnChangeIds: [],
+      },
+      name: "Savings",
+      type: "SAVINGS",
+      classification: "ASSET",
+      currency: "INR",
+      scale: 2,
+      active: true,
+    });
+    const accounts = await data.repository.listAccounts(data.workspace.id, true);
+    const feeCategory = data.categories.find((category) => category.type === "EXPENSE")!;
+    const transactionId = "50000000-0000-4000-8000-000000000003";
+    const batch = buildTransferBatch({
+      workspaceId: data.workspace.id,
+      reportingCurrency: "INR",
+      financialDate: "2026-01-02",
+      postedAt: NOW,
+      clientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      source: "transfer-test",
+      correlationId: transactionId,
+      id: ids(),
+    }, accounts, {
+      transactionId,
+      memo: "Cash to savings",
+      sourceAccountId: data.cashAccount.id,
+      destinationAccountId: destination.id,
+      sourceAmount: { amountMinor: 10000, currency: "INR", scale: 2 },
+      destinationAmount: { amountMinor: 10000, currency: "INR", scale: 2 },
+      transferRate: { value: "1" },
+      fee: {
+        payingAccountId: data.cashAccount.id,
+        expenseAccountId: feeCategory.id,
+        amount: { amountMinor: 250, currency: "INR", scale: 2 },
+        rates: { toReporting: { value: "1" } },
+      },
+    });
+    const transaction: Transaction = {
+      id: transactionId,
+      workspaceId: data.workspace.id,
+      createdAt: NOW,
+      updatedAt: NOW,
+      schemaVersion: 1,
+      source: "transfer-test",
+      sync: {
+        revision: 0,
+        originClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        updatedByClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        changeId: "50000000-0000-4000-8000-000000000005",
+        status: "local-only",
+        dependsOnChangeIds: [],
+      },
+      type: "TRANSFER",
+      financialDate: "2026-01-02",
+      description: "Cash to savings",
+      amount: { amountMinor: 10000, currency: "INR", scale: 2 },
+      accountId: data.cashAccount.id,
+      splits: [],
+      journalEntryIds: batch.entries.map((entry) => entry.id),
+      idempotencyKey: "transfer:test",
+    };
+    data.sqlite.failBefore = (sql) => sql.includes("INSERT INTO journal_postings");
+    await expect(data.repository.postJournalBatch(batch, transaction)).rejects.toBeInstanceOf(StorageError);
+    expect(await data.repository.getTransaction(transactionId)).toBeNull();
+    expect(await data.repository.getJournalBatch(batch.id)).toBeNull();
+    data.sqlite.failBefore = undefined;
+    await expect(data.repository.postJournalBatch(batch, transaction)).resolves.toMatchObject({ posted: true });
+    await expect(data.repository.postJournalBatch(batch, transaction)).resolves.toMatchObject({ duplicate: true });
   });
 
   it("rejects mutations of posted journals", async () => {
