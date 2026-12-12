@@ -208,7 +208,7 @@ export type TransactionSplitInput = {
 
 export type NewTransactionInput = {
   workspaceId: string;
-  type: "expense" | "income" | "transfer";
+  type: "expense" | "income" | "transfer" | "card-purchase" | "card-repayment";
   amountMinor: number;
   currency: string;
   scale: number;
@@ -238,6 +238,8 @@ export type NewTransactionInput = {
   allocations?: readonly TransactionSplitInput[];
   /** Optional caller-supplied idempotency key for retries. */
   idempotencyKey?: string;
+  /** Card liability account for purchase and repayment entries. */
+  cardLiabilityAccountId?: string;
   /** Optional source reporting-currency rate for cross-currency transfers. */
   sourceReportingRate?: string;
   /** Optional destination reporting-currency rate for cross-currency transfers. */
@@ -255,6 +257,9 @@ export type EntryOption = {
   currency?: string;
   scale?: number;
   classification?: AccountClassification;
+  accountType?: "CASH" | "SAVINGS" | "CURRENT" | "DIGITAL_WALLET" | "CREDIT_CARD" | "CUSTOM";
+  outstandingMinor?: number;
+  outstandingLabel?: string;
 };
 
 export type EntryOptions = {

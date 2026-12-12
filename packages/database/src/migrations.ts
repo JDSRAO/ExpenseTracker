@@ -177,6 +177,25 @@ CREATE INDEX operation_log_status_idx ON operation_log(status, workspace_id);
 CREATE INDEX operation_log_attempt_count_idx ON operation_log(attempt_count);
 `,
   },
+  {
+    version: 4,
+    name: "add-credit-cards",
+    sql: `
+CREATE TABLE credit_cards (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  liability_account_id TEXT NOT NULL,
+  currency TEXT NOT NULL,
+  archived_at TEXT,
+  payload TEXT NOT NULL,
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id),
+  FOREIGN KEY (liability_account_id) REFERENCES accounts(id),
+  UNIQUE(workspace_id, liability_account_id)
+);
+CREATE INDEX credit_cards_workspace_idx ON credit_cards(workspace_id);
+CREATE INDEX credit_cards_liability_account_idx ON credit_cards(liability_account_id);
+`,
+  },
 ] as const;
 export const CURRENT_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]?.version ?? 0;
 

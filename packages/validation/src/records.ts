@@ -1,6 +1,7 @@
 import type {
   Account,
   Category,
+  CreditCard,
   DurableRecord,
   Transaction,
   Workspace,
@@ -80,6 +81,34 @@ export function assertAccount(account: Account): void {
     if (account.openingBalanceDate === undefined) fail("openingBalanceDate is required with openingBalance");
   }
   if (account.openingBalanceDate !== undefined) assertFinancialDate(account.openingBalanceDate, "openingBalanceDate");
+  if (account.creditCardId !== undefined) {
+    assertUuid(account.creditCardId, "creditCardId");
+    if (account.type !== "CREDIT_CARD" || account.classification !== "LIABILITY") {
+      fail("creditCardId requires a credit-card liability account");
+    }
+  }
+}
+
+export function assertCreditCard(card: CreditCard): void {
+  assertDurableRecord(card);
+  if (!card.name.trim()) fail("credit card name is required");
+  assertUuid(card.linkedLiabilityAccountId, "linkedLiabilityAccountId");
+  assertCurrencyCode(card.currency);
+  assertMoney(card.creditLimit, "creditLimit");
+  if (card.creditLimit.currency !== card.currency) fail("credit limit currency must match card currency");
+  if (!Number.isSafeInteger(card.creditLimit.amountMinor) || card.creditLimit.amountMinor < 0) {
+    fail("credit limit must be a non-negative minor amount");
+  }
+  for (const day of [card.billingCycleStartDay, card.statementGenerationDay, card.paymentDueDay]) {
+    if (!Number.isInteger(day) || day < 1 || day > 31) fail("card cycle days must be between 1 and 31");
+  }
+  if (typeof card.minimumPayment === "object" && "basisPoints" in card.minimumPayment) {
+    if (!Number.isSafeInteger(card.minimumPayment.basisPoints) || card.minimumPayment.basisPoints < 0) {
+      fail("minimum payment basis points must be non-negative");
+    }
+  } else {
+    assertMoney(card.minimumPayment, "minimumPayment");
+  }
 }
 
 export function assertCategory(category: Category): void {

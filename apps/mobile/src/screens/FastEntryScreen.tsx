@@ -38,6 +38,7 @@ import {
   classifyEntryRepositoryError,
   firstInvalidEntryField,
   validateEntryForm,
+  validateCardEntryForm,
   validateTransferForm,
   type EntryField,
   type EntryFieldErrors,
@@ -49,7 +50,9 @@ type Props = NativeStackScreenProps<RootStackParamList, "FastEntry">;
 export function FastEntryScreen({ navigation }: Props): React.JSX.Element {
   const { theme } = useTheme();
   const { repository, workspaceId, refresh, workspace } = useFinance();
-  const [type, setType] = useState<"expense" | "income" | "transfer">("expense");
+  const [type, setType] = useState<
+    "expense" | "income" | "transfer" | "card-purchase" | "card-repayment"
+  >("expense");
   const typeRef = useRef(type);
   const [amount, setAmount] = useState("");
   const [merchant, setMerchant] = useState("");
@@ -63,6 +66,7 @@ export function FastEntryScreen({ navigation }: Props): React.JSX.Element {
   const [allocations, setAllocations] = useState<readonly AllocationFormRow[]>([]);
   const allocationKeyRef = useRef(0);
   const [accountId, setAccountId] = useState("");
+  const [cardAccountId, setCardAccountId] = useState("");
   const [paymentModeId, setPaymentModeId] = useState("");
   const [accounts, setAccounts] = useState<readonly EntryOption[]>([]);
   const [incomeCategories, setIncomeCategories] = useState<
@@ -151,6 +155,20 @@ export function FastEntryScreen({ navigation }: Props): React.JSX.Element {
       setPaymentModes(activeModes);
       setActivePaymentModes(activeModes);
       setAccountId(options.accounts[0]?.id ?? "");
+      setCardAccountId((current) =>
+        options.accounts.some(
+          (account) =>
+            account.id === current &&
+            account.accountType === "CREDIT_CARD" &&
+            account.classification === "LIABILITY",
+        )
+          ? current
+          : options.accounts.find(
+              (account) =>
+                account.accountType === "CREDIT_CARD" &&
+                account.classification === "LIABILITY",
+            )?.id ?? "",
+      );
       setTransfer((current) => ({
         ...current,
         sourceAccountId: options.accounts
@@ -221,6 +239,24 @@ export function FastEntryScreen({ navigation }: Props): React.JSX.Element {
     () => sortEntryOptionsAlphabetically(accounts),
     [accounts],
   );
+  const sortedCardAccounts = useMemo(
+    () =>
+      sortEntryOptionsAlphabetically(
+        accounts.filter(
+          (account) =>
+            account.accountType === "CREDIT_CARD" &&
+            account.classification === "LIABILITY",
+        ),
+      ),
+    [accounts],
+  );
+  const sortedAssetAccounts = useMemo(
+    () =>
+      sortEntryOptionsAlphabetically(
+        accounts.filter((account) => account.classification === "ASSET"),
+      ),
+    [accounts],
+  );
   const sortedTransferAccounts = useMemo(
     () =>
       sortEntryOptionsAlphabetically(
@@ -239,7 +275,10 @@ export function FastEntryScreen({ navigation }: Props): React.JSX.Element {
             amount,
             currency: workspace.currency,
             scale: currencyScale(workspace.currency),
-            categoryType: type,
+            categoryType:
+              type === "income"
+                ? "income"
+                : "expense",
             categories: activeCategories,
             allocations,
           })
@@ -266,6 +305,96 @@ export function FastEntryScreen({ navigation }: Props): React.JSX.Element {
 
   const submit = async (): Promise<void> => {
     setGeneralError("");
+    if (type === "card-purchase" || type === "card-repayment") {
+      const direction = type === "card-purchase" ? "purchase" : "repayment";
+      const selectedCard = accounts.find(
+        (account) => account.id === cardAccountId,
+      );
+      const validation = validateCardEntryForm(
+        {
+          direction,
+          amount,
+          currency: workspace.currency,
+          scale: currencyScale(workspace.currency),
+          merchant,
+          date,
+          categoryId,
+          cardAccountId,
+          fundingAccountId: accountId,
+          accounts,
+          categories: expenseCategories,
+        },
+        direction === "repayment" ? selectedCard?.outstandingMinor : undefined,
+      );
+      setFieldErrors(validation.errors);
+      if (firstInvalidEntryField(validation.errors)) {
+        Keyboard.dismiss();
+        return;
+      }
+      if (validation.amountMinor === undefined) return;
+
+      Alert.alert(
+        direction === "purchase"
+          ? "Post card purchase?"
+          : "Post card repayment?",
+        direction === "purchase"
+          ? "This adds expense and card liability activity in one offline posting."
+          : `This reduces the selected card liability from ${selectedCard?.outstandingLabel ?? "the ledger balance"} using the selected payment account. It is not another expense.`,
+        [
+          { text: "Cancel", style: "cancel" },
+          {
+            text: direction === "purchase" ? "Post purchase" : "Post repayment",
+            onPress: () => {
+              setSaving(true);
+              void repository
+                .addTransaction({
+                  workspaceId,
+                  type,
+                  amountMinor: validation.amountMinor!,
+                  currency: workspace.currency,
+                  scale: currencyScale(workspace.currency),
+                  merchant,
+                  date,
+                  categoryId,
+                  accountId: direction === "purchase" ? cardAccountId : accountId,
+                  cardLiabilityAccountId: cardAccountId,
+                  paymentModeId: "",
+                  note,
+                  ...(direction === "purchase"
+                    ? {
+                        splits: [
+                          {
+                            categoryId,
+                            amountMinor: validation.amountMinor!,
+                          },
+                        ],
+                      }
+                    : {}),
+                })
+                .then((transaction) => {
+                  refresh();
+                  navigation.replace("TransactionDetail", {
+                    transactionId: transaction.id,
+                  });
+                })
+                .catch((cause: unknown) => {
+                  const failure = classifyEntryRepositoryError(cause);
+                  if (failure.kind === "field") {
+                    setFieldErrors(failure.errors);
+                    setGeneralError("");
+                    Keyboard.dismiss();
+                  } else {
+                    setFieldErrors({});
+                    setGeneralError(failure.message);
+                  }
+                })
+                .finally(() => setSaving(false));
+            },
+          },
+        ],
+      );
+      return;
+    }
     // Transfer-specific validation and handling
     if (type === "transfer") {
       const validation = validateTransferForm({
@@ -399,7 +528,14 @@ export function FastEntryScreen({ navigation }: Props): React.JSX.Element {
     }
   };
 
-  const changeType = (nextType: "expense" | "income" | "transfer"): void => {
+  const changeType = (
+    nextType:
+      | "expense"
+      | "income"
+      | "transfer"
+      | "card-purchase"
+      | "card-repayment",
+  ): void => {
     const categories =
       nextType === "income"
         ? incomeCategories
@@ -480,6 +616,16 @@ export function FastEntryScreen({ navigation }: Props): React.JSX.Element {
             selected={type === "transfer"}
             label="Transfer"
             onPress={() => changeType("transfer")}
+          />
+          <Choice
+            selected={type === "card-purchase"}
+            label="Card purchase"
+            onPress={() => changeType("card-purchase")}
+          />
+          <Choice
+            selected={type === "card-repayment"}
+            label="Card repayment"
+            onPress={() => changeType("card-repayment")}
           />
         </Row>
         <View
@@ -582,7 +728,9 @@ export function FastEntryScreen({ navigation }: Props): React.JSX.Element {
             }
           />
         ) : null}
-        {type !== "transfer" ? (
+        {type !== "transfer" &&
+        type !== "card-purchase" &&
+        type !== "card-repayment" ? (
           <>
         <View
           ref={(node) =>
@@ -791,6 +939,71 @@ export function FastEntryScreen({ navigation }: Props): React.JSX.Element {
         </View>
           </>
         ) : null}
+        {type === "card-purchase" || type === "card-repayment" ? (
+          <View style={{ gap: theme.spacing.sm }}>
+            <DropdownField
+              label="Credit card liability"
+              options={sortedCardAccounts}
+              selectedId={cardAccountId}
+              onSelect={setCardAccountId}
+              disabled={loadingOptions}
+              emptyMessage={
+                loadingOptions
+                  ? "Loading credit cards…"
+                  : "No credit-card liability accounts available."
+              }
+            />
+            <InlineFieldError message={fieldErrors.cardAccount} />
+            {type === "card-repayment" ? (
+              <>
+                {(() => {
+                  const card = accounts.find(
+                    (account) => account.id === cardAccountId,
+                  );
+                  return card?.outstandingLabel ? (
+                    <AppText>
+                      Outstanding liability: {card.outstandingLabel}
+                    </AppText>
+                  ) : (
+                    <AppText variant="caption">
+                      Outstanding liability is unavailable until card activity
+                      can be loaded.
+                    </AppText>
+                  );
+                })()}
+                <DropdownField
+                  label="Payment account"
+                  options={sortedAssetAccounts}
+                  selectedId={accountId}
+                  onSelect={setAccountId}
+                  disabled={loadingOptions}
+                  emptyMessage={
+                    loadingOptions
+                      ? "Loading payment accounts…"
+                      : "No asset accounts available."
+                  }
+                />
+                <InlineFieldError message={fieldErrors.fundingAccount} />
+              </>
+            ) : (
+              <>
+                <DropdownField
+                  label="Expense category"
+                  options={sortedCategories}
+                  selectedId={categoryId}
+                  onSelect={setCategoryId}
+                  disabled={loadingOptions}
+                  emptyMessage={
+                    loadingOptions
+                      ? "Loading categories…"
+                      : "No expense categories available."
+                  }
+                />
+                <InlineFieldError message={fieldErrors.category} />
+              </>
+            )}
+          </View>
+        ) : null}
         {type === "transfer" ? (
           <View collapsable={false}>
             <View
@@ -960,10 +1173,40 @@ export function FastEntryScreen({ navigation }: Props): React.JSX.Element {
             {generalError}
           </Text>
         ) : null}
+        {!loadingOptions &&
+        (type === "card-purchase" || type === "card-repayment") &&
+        sortedCardAccounts.length === 0 ? (
+          <AppText variant="caption">
+            Card entry is unavailable because no credit-card liability account
+            is available. Create a credit-card account before retrying.
+          </AppText>
+        ) : null}
+        {!loadingOptions &&
+        type === "card-repayment" &&
+        sortedAssetAccounts.length === 0 ? (
+          <AppText variant="caption">
+            Repayment is unavailable because no asset account can fund the
+            payment.
+          </AppText>
+        ) : null}
         <Button
-          label={type === "transfer" ? "Preview transfer" : "Save transaction offline"}
+          label={
+            type === "transfer"
+              ? "Preview transfer"
+              : type === "card-purchase"
+                ? "Review card purchase"
+                : type === "card-repayment"
+                  ? "Review card repayment"
+                  : "Save transaction offline"
+          }
           busy={saving || loadingOptions}
-          disabled={loadingOptions || accounts.length === 0}
+          disabled={
+            loadingOptions ||
+            accounts.length === 0 ||
+            ((type === "card-purchase" || type === "card-repayment") &&
+              (sortedCardAccounts.length === 0 ||
+                (type === "card-repayment" && sortedAssetAccounts.length === 0)))
+          }
           onPress={() => {
             if (type !== "transfer") {
               void submit();

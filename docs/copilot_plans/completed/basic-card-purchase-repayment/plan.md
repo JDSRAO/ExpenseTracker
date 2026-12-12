@@ -1,6 +1,6 @@
 # Basic card purchases and repayments
 
-**Status:** planned
+**Status:** completed
 
 ## Goal and user value
 Record card purchases and repayments against a linked liability without charging expenses twice.

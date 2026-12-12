@@ -1,6 +1,7 @@
-import type { Account, Category, PaymentMode, SyncMetadata, Transaction, Workspace } from "@expense/domain";
+import type { Account, Category, CreditCard, PaymentMode, SyncMetadata, Transaction, Workspace } from "@expense/domain";
 import {
   assertAccount,
+  assertCreditCard,
   assertDurableRecord,
   assertFinancialDate,
   assertTransaction,
@@ -67,8 +68,8 @@ const CATEGORIES = [
   ["Other expense", "EXPENSE"],
 ] as const;
 
-type DurableWithArchival = Account | Category | PaymentMode | Workspace;
-type ListableTable = "accounts" | "categories" | "payment_modes";
+type DurableWithArchival = Account | Category | CreditCard | PaymentMode | Workspace;
+type ListableTable = "accounts" | "categories" | "credit_cards" | "payment_modes";
 
 export interface RepositoryDependencies {
   readonly id?: () => string;
@@ -209,6 +210,36 @@ export class SqliteExpenseRepository implements ExpenseRepository {
         account.currency,
         account.archivedAt ?? null,
         serializeRecord(account),
+      ],
+    );
+  }
+
+  private async insertCreditCard(card: CreditCard): Promise<void> {
+    assertCreditCard(card);
+    const account = await this.getAccount(card.linkedLiabilityAccountId);
+    if (
+      account === null ||
+      account.workspaceId !== card.workspaceId ||
+      account.classification !== "LIABILITY" ||
+      account.type !== "CREDIT_CARD" ||
+      account.currency !== card.currency ||
+      account.creditCardId !== card.id
+    ) {
+      throw new ConflictError(
+        "Credit card must link to a matching credit-card liability account",
+      );
+    }
+    await this.database.runAsync(
+      `INSERT INTO credit_cards
+       (id, workspace_id, liability_account_id, currency, archived_at, payload)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [
+        card.id,
+        card.workspaceId,
+        card.linkedLiabilityAccountId,
+        card.currency,
+        card.archivedAt ?? null,
+        serializeRecord(card),
       ],
     );
   }
@@ -454,6 +485,46 @@ export class SqliteExpenseRepository implements ExpenseRepository {
     return account;
   }
 
+  public getCreditCard(id: string): Promise<CreditCard | null> {
+    return this.getStored("credit_cards", id);
+  }
+
+  public listCreditCards(workspaceId: string, includeArchived = false): Promise<readonly CreditCard[]> {
+    return this.listStored("credit_cards", workspaceId, includeArchived);
+  }
+
+  public async createCreditCard(card: CreditCard): Promise<CreditCard> {
+    await this.ready();
+    await this.database.withTransactionAsync(async () => {
+      await this.insertCreditCard(card);
+      await this.logOperation("UPSERT", card.workspaceId, "credit_card", card.id, card.sync.revision, card.sync.dependsOnChangeIds);
+    });
+    return card;
+  }
+
+  public async updateCreditCard(
+    card: CreditCard,
+    operation: "UPSERT" | "ARCHIVE" = "UPSERT",
+  ): Promise<CreditCard> {
+    await this.ready();
+    const current = await this.getCreditCard(card.id);
+    if (current === null) throw new NotFoundError("credit card", card.id);
+    assertCreditCard(card);
+    if (
+      current.workspaceId !== card.workspaceId ||
+      current.linkedLiabilityAccountId !== card.linkedLiabilityAccountId ||
+      current.currency !== card.currency ||
+      current.createdAt !== card.createdAt
+    ) {
+      throw new ConflictError("Credit-card workspace, linked account, currency, and creation timestamp are immutable");
+    }
+    await this.database.withTransactionAsync(async () => {
+      await this.updateStored("credit_cards", current, card);
+      await this.logOperation(operation, card.workspaceId, "credit_card", card.id, card.sync.revision, card.sync.dependsOnChangeIds);
+    });
+    return card;
+  }
+
   private accountForCategory(category: Category, existing?: Account): Account {
     const base = existing ?? this.categoryAccount(category);
     return { ...base, ...category, name: category.name, type: category.type, classification: category.type, active: category.active };
@@ -522,6 +593,12 @@ export class SqliteExpenseRepository implements ExpenseRepository {
     }
     if (current.currency !== account.currency || current.classification !== account.classification) {
       throw new ConflictError("Account currency and classification are immutable");
+    }
+    if (
+      current.type !== account.type ||
+      current.creditCardId !== account.creditCardId
+    ) {
+      throw new ConflictError("Account type and credit-card relationship are immutable");
     }
     await this.database.withTransactionAsync(async () => {
       await this.database.runAsync(
@@ -651,6 +728,24 @@ export class SqliteExpenseRepository implements ExpenseRepository {
     await this.updatePaymentMode({ ...this.withArchive(current, archivedAt), active: false }, "ARCHIVE");
   }
 
+  public async archiveCreditCard(id: string, archivedAt = this.now()): Promise<void> {
+    const current = await this.getCreditCard(id);
+    if (current === null) throw new NotFoundError("credit card", id);
+    const account = await this.getAccount(current.linkedLiabilityAccountId);
+    if (account === null) throw new NotFoundError("account", current.linkedLiabilityAccountId);
+    const nextCard = this.withArchive(current, archivedAt);
+    const nextAccount = { ...this.withArchive(account, archivedAt), active: false };
+    await this.database.withTransactionAsync(async () => {
+      await this.updateStored("credit_cards", current, nextCard);
+      await this.database.runAsync(
+        "UPDATE accounts SET archived_at = ?, payload = ? WHERE id = ?",
+        [nextAccount.archivedAt ?? null, serializeRecord(nextAccount), nextAccount.id],
+      );
+      await this.logOperation("ARCHIVE", current.workspaceId, "credit_card", current.id, nextCard.sync.revision, nextCard.sync.dependsOnChangeIds);
+      await this.logOperation("ARCHIVE", account.workspaceId, "account", account.id, nextAccount.sync.revision, nextAccount.sync.dependsOnChangeIds);
+    });
+  }
+
   public async postJournalBatch(batch: JournalBatch, transaction?: Transaction): Promise<PostJournalResult> {
     await this.ready();
     const existing = await this.getJournalBatch(batch.id);
@@ -690,6 +785,69 @@ export class SqliteExpenseRepository implements ExpenseRepository {
               : undefined;
         if (expectedCategoryType !== undefined && category.type !== expectedCategoryType) {
           throw new ConflictError("Split category type is incompatible with the transaction.");
+        }
+      }
+      const accounts = await this.listAccounts(transaction.workspaceId, true);
+      const accountMap = new Map(accounts.map((account) => [account.id, account]));
+      if (transaction.type === "CARD_REPAYMENT") {
+        if (transaction.splits.length !== 0) {
+          throw new ConflictError("A card repayment cannot contain expense or income splits");
+        }
+        if (transaction.accountId === undefined) {
+          throw new ConflictError("A card repayment requires a funding asset account");
+        }
+        const funding = accountMap.get(transaction.accountId);
+        if (funding === undefined || funding.classification !== "ASSET" || funding.workspaceId !== transaction.workspaceId) {
+          throw new ConflictError("Card repayment must be funded from a workspace asset");
+        }
+        for (const entry of batch.entries) {
+          if (entry.kind !== "CARD_REPAYMENT") {
+            throw new ConflictError("Card repayment transaction must contain only repayment journals");
+          }
+          const cardPostings = entry.postings.filter((posting) => {
+            const account = accountMap.get(posting.accountId);
+            return account?.classification === "LIABILITY" && account.type === "CREDIT_CARD";
+          });
+          if (cardPostings.length !== 1) {
+            throw new ConflictError("Card repayment must debit exactly one linked credit-card liability");
+          }
+          const cardPosting = cardPostings[0]!;
+          const card = accountMap.get(cardPosting.accountId);
+          if (card?.workspaceId !== transaction.workspaceId) {
+            throw new ConflictError("Card repayment liability must belong to the transaction workspace");
+          }
+          if (!cardPostings.every((posting) => posting.side === "DEBIT")) {
+            throw new ConflictError("Card repayment must debit the card liability");
+          }
+          if (!entry.postings.some((posting) =>
+            posting.accountId === transaction.accountId &&
+            posting.side === "CREDIT" &&
+            posting.accountAmount.currency === transaction.amount.currency,
+          )) {
+            throw new ConflictError("Card repayment must credit the selected funding asset");
+          }
+          const existingEntries = await this.getJournalEntries(transaction.workspaceId, undefined, transaction.financialDate);
+          const outstanding = calculateAccountBalance(card, existingEntries, transaction.financialDate).amountMinor;
+          if (cardPosting.accountAmount.amountMinor > outstanding) {
+            throw new ConflictError("Card repayment exceeds the ledger-derived outstanding balance");
+          }
+        }
+      }
+      if (batch.entries.some((entry) => entry.kind === "CARD_PURCHASE")) {
+        if (transaction.type !== "EXPENSE") {
+          throw new ConflictError("Card purchase must use an expense transaction");
+        }
+        if (transaction.accountId === undefined) {
+          throw new ConflictError("Card purchase requires a linked card liability");
+        }
+        const card = accountMap.get(transaction.accountId);
+        if (
+          card === undefined ||
+          card.workspaceId !== transaction.workspaceId ||
+          card.classification !== "LIABILITY" ||
+          card.type !== "CREDIT_CARD"
+        ) {
+          throw new ConflictError("Card purchase requires a linked credit-card liability");
         }
       }
       if (transaction.paymentModeId !== undefined) {
@@ -922,6 +1080,7 @@ export class SqliteExpenseRepository implements ExpenseRepository {
     const workspaces = await this.listWorkspaces(true);
     const tables = await Promise.all([
       this.readAll<Account>("accounts"),
+      this.readAll<CreditCard>("credit_cards"),
       this.readAll<Category>("categories"),
       this.readAll<PaymentMode>("payment_modes"),
       this.readAll<Transaction>("transactions"),
@@ -934,11 +1093,12 @@ export class SqliteExpenseRepository implements ExpenseRepository {
     return {
       workspaces,
       accounts: tables[0],
-      categories: tables[1],
-      paymentModes: tables[2],
-      transactions: tables[3],
-      journalBatches: tables[4],
-      entries: tables[5],
+      creditCards: tables[1],
+      categories: tables[2],
+      paymentModes: tables[3],
+      transactions: tables[4],
+      journalBatches: tables[5],
+      entries: tables[6],
       operationLog: operationRows.flat(),
     };
   }
@@ -980,6 +1140,7 @@ export class SqliteExpenseRepository implements ExpenseRepository {
     const names = [
       "workspaces",
       "accounts",
+      "creditCards",
       "categories",
       "paymentModes",
       "transactions",
@@ -1000,6 +1161,20 @@ export class SqliteExpenseRepository implements ExpenseRepository {
       assertAccount(account);
       if (accountMap.has(account.id)) throw new BackupValidationError(`Duplicate account ${account.id}`);
       accountMap.set(account.id, account);
+    }
+    for (const card of value.contents.creditCards) {
+      assertCreditCard(card);
+      const account = accountMap.get(card.linkedLiabilityAccountId);
+      if (
+        account === undefined ||
+        account.workspaceId !== card.workspaceId ||
+        account.classification !== "LIABILITY" ||
+        account.type !== "CREDIT_CARD" ||
+        account.currency !== card.currency ||
+        account.creditCardId !== card.id
+      ) {
+        throw new BackupValidationError(`Credit card ${card.id} has an invalid liability relationship`);
+      }
     }
     for (const category of value.contents.categories) assertDurableRecord(category);
     for (const paymentMode of value.contents.paymentModes) assertDurableRecord(paymentMode);
@@ -1036,6 +1211,7 @@ export class SqliteExpenseRepository implements ExpenseRepository {
           "journal_batches",
           "transactions",
           "operation_log",
+          "credit_cards",
           "payment_modes",
           "categories",
           "accounts",
@@ -1045,6 +1221,7 @@ export class SqliteExpenseRepository implements ExpenseRepository {
         }
         for (const workspace of staged.contents.workspaces) await this.insertWorkspace(workspace);
         for (const account of staged.contents.accounts) await this.insertAccount(account);
+        for (const card of staged.contents.creditCards) await this.insertCreditCard(card);
         for (const category of staged.contents.categories) await this.insertCategory(category);
         for (const mode of staged.contents.paymentModes) await this.insertPaymentMode(mode);
         for (const transaction of staged.contents.transactions) {

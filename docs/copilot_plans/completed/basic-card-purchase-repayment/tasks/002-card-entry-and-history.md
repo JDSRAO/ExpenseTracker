@@ -1,6 +1,6 @@
 # Card entry and history
 
-**Status:** pending
+**Status:** done
 
 **Plan:** [Basic card purchases and repayments](../plan.md)
 

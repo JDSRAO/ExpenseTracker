@@ -1,4 +1,4 @@
-import type { Account, Category, PaymentMode, Transaction, Workspace } from "@expense/domain";
+import type { Account, Category, CreditCard, PaymentMode, Transaction, Workspace } from "@expense/domain";
 import type { AccountBalance, JournalBatch, JournalEntry } from "@expense/ledger";
 
 export type SqliteValue = string | number | null;
@@ -65,6 +65,7 @@ export interface AccountActivityQuery {
 export interface BackupContents {
   readonly workspaces: readonly Workspace[];
   readonly accounts: readonly Account[];
+  readonly creditCards: readonly CreditCard[];
   readonly categories: readonly Category[];
   readonly paymentModes: readonly PaymentMode[];
   readonly transactions: readonly Transaction[];
@@ -114,6 +115,12 @@ export interface ExpenseRepository {
   listAccounts(workspaceId: string, includeArchived?: boolean): Promise<readonly Account[]>;
   updateAccount(account: Account): Promise<Account>;
   archiveAccount(id: string, archivedAt: string): Promise<void>;
+
+  createCreditCard(card: CreditCard): Promise<CreditCard>;
+  getCreditCard(id: string): Promise<CreditCard | null>;
+  listCreditCards(workspaceId: string, includeArchived?: boolean): Promise<readonly CreditCard[]>;
+  updateCreditCard(card: CreditCard): Promise<CreditCard>;
+  archiveCreditCard(id: string, archivedAt: string): Promise<void>;
 
   createCategory(category: Category): Promise<Category>;
   getCategory(id: string): Promise<Category | null>;

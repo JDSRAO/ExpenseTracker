@@ -18,7 +18,7 @@ UTC ISO 8601. IDs are locally generated UUID v4 strings.
 | transfer | transfer transaction plus source/destination amounts and rate |
 | recurring_rule | recurrence, selected calendar components, end policy, next occurrence |
 | exchange_rate | base/quote, exact numerator/denominator, rate date/source |
-| credit_card | linked liability account, statement/due days, limit, minimum policy |
+| credit_card | linked liability account, issuer, currency, credit limit, statement/due days, minimum-payment policy, and active/archive state |
 | budget | workspace/category scope, period, threshold, rollover, exact currency amount |
 | import_batch/import_row | stable source IDs, mapping, validation, outcome and idempotency key |
 | operation_log | append-only local change feed, dependency, tombstone, retry/block state, status (`ready`/`retry`/`blocked`), attempt count, retry-after timestamp, last error |

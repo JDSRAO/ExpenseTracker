@@ -541,9 +541,15 @@ export function AccountsScreen(): React.JSX.Element {
             </Row>
             <AppText variant="caption">{account.currency}</AppText>
             {account.availableCreditLabel ? (
-              <AppText variant="caption">
-                {account.availableCreditLabel}
-              </AppText>
+              <>
+                <AppText variant="caption">
+                  {account.availableCreditLabel}
+                </AppText>
+                <AppText variant="caption">
+                  Use Card purchase for spending and Card repayment for payments.
+                  Outstanding and available credit come from ledger activity.
+                </AppText>
+              </>
             ) : null}
             <Button
               label={

@@ -16,6 +16,8 @@ export const ENTRY_FIELD_ORDER = [
   "destinationAmount",
   "feeAmount",
   "feeCategory",
+  "cardAccount",
+  "fundingAccount",
 ] as const;
 
 export type EntryField = (typeof ENTRY_FIELD_ORDER)[number];
@@ -123,6 +125,90 @@ export function validateSplitAllocations(values: {
     };
   }
   return { errors, splits: undefined, remainingMinor: undefined };
+}
+
+export type CardEntryFormValues = {
+  direction: "purchase" | "repayment";
+  amount: string;
+  currency: string;
+  scale: number;
+  merchant: string;
+  date: string;
+  categoryId: string;
+  cardAccountId: string;
+  fundingAccountId: string;
+  accounts: readonly EntryOption[];
+  categories: readonly EntryOption[];
+};
+
+export type CardEntryValidation = {
+  errors: EntryFieldErrors;
+  amountMinor: number | undefined;
+};
+
+export function validateCardEntryForm(
+  values: CardEntryFormValues,
+  outstandingMinor?: number,
+): CardEntryValidation {
+  const errors: EntryFieldErrors = {};
+  const card = values.accounts.find(
+    (account) =>
+      account.id === values.cardAccountId &&
+      account.classification === "LIABILITY" &&
+      account.accountType === "CREDIT_CARD",
+  );
+  if (!card) {
+    errors.cardAccount = "Choose an available credit-card liability.";
+  }
+
+  if (!values.merchant.trim()) {
+    errors.merchant = "Description is required.";
+  }
+  try {
+    assertFinancialDate(values.date, "financialDate");
+  } catch (cause) {
+    errors.date =
+      cause instanceof Error ? cause.message : "Enter a valid financial date.";
+  }
+
+  let amountMinor: number | undefined;
+  try {
+    amountMinor = parseExactMoney(
+      values.amount,
+      values.currency,
+      values.scale,
+    ).amountMinor;
+  } catch (cause) {
+    errors.amount =
+      cause instanceof Error ? cause.message : "Enter a valid amount.";
+  }
+
+  if (values.direction === "purchase") {
+    if (!values.categories.some((category) => category.id === values.categoryId)) {
+      errors.category = "Choose an available expense category.";
+    }
+  } else {
+    if (
+      !values.accounts.some(
+        (account) =>
+          account.id === values.fundingAccountId &&
+          account.classification === "ASSET",
+      )
+    ) {
+      errors.fundingAccount =
+        "Choose an available asset account to fund the repayment.";
+    }
+    if (
+      outstandingMinor !== undefined &&
+      amountMinor !== undefined &&
+      amountMinor > outstandingMinor
+    ) {
+      errors.amount =
+        "Repayment amount exceeds the ledger-derived outstanding balance.";
+    }
+  }
+
+  return { errors, amountMinor };
 }
 
 export type TransferFormValues = {

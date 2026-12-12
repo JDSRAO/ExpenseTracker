@@ -3,6 +3,7 @@ import {
   classifyEntryRepositoryError,
   firstInvalidEntryField,
   validateEntryForm,
+  validateCardEntryForm,
   validateTransferForm,
   validateSplitAllocations,
   type EntryFormValues,
@@ -141,6 +142,79 @@ describe("fast entry validation and error targeting", () => {
         paymentModes: [{ id: "cash", name: "Cash", active: true }],
       }).errors.paymentMode,
     ).toBeUndefined();
+  });
+
+  it("validates card purchase and repayment directions", () => {
+    const accounts = [
+      { id: "card", name: "Card", currency: "INR", scale: 2, classification: "LIABILITY" as const, accountType: "CREDIT_CARD" as const },
+      { id: "bank", name: "Bank", currency: "INR", scale: 2, classification: "ASSET" as const, accountType: "CURRENT" as const },
+    ];
+    const purchase = validateCardEntryForm({
+      direction: "purchase",
+      amount: "125.50",
+      currency: "INR",
+      scale: 2,
+      merchant: "Train ticket",
+      date: "2025-03-08",
+      categoryId: "travel",
+      cardAccountId: "card",
+      fundingAccountId: "",
+      accounts,
+      categories: [{ id: "travel", name: "Travel" }],
+    });
+    expect(purchase.errors).toEqual({});
+    expect(purchase.amountMinor).toBe(12550);
+
+    const repayment = validateCardEntryForm({
+      direction: "repayment",
+      amount: "600.00",
+      currency: "INR",
+      scale: 2,
+      merchant: "Card repayment",
+      date: "2025-03-08",
+      categoryId: "",
+      cardAccountId: "card",
+      fundingAccountId: "bank",
+      accounts,
+      categories: [],
+    }, 50000);
+    expect(repayment.errors.amount).toBe(
+      "Repayment amount exceeds the ledger-derived outstanding balance.",
+    );
+
+    const missingCard = validateCardEntryForm({
+      direction: "purchase",
+      amount: "10.00",
+      currency: "INR",
+      scale: 2,
+      merchant: "Purchase",
+      date: "2025-03-08",
+      categoryId: "travel",
+      cardAccountId: "",
+      fundingAccountId: "",
+      accounts: [{ id: "bank", name: "Bank", classification: "ASSET" as const }],
+      categories: [{ id: "travel", name: "Travel" }],
+    });
+    expect(missingCard.errors.cardAccount).toBe(
+      "Choose an available credit-card liability.",
+    );
+
+    const missingFunding = validateCardEntryForm({
+      direction: "repayment",
+      amount: "100.00",
+      currency: "INR",
+      scale: 2,
+      merchant: "Card repayment",
+      date: "2025-03-08",
+      categoryId: "",
+      cardAccountId: "card",
+      fundingAccountId: "",
+      accounts,
+      categories: [],
+    }, 50000);
+    expect(missingFunding.errors.fundingAccount).toBe(
+      "Choose an available asset account to fund the repayment.",
+    );
   });
 
   it("validates distinct transfer accounts and exact same-currency amounts", () => {

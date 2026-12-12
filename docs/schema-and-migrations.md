@@ -18,6 +18,12 @@ transaction `paymentModeId` linkage therefore remain stable. Active payment-mode
 after normalized case-insensitive comparison; archive and inactive records do not participate in
 new-activity uniqueness checks.
 
+Schema version 4 adds the additive `credit_cards` table. It stores stable card identity and metadata
+payloads plus a workspace, linked-liability-account, currency, and archive relationship. Each card
+must link one liability account classified as `CREDIT_CARD`; the account's `creditCardId` and the
+card record remain bidirectionally consistent. Card balances and available credit are not stored;
+they derive from immutable journal postings.
+
 Financial operations insert a transaction and all its journals/postings inside one
 `withTransactionAsync` scope. Triggers reject posting updates/deletes after insertion. Corrections
 use additional rows. The database contains the complete migration history and never auto-resets.

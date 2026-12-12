@@ -1,7 +1,13 @@
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Transaction } from "@expense/domain";
-import { buildExpenseEntry, buildTransferBatch } from "@expense/ledger";
+import {
+  buildCreditCardPurchase,
+  buildCreditCardRepayment,
+  buildExpenseEntry,
+  buildTransferBatch,
+  calculateCashFlow,
+} from "@expense/ledger";
 import type { JournalBatch } from "@expense/ledger";
 import {
   BackupValidationError,
@@ -200,7 +206,7 @@ function categoryRecord(
 describe("SqliteExpenseRepository", () => {
   it("migrates once and seeds exact ledger accounts, categories and payment modes", async () => {
     const data = await fixture();
-    expect(await data.repository.getSchemaVersion()).toBe(3);
+    expect(await data.repository.getSchemaVersion()).toBe(4);
     expect(data.workspace.reportingCurrency).toBe("INR");
     expect(data.cashAccount.currency).toBe("INR");
     expect(data.categories).toHaveLength(10);
@@ -214,7 +220,7 @@ describe("SqliteExpenseRepository", () => {
       expect(ledgerAccount?.currency).toBe("INR");
     }
     await data.repository.initialize();
-    expect(await data.repository.getSchemaVersion()).toBe(3);
+    expect(await data.repository.getSchemaVersion()).toBe(4);
   });
 
   it("posts transaction and batch atomically and derives account state from postings", async () => {
@@ -247,6 +253,249 @@ describe("SqliteExpenseRepository", () => {
     });
     await expect(data.repository.postJournalBatch({ ...batch, entries: [] }, transaction))
       .rejects.toBeInstanceOf(IdempotencyConflictError);
+  });
+
+  it("links credit cards and posts purchase and repayments with derived balances", async () => {
+    const data = await fixture();
+    const cardIds = ids();
+    const expense = data.categories.find((category) => category.name === "Food & dining")!;
+    const cardId = "60000000-0000-4000-8000-000000000001";
+    const cardAccountId = "60000000-0000-4000-8000-000000000002";
+    const accountSync = {
+      revision: 0,
+      originClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      updatedByClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      changeId: "60000000-0000-4000-8000-000000000003",
+      status: "local-only" as const,
+      dependsOnChangeIds: [],
+    };
+    const cardAccount = await data.repository.createAccount({
+      id: cardAccountId,
+      workspaceId: data.workspace.id,
+      createdAt: NOW,
+      updatedAt: NOW,
+      schemaVersion: 1,
+      source: "card-test",
+      sync: accountSync,
+      name: "Everyday card",
+      type: "CREDIT_CARD",
+      classification: "LIABILITY",
+      currency: "INR",
+      scale: 2,
+      active: true,
+      creditCardId: cardId,
+    });
+    const card = await data.repository.createCreditCard({
+      id: cardId,
+      workspaceId: data.workspace.id,
+      createdAt: NOW,
+      updatedAt: NOW,
+      schemaVersion: 1,
+      source: "card-test",
+      sync: { ...accountSync, changeId: "60000000-0000-4000-8000-000000000004" },
+      name: "Everyday card",
+      linkedLiabilityAccountId: cardAccount.id,
+      issuer: "Test issuer",
+      currency: "INR",
+      creditLimit: { amountMinor: 5000000, currency: "INR", scale: 2 },
+      billingCycleStartDay: 1,
+      statementGenerationDay: 25,
+      paymentDueDay: 5,
+      minimumPayment: { basisPoints: 500 },
+    });
+    const accounts = await data.repository.listAccounts(data.workspace.id, true);
+    const purchaseEntry = buildCreditCardPurchase(
+      {
+        workspaceId: data.workspace.id,
+        reportingCurrency: "INR",
+        financialDate: "2026-01-02",
+        postedAt: NOW,
+        clientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        source: "card-test",
+        id: cardIds,
+      },
+      accounts,
+      {
+        transactionId: "60000000-0000-4000-8000-000000000005",
+        memo: "Groceries",
+        cardLiabilityAccountId: cardAccount.id,
+        expenseAllocations: [{
+          categoryAccountId: expense.id,
+          amount: { amountMinor: 12345, currency: "INR", scale: 2 },
+        }],
+        rates: {},
+      },
+    );
+    const purchaseTransaction: Transaction = {
+      id: "60000000-0000-4000-8000-000000000005",
+      workspaceId: data.workspace.id,
+      createdAt: NOW,
+      updatedAt: NOW,
+      schemaVersion: 1,
+      source: "card-test",
+      sync: accountSync,
+      type: "EXPENSE",
+      financialDate: "2026-01-02",
+      description: "Groceries",
+      amount: { amountMinor: 12345, currency: "INR", scale: 2 },
+      accountId: cardAccount.id,
+      splits: [{
+        id: "60000000-0000-4000-8000-000000000006",
+        workspaceId: data.workspace.id,
+        createdAt: NOW,
+        updatedAt: NOW,
+        schemaVersion: 1,
+        source: "card-test",
+        sync: accountSync,
+        categoryId: expense.id,
+        categoryType: "EXPENSE",
+        amount: { amountMinor: 12345, currency: "INR", scale: 2 },
+      }],
+      journalEntryIds: [purchaseEntry.id],
+      idempotencyKey: "card-purchase:groceries",
+    };
+    const purchaseBatch: JournalBatch = {
+      id: "60000000-0000-4000-8000-000000000007",
+      workspaceId: data.workspace.id,
+      createdAt: NOW,
+      updatedAt: NOW,
+      schemaVersion: 1,
+      source: "card-test",
+      sync: accountSync,
+      transactionId: purchaseTransaction.id,
+      entries: [purchaseEntry],
+      idempotencyKey: "journal-batch:card-purchase",
+    };
+    await expect(data.repository.postJournalBatch(purchaseBatch, purchaseTransaction))
+      .resolves.toMatchObject({ posted: true, duplicate: false });
+
+    const cardBalance = await data.repository.getAccountBalance(cardAccount.id, "2026-01-02");
+    expect(cardBalance.amountMinor).toBe(12345);
+    expect(card.creditLimit.amountMinor - cardBalance.amountMinor).toBe(4987655);
+
+    const partialEntry = buildCreditCardRepayment(
+      {
+        workspaceId: data.workspace.id,
+        reportingCurrency: "INR",
+        financialDate: "2026-01-03",
+        postedAt: NOW,
+        clientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        source: "card-test",
+        id: cardIds,
+      },
+      accounts,
+      {
+        transactionId: "60000000-0000-4000-8000-000000000008",
+        memo: "Partial repayment",
+        cardLiabilityAccountId: cardAccount.id,
+        payingAccountId: data.cashAccount.id,
+        amount: { amountMinor: 5000, currency: "INR", scale: 2 },
+        rates: {},
+        outstandingMinor: 12345,
+        allowOverpayment: false,
+      },
+    );
+    const partialTransaction: Transaction = {
+      id: "60000000-0000-4000-8000-000000000008",
+      workspaceId: data.workspace.id,
+      createdAt: NOW,
+      updatedAt: NOW,
+      schemaVersion: 1,
+      source: "card-test",
+      sync: accountSync,
+      type: "CARD_REPAYMENT",
+      financialDate: "2026-01-03",
+      description: "Partial repayment",
+      amount: { amountMinor: 5000, currency: "INR", scale: 2 },
+      accountId: data.cashAccount.id,
+      splits: [],
+      journalEntryIds: [partialEntry.id],
+      idempotencyKey: "card-repayment:partial",
+    };
+    const partialBatch: JournalBatch = {
+      id: "60000000-0000-4000-8000-000000000009",
+      workspaceId: data.workspace.id,
+      createdAt: NOW,
+      updatedAt: NOW,
+      schemaVersion: 1,
+      source: "card-test",
+      sync: accountSync,
+      transactionId: partialTransaction.id,
+      entries: [partialEntry],
+      idempotencyKey: "journal-batch:card-repayment:partial",
+    };
+    data.sqlite.failBefore = (sql) => sql.includes("INSERT INTO journal_postings");
+    await expect(data.repository.postJournalBatch(partialBatch, partialTransaction)).rejects.toBeInstanceOf(StorageError);
+    expect(await data.repository.getJournalBatch(partialBatch.id)).toBeNull();
+    data.sqlite.failBefore = undefined;
+    await expect(data.repository.postJournalBatch(partialBatch, partialTransaction))
+      .resolves.toMatchObject({ posted: true, duplicate: false });
+    await expect(data.repository.postJournalBatch(partialBatch, partialTransaction))
+      .resolves.toMatchObject({ posted: false, duplicate: true });
+    expect((await data.repository.getAccountBalance(cardAccount.id, "2026-01-03")).amountMinor).toBe(7345);
+
+    const fullEntry = buildCreditCardRepayment(
+      {
+        workspaceId: data.workspace.id,
+        reportingCurrency: "INR",
+        financialDate: "2026-01-04",
+        postedAt: NOW,
+        clientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        source: "card-test",
+        id: cardIds,
+      },
+      accounts,
+      {
+        transactionId: "60000000-0000-4000-8000-00000000000a",
+        memo: "Full repayment",
+        cardLiabilityAccountId: cardAccount.id,
+        payingAccountId: data.cashAccount.id,
+        amount: { amountMinor: 7345, currency: "INR", scale: 2 },
+        rates: {},
+        outstandingMinor: 7345,
+        allowOverpayment: false,
+      },
+    );
+    const fullTransaction: Transaction = {
+      id: "60000000-0000-4000-8000-00000000000a",
+      workspaceId: data.workspace.id,
+      createdAt: NOW,
+      updatedAt: NOW,
+      schemaVersion: 1,
+      source: "card-test",
+      sync: accountSync,
+      type: "CARD_REPAYMENT",
+      financialDate: "2026-01-04",
+      description: "Full repayment",
+      amount: { amountMinor: 7345, currency: "INR", scale: 2 },
+      accountId: data.cashAccount.id,
+      splits: [],
+      journalEntryIds: [fullEntry.id],
+      idempotencyKey: "card-repayment:full",
+    };
+    const fullBatch: JournalBatch = {
+      id: "60000000-0000-4000-8000-00000000000b",
+      workspaceId: data.workspace.id,
+      createdAt: NOW,
+      updatedAt: NOW,
+      schemaVersion: 1,
+      source: "card-test",
+      sync: accountSync,
+      transactionId: fullTransaction.id,
+      entries: [fullEntry],
+      idempotencyKey: "journal-batch:card-repayment:full",
+    };
+    await data.repository.postJournalBatch(fullBatch, fullTransaction);
+    expect((await data.repository.getAccountBalance(cardAccount.id, "2026-01-04")).amountMinor).toBe(0);
+    expect((await data.repository.listTransactions(data.workspace.id))
+      .filter((transaction) => transaction.type === "CARD_REPAYMENT")).toHaveLength(2);
+    const cashFlow = calculateCashFlow(
+      data.workspace.id,
+      "INR",
+      accounts,
+      await data.repository.getJournalEntries(data.workspace.id),
+    );
+    expect(cashFlow.expenseMinor).toBe(12345);
   });
 
   it("persists stable split allocations atomically and retries idempotently", async () => {
@@ -859,7 +1108,7 @@ describe("SqliteExpenseRepository", () => {
 
     const columns = await data.sqlite.getAllAsync<{ name: string }>("PRAGMA table_info(payment_modes)");
     expect(columns.map((column) => column.name)).not.toContain("code");
-    expect(await data.repository.getSchemaVersion()).toBe(3);
+    expect(await data.repository.getSchemaVersion()).toBe(4);
 
     const row = await data.sqlite.getFirstAsync<{
       id: string;

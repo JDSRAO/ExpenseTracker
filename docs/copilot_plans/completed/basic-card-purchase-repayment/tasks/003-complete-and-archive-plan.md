@@ -1,6 +1,6 @@
 # Complete and archive plan
 
-**Status:** pending
+**Status:** done
 **Plan:** [Basic card purchase and repayment](../plan.md)
 
 ## Goal and scope

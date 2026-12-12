@@ -19,6 +19,8 @@ import { exportCsv } from "@expense/import-export";
 import {
   activeOpeningBalanceEntries,
   buildCorrectionBatch,
+  buildCreditCardPurchase,
+  buildCreditCardRepayment,
   buildExpenseEntry,
   buildIncomeEntry,
   buildOpeningBalanceEntry,
@@ -179,7 +181,7 @@ function transactionType(type: Transaction["type"]): TransactionView["type"] {
 
 function direction(type: Transaction["type"]): TransactionView["direction"] {
   if (type === "INCOME") return "in";
-  if (type === "TRANSFER" || type === "ADJUSTMENT") return "neutral";
+  if (type === "TRANSFER" || type === "ADJUSTMENT" || type === "CARD_REPAYMENT") return "neutral";
   return "out";
 }
 
@@ -322,20 +324,43 @@ export class SqliteFinanceRepository implements FinanceRepository {
       repository.listCategories(workspaceId),
       repository.listPaymentModes(workspaceId),
     ]);
-    return {
-      accounts: accounts
+    const accountOptions = await Promise.all(
+      accounts
         .filter(
           (account) =>
             account.classification === "ASSET" ||
             account.classification === "LIABILITY",
         )
-        .map(({ id, name, currency, scale, classification }) => ({
-          id,
-          name,
-          currency,
-          scale,
-          classification,
-        })),
+        .map(async ({ id, name, currency, scale, classification, type }) => {
+          if (classification !== "LIABILITY" || type !== "CREDIT_CARD") {
+            return {
+              id,
+              name,
+              currency,
+              scale,
+              classification,
+              accountType: type as "CASH" | "SAVINGS" | "CURRENT" | "DIGITAL_WALLET" | "CREDIT_CARD" | "CUSTOM",
+            };
+          }
+          const balance = await repository.getAccountBalance(id, new Date().toISOString().slice(0, 10));
+          return {
+            id,
+            name,
+            currency,
+            scale,
+            classification,
+            accountType: type,
+            outstandingMinor: balance.amountMinor,
+            outstandingLabel: formatMoney(
+              balance.amountMinor,
+              balance.currency,
+              currencyScale(balance.currency),
+            ),
+          };
+        }),
+    );
+    return {
+      accounts: accountOptions,
       incomeCategories: categories
         .filter((category) => category.type === "INCOME")
         .map(({ id, name }) => ({ id, name })),
@@ -671,6 +696,167 @@ export class SqliteFinanceRepository implements FinanceRepository {
       );
     }
 
+    if (input.type === "card-purchase" || input.type === "card-repayment") {
+      if (
+        input.amountMinor <= 0 ||
+        !Number.isSafeInteger(input.amountMinor) ||
+        input.currency !== workspace.reportingCurrency ||
+        input.scale !== currencyScale(input.currency)
+      ) {
+        throw new Error("Enter a valid positive amount in the workspace currency.");
+      }
+      const memo = input.merchant.trim();
+      if (memo.length === 0) throw new Error("Description is required.");
+
+      const card = accounts.find(
+        (account) =>
+          account.id === (input.cardLiabilityAccountId ?? input.accountId) &&
+          account.classification === "LIABILITY" &&
+          account.type === "CREDIT_CARD" &&
+          account.currency === input.currency &&
+          account.archivedAt === undefined &&
+          account.active,
+      );
+      if (card === undefined) {
+        throw new Error("Choose an available credit-card liability.");
+      }
+
+      const idempotencyKey =
+        input.idempotencyKey?.trim() ||
+        `card-${input.type}:${input.workspaceId}:${card.id}:${input.accountId}:${input.date}:${input.amountMinor}:${input.currency}:${JSON.stringify((input.splits ?? []).map((split) => [split.categoryId, split.amountMinor]))}:${memo}`;
+      const transactionId = stableUuid(idempotencyKey);
+      const batchId = stableUuid(`${idempotencyKey}:batch`);
+      const context: LedgerBuildContext = {
+        workspaceId: input.workspaceId,
+        reportingCurrency: workspace.reportingCurrency,
+        financialDate: input.date,
+        postedAt: timestamp,
+        clientId: this.clientId,
+        source: "mobile-fast-entry",
+        correlationId: transactionId,
+        id: () => Crypto.randomUUID(),
+      };
+
+      if (input.type === "card-purchase") {
+        if (input.splits === undefined || input.splits.length === 0) {
+          throw new Error("Choose an expense category for the card purchase.");
+        }
+        let total = 0n;
+        const allocations = input.splits.map((split) => {
+          if (!Number.isSafeInteger(split.amountMinor) || split.amountMinor <= 0) {
+            throw new Error("Each category allocation must be a positive exact-minor amount.");
+          }
+          const category = categories.find((item) => item.id === split.categoryId);
+          if (category === undefined || category.type !== "EXPENSE") {
+            throw new Error("Choose an available expense category.");
+          }
+          total += BigInt(split.amountMinor);
+          return {
+            categoryAccountId: category.id,
+            amount: {
+              amountMinor: split.amountMinor,
+              currency: input.currency,
+              scale: input.scale,
+            },
+            ...(split.note?.trim() ? { memo: split.note.trim() } : {}),
+          };
+        });
+        if (total !== BigInt(input.amountMinor)) {
+          throw new Error("Category allocations must equal the transaction amount.");
+        }
+
+        const entry = buildCreditCardPurchase(context, accounts, {
+          transactionId,
+          memo,
+          cardLiabilityAccountId: card.id,
+          expenseAllocations: allocations,
+          rates: {},
+        });
+        const transaction: Transaction = {
+          ...durable(input.workspaceId, transactionId, timestamp, this.clientId, "mobile-fast-entry", batchId),
+          type: "EXPENSE",
+          financialDate: input.date,
+          description: memo,
+          ...(input.note.trim() ? { notes: input.note.trim() } : {}),
+          amount: { amountMinor: input.amountMinor, currency: input.currency, scale: input.scale },
+          accountId: card.id,
+          splits: input.splits.map((split, index) => ({
+            ...durable(
+              input.workspaceId,
+              stableUuid(`${idempotencyKey}:split:${index}:${split.categoryId}`),
+              timestamp,
+              this.clientId,
+              "mobile-fast-entry",
+              transactionId,
+            ),
+            categoryId: split.categoryId,
+            categoryType: "EXPENSE",
+            amount: { amountMinor: split.amountMinor, currency: input.currency, scale: input.scale },
+            ...(split.note?.trim() ? { note: split.note.trim() } : {}),
+          })),
+          journalEntryIds: [entry.id],
+          idempotencyKey,
+        };
+        const batch: JournalBatch = {
+          ...durable(input.workspaceId, batchId, timestamp, this.clientId, "mobile-fast-entry", transactionId),
+          transactionId,
+          entries: [entry],
+          idempotencyKey,
+        };
+        await repository.postJournalBatch(batch, transaction);
+        return this.transactionView(transaction, accounts, [entry], categories, paymentModes);
+      }
+
+      const paying = accounts.find(
+        (account) =>
+          account.id === input.accountId &&
+          account.classification === "ASSET" &&
+          account.currency === input.currency &&
+          account.archivedAt === undefined &&
+          account.active,
+      );
+      if (paying === undefined) {
+        throw new Error("Choose an available asset account to fund the repayment.");
+      }
+      const outstanding = await repository.getAccountBalance(card.id, input.date);
+      if (outstanding.amountMinor < 0) {
+        throw new Error("This card has no positive outstanding liability.");
+      }
+      if (input.amountMinor > outstanding.amountMinor) {
+        throw new Error("Card repayment exceeds the ledger-derived outstanding balance.");
+      }
+      const entry = buildCreditCardRepayment(context, accounts, {
+        transactionId,
+        memo,
+        cardLiabilityAccountId: card.id,
+        payingAccountId: paying.id,
+        amount: { amountMinor: input.amountMinor, currency: input.currency, scale: input.scale },
+        rates: {},
+        outstandingMinor: outstanding.amountMinor,
+        allowOverpayment: false,
+      });
+      const transaction: Transaction = {
+        ...durable(input.workspaceId, transactionId, timestamp, this.clientId, "mobile-fast-entry", batchId),
+        type: "CARD_REPAYMENT",
+        financialDate: input.date,
+        description: memo,
+        ...(input.note.trim() ? { notes: input.note.trim() } : {}),
+        amount: { amountMinor: input.amountMinor, currency: input.currency, scale: input.scale },
+        accountId: paying.id,
+        splits: [],
+        journalEntryIds: [entry.id],
+        idempotencyKey,
+      };
+      const batch: JournalBatch = {
+        ...durable(input.workspaceId, batchId, timestamp, this.clientId, "mobile-fast-entry", transactionId),
+        transactionId,
+        entries: [entry],
+        idempotencyKey,
+      };
+      await repository.postJournalBatch(batch, transaction);
+      return this.transactionView(transaction, accounts, [entry], categories, paymentModes);
+    }
+
     const payingAccount = accounts.find(
       (account) => account.id === input.accountId,
     );
@@ -971,7 +1157,13 @@ export class SqliteFinanceRepository implements FinanceRepository {
 
   async accounts(workspaceId: string): Promise<readonly AccountView[]> {
     const repository = await this.expenseRepository();
-    const accounts = await repository.listAccounts(workspaceId);
+    const [accounts, cards] = await Promise.all([
+      repository.listAccounts(workspaceId),
+      repository.listCreditCards(workspaceId),
+    ]);
+    const cardByAccountId = new Map(
+      cards.map((card) => [card.linkedLiabilityAccountId, card]),
+    );
     const asOf = new Date().toISOString().slice(0, 10);
     return Promise.all(
       accounts
@@ -982,6 +1174,15 @@ export class SqliteFinanceRepository implements FinanceRepository {
         )
         .map(async (account): Promise<AccountView> => {
           const balance = await repository.getAccountBalance(account.id, asOf);
+          const card = cardByAccountId.get(account.id);
+          const availableMinor =
+            card === undefined
+              ? null
+              : Math.max(
+                  0,
+                  card.creditLimit.amountMinor -
+                    Math.max(0, balance.amountMinor),
+                );
           return {
             id: account.id,
             name: account.name,
@@ -993,7 +1194,14 @@ export class SqliteFinanceRepository implements FinanceRepository {
               balance.currency,
               currencyScale(balance.currency),
             ),
-            availableCreditLabel: null,
+            availableCreditLabel:
+              card === undefined || availableMinor === null
+                ? null
+                : `Available credit: ${formatMoney(
+                    availableMinor,
+                    card.currency,
+                    currencyScale(card.currency),
+                  )}`,
             archived: account.active === false,
           };
         }),
