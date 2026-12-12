@@ -37,15 +37,6 @@ export interface Category extends DurableRecord {
 
 export interface PaymentMode extends DurableRecord {
   readonly name: string;
-  readonly code:
-    | "CASH"
-    | "UPI"
-    | "DEBIT_CARD"
-    | "CREDIT_CARD"
-    | "NET_BANKING"
-    | "BANK_TRANSFER"
-    | "DIGITAL_WALLET"
-    | "OTHER";
   readonly active: boolean;
 }
 

@@ -1,6 +1,7 @@
 import type {
   AccountClassification,
   Category,
+  PaymentMode,
   UserAccountType,
 } from "@expense/domain";
 import type { JournalEntry } from "@expense/ledger";
@@ -143,6 +144,26 @@ export type UpdateCategoryInput = Omit<
   icon: string;
 };
 
+export type PaymentModeView = Pick<
+  PaymentMode,
+  "id" | "name" | "active"
+> & {
+  archived: boolean;
+};
+
+export type NewPaymentModeInput = {
+  workspaceId: string;
+  name: string;
+  active: boolean;
+};
+
+export type UpdatePaymentModeInput = Omit<
+  NewPaymentModeInput,
+  "workspaceId"
+> & {
+  id: string;
+};
+
 export type ReportView = {
   id: string;
   name: string;
@@ -193,6 +214,7 @@ export type NewTransactionInput = {
 export type EntryOption = {
   id: string;
   name: string;
+  active?: boolean;
 };
 
 export type EntryOptions = {
@@ -235,6 +257,10 @@ export type FinanceRepository = {
   createCategory(input: NewCategoryInput): Promise<void>;
   updateCategory(input: UpdateCategoryInput): Promise<void>;
   archiveCategory(id: string): Promise<void>;
+  paymentModes(workspaceId: string): Promise<readonly PaymentModeView[]>;
+  createPaymentMode(input: NewPaymentModeInput): Promise<void>;
+  updatePaymentMode(input: UpdatePaymentModeInput): Promise<void>;
+  archivePaymentMode(id: string): Promise<void>;
   reports(workspaceId: string): Promise<readonly ReportView[]>;
   exportTransactionsCsv(workspaceId: string): Promise<string>;
 };

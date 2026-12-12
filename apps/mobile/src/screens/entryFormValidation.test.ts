@@ -71,11 +71,33 @@ describe("fast entry validation and error targeting", () => {
     ).toEqual({ kind: "general", message: "Disk is unavailable." });
     expect(
       classifyEntryRepositoryError(
-        new Error("Choose an available payment mode."),
+        new Error(
+          "Payment mode is inactive or no longer available. Refresh entry choices and try again.",
+        ),
       ),
     ).toEqual({
       kind: "field",
-      errors: { paymentMode: "Choose an available payment mode." },
+      errors: {
+        paymentMode:
+          "Payment mode is inactive or no longer available. Refresh entry choices and try again.",
+      },
     });
+  });
+
+  it("rejects inactive payment modes while allowing active modes", () => {
+    expect(
+      validateEntryForm({
+        ...validValues,
+        paymentModes: [{ id: "cash", name: "Cash", active: false }],
+      }).errors.paymentMode,
+    ).toBe(
+      "Payment mode is inactive or no longer available. Refresh entry choices and try again.",
+    );
+    expect(
+      validateEntryForm({
+        ...validValues,
+        paymentModes: [{ id: "cash", name: "Cash", active: true }],
+      }).errors.paymentMode,
+    ).toBeUndefined();
   });
 });

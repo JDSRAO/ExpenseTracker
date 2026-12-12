@@ -18,7 +18,7 @@ Create/edit/archive with amount/currency/period/category; show ledger-derived ac
 Use documented refund policy choices and preserve stable period boundaries. Acceptance: totals include expense splits/refunds only and match reports.
 
 ## Tasks and dependencies
-1. [001 - Budget storage and period contract](tasks/001-budget-storage-and-period-contract.md) — depends on category/split/refund semantics; prerequisite task files: [001 - Category lifecycle](../category-management/tasks/001-category-lifecycle.md), [001 - Split entry contract](../split-transactions/tasks/001-split-entry-contract.md), [001 - Refund links and posting](../refunds-corrections/tasks/001-refund-links-and-atomic-posting.md).
+1. [001 - Budget storage and period contract](tasks/001-budget-storage-and-period-contract.md) — depends on category/split/refund semantics; prerequisite task files: [001 - Category lifecycle](../../completed/category-management/tasks/001-category-lifecycle.md), [001 - Split entry contract](../split-transactions/tasks/001-split-entry-contract.md), [001 - Refund links and posting](../refunds-corrections/tasks/001-refund-links-and-atomic-posting.md).
 2. [002 - Budget management and read model](tasks/002-budget-management-and-read-model.md) — depends on [001 - Budget storage and period contract](tasks/001-budget-storage-and-period-contract.md); prerequisite task files: [001 - Budget storage and period contract](tasks/001-budget-storage-and-period-contract.md).
 
 

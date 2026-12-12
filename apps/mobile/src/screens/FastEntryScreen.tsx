@@ -65,6 +65,9 @@ export function FastEntryScreen({ navigation }: Props): React.JSX.Element {
     readonly EntryOption[]
   >([]);
   const [paymentModes, setPaymentModes] = useState<readonly EntryOption[]>([]);
+  const [activePaymentModes, setActivePaymentModes] = useState<
+    readonly EntryOption[]
+  >([]);
   const [note, setNote] = useState("");
   const [generalError, setGeneralError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<EntryFieldErrors>({});
@@ -118,7 +121,12 @@ export function FastEntryScreen({ navigation }: Props): React.JSX.Element {
       setAccounts(options.accounts);
       setIncomeCategories(options.incomeCategories);
       setExpenseCategories(options.expenseCategories);
-      setPaymentModes(options.paymentModes);
+      // Entry options are fetched from the active-mode repository contract.
+      const activeModes = options.paymentModes.filter(
+        (mode) => mode.active !== false,
+      );
+      setPaymentModes(activeModes);
+      setActivePaymentModes(activeModes);
       setAccountId(options.accounts[0]?.id ?? "");
       setCategoryId(
         validCategoryId(
@@ -128,7 +136,11 @@ export function FastEntryScreen({ navigation }: Props): React.JSX.Element {
             : options.expenseCategories,
         ),
       );
-      setPaymentModeId(options.paymentModes[0]?.id ?? "");
+      setPaymentModeId((current) =>
+        activeModes.some((mode) => mode.id === current)
+          ? current
+          : activeModes[0]?.id ?? "",
+      );
     } catch (cause) {
       setGeneralError(
         cause instanceof Error
@@ -141,8 +153,11 @@ export function FastEntryScreen({ navigation }: Props): React.JSX.Element {
   }, [repository, workspaceId]);
 
   useEffect(() => {
-    void loadOptions();
-  }, [loadOptions]);
+    const unsubscribe = navigation.addListener("focus", () => {
+      void loadOptions();
+    });
+    return unsubscribe;
+  }, [loadOptions, navigation]);
 
   const activeCategories =
     type === "income" ? incomeCategories : expenseCategories;
@@ -155,8 +170,8 @@ export function FastEntryScreen({ navigation }: Props): React.JSX.Element {
     [accounts],
   );
   const sortedPaymentModes = useMemo(
-    () => sortEntryOptionsAlphabetically(paymentModes),
-    [paymentModes],
+    () => sortEntryOptionsAlphabetically(activePaymentModes),
+    [activePaymentModes],
   );
 
   const submit = async (): Promise<void> => {
@@ -419,7 +434,9 @@ export function FastEntryScreen({ navigation }: Props): React.JSX.Element {
             emptyMessage={
               loadingOptions
                 ? "Loading payment modes…"
-                : "No payment modes available."
+                : activePaymentModes.length === 0
+                  ? "No payment modes available."
+                  : "No active payment modes available. Add a payment mode first."
             }
           />
           <InlineFieldError message={fieldErrors.paymentMode} />

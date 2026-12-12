@@ -124,7 +124,9 @@ export interface ExpenseRepository {
   createPaymentMode(paymentMode: PaymentMode): Promise<PaymentMode>;
   getPaymentMode(id: string): Promise<PaymentMode | null>;
   listPaymentModes(workspaceId: string, includeArchived?: boolean): Promise<readonly PaymentMode[]>;
-  updatePaymentMode(paymentMode: PaymentMode): Promise<PaymentMode>;
+  updatePaymentMode(
+    paymentMode: Partial<PaymentMode> & Pick<PaymentMode, "id">,
+  ): Promise<PaymentMode>;
   archivePaymentMode(id: string, archivedAt: string): Promise<void>;
 
   postJournalBatch(batch: JournalBatch, transaction?: Transaction): Promise<PostJournalResult>;

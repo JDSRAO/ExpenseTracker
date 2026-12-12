@@ -1,6 +1,6 @@
 # Entry integration
 
-**Status:** pending
+**Status:** done
 
 **Plan:** [Payment mode management](../plan.md)
 

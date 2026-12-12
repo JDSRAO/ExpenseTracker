@@ -1,7 +1,7 @@
 # Report definitions
 
 Report parameters are JSON-serializable and include workspace, inclusive local start/end dates,
-account/category/payment-mode filters, reporting currency, and refund attribution policy. Results
+account/category/payment-mode-ID filters, reporting currency, and refund attribution policy. Results
 include original and converted amounts, generation timestamp, filter summary, and an explicit
 empty flag.
 

@@ -18,6 +18,7 @@ import { DashboardScreen } from "./screens/DashboardScreen";
 import { FastEntryScreen } from "./screens/FastEntryScreen";
 import { ReportsScreen } from "./screens/ReportsScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
+import { PaymentModesScreen } from "./screens/PaymentModesScreen";
 import { TransactionDetailScreen } from "./screens/TransactionDetailScreen";
 import { TransactionsScreen } from "./screens/TransactionsScreen";
 import { FinanceProvider, useFinance } from "./state/FinanceProvider";
@@ -225,6 +226,11 @@ function AppNavigation(): React.JSX.Element {
           name="Categories"
           component={CategoriesScreen}
           options={{ title: "Manage categories" }}
+        />
+        <Stack.Screen
+          name="PaymentModes"
+          component={PaymentModesScreen}
+          options={{ title: "Manage payment modes" }}
         />
       </Stack.Navigator>
     </NavigationContainer>

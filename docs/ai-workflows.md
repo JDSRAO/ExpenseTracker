@@ -21,6 +21,7 @@ declare the matching skill ID to load when selected.
 | `finance-ux-planner`             | Design financial workflows, screens, and their UI states before implementation.                             |
 | `react-native-ui-implementer`    | Implement Expo/React Native screens using repository services and shared UI.                                |
 | `mobile-accessibility-reviewer`  | Review mobile screen accessibility and interaction behavior.                                                |
+| `app-strategy-reviewer`          | Challenge product requirements, identify gaps, and propose grounded app alternatives.                         |
 
 ## Feature planning output
 

@@ -59,13 +59,16 @@ import type {
   FinanceRepository,
   NewAccountInput,
   NewCategoryInput,
+  NewPaymentModeInput,
   NewTransactionInput,
+  PaymentModeView,
   ReportView,
   SetOpeningBalanceInput,
   TransactionFilterOptions,
   TransactionView,
   UpdateAccountInput,
   UpdateCategoryInput,
+  UpdatePaymentModeInput,
   WorkspaceView,
 } from "./types";
 
@@ -319,7 +322,9 @@ export class SqliteFinanceRepository implements FinanceRepository {
       expenseCategories: categories
         .filter((category) => category.type === "EXPENSE")
         .map(({ id, name }) => ({ id, name })),
-      paymentModes: paymentModes.map(({ id, name }) => ({ id, name })),
+      paymentModes: paymentModes
+        .filter((mode) => mode.active && mode.archivedAt === undefined)
+        .map(({ id, name, active }) => ({ id, name, active })),
     };
   }
 
@@ -468,8 +473,17 @@ export class SqliteFinanceRepository implements FinanceRepository {
       throw new Error("Choose an available account.");
     if (category === undefined)
       throw new Error("Choose an available category.");
-    if (!paymentModes.some((item) => item.id === input.paymentModeId)) {
-      throw new Error("Choose an available payment mode.");
+    if (
+      !paymentModes.some(
+        (item) =>
+          item.id === input.paymentModeId &&
+          item.active &&
+          item.archivedAt === undefined,
+      )
+    ) {
+      throw new Error(
+        "Payment mode is inactive or no longer available. Refresh entry choices and try again.",
+      );
     }
     const timestamp = new Date().toISOString();
     const transactionId = Crypto.randomUUID();
@@ -1009,6 +1023,84 @@ export class SqliteFinanceRepository implements FinanceRepository {
   async archiveCategory(id: string): Promise<void> {
     const repository = await this.expenseRepository();
     await repository.archiveCategory(id, new Date().toISOString());
+  }
+
+  async paymentModes(workspaceId: string): Promise<readonly PaymentModeView[]> {
+    const repository = await this.expenseRepository();
+    const modes = await repository.listPaymentModes(workspaceId, true);
+    return modes.map((mode) => ({
+      id: mode.id,
+      name: mode.name,
+      active: mode.active,
+      archived: mode.archivedAt !== undefined,
+    }));
+  }
+
+  async createPaymentMode(input: NewPaymentModeInput): Promise<void> {
+    const name = input.name.trim();
+    if (name.length === 0) throw new Error("Payment mode name is required.");
+    const repository = await this.expenseRepository();
+    const timestamp = new Date().toISOString();
+    const existing = await repository.listPaymentModes(input.workspaceId, true);
+    const activeModes = existing.filter(
+      (mode) => mode.active && mode.archivedAt === undefined,
+    );
+    if (
+      activeModes.some(
+        (mode) => mode.name.trim().toLocaleLowerCase() === name.toLocaleLowerCase(),
+      )
+    ) {
+      throw new Error("A payment mode with this name already exists.");
+    }
+    const mode: PaymentMode = {
+      ...durable(
+        input.workspaceId,
+        Crypto.randomUUID(),
+        timestamp,
+        this.clientId,
+        "mobile-payment-mode-management",
+      ),
+      name,
+      active: input.active,
+    };
+    await repository.createPaymentMode(mode);
+  }
+
+  async updatePaymentMode(input: UpdatePaymentModeInput): Promise<void> {
+    const name = input.name.trim();
+    if (name.length === 0) throw new Error("Payment mode name is required.");
+    const repository = await this.expenseRepository();
+    const current = await repository.getPaymentMode(input.id);
+    if (current === null || current.archivedAt !== undefined) {
+      throw new Error("This payment mode is no longer available. Refresh and try again.");
+    }
+    const existing = await repository.listPaymentModes(current.workspaceId, true);
+    const duplicateName = existing.some(
+      (mode) =>
+        mode.id !== input.id &&
+        mode.active &&
+        mode.archivedAt === undefined &&
+        mode.name.trim().toLocaleLowerCase() === name.toLocaleLowerCase(),
+    );
+    if (duplicateName) throw new Error("A payment mode with this name already exists.");
+    const timestamp = new Date().toISOString();
+    await repository.updatePaymentMode({
+      ...current,
+      name,
+      active: input.active,
+      updatedAt: timestamp,
+      sync: {
+        ...current.sync,
+        revision: current.sync.revision + 1,
+        updatedByClientId: this.clientId,
+        changeId: Crypto.randomUUID(),
+      },
+    });
+  }
+
+  async archivePaymentMode(id: string): Promise<void> {
+    const repository = await this.expenseRepository();
+    await repository.archivePaymentMode(id, new Date().toISOString());
   }
 
   async budgets(): Promise<readonly BudgetView[]> {

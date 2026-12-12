@@ -54,6 +54,11 @@ export function SettingsScreen(): React.JSX.Element {
             variant="secondary"
             onPress={() => navigation.navigate("Categories")}
           />
+          <Button
+            label="Manage payment modes"
+            variant="secondary"
+            onPress={() => navigation.navigate("PaymentModes")}
+          />
         </Card>
         <Card>
           <AppText variant="heading">Export</AppText>

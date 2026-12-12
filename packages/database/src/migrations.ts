@@ -137,6 +137,32 @@ CREATE INDEX operation_log_workspace_revision_idx ON operation_log(workspace_id,
 ${IMMUTABILITY_TRIGGERS}
 `,
   },
+  {
+    version: 2,
+    name: "remove-payment-mode-code",
+    sql: `
+ALTER TABLE payment_modes RENAME TO payment_modes_v1;
+CREATE TABLE payment_modes (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  archived_at TEXT,
+  payload TEXT NOT NULL,
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id)
+);
+INSERT INTO payment_modes (id, workspace_id, archived_at, payload)
+SELECT
+  id,
+  workspace_id,
+  archived_at,
+  CASE
+    WHEN json_valid(payload) THEN json_remove(payload, '$.code')
+    ELSE payload
+  END
+FROM payment_modes_v1;
+DROP TABLE payment_modes_v1;
+CREATE INDEX payment_modes_workspace_idx ON payment_modes(workspace_id);
+`,
+  },
 ] as const;
 
 export const CURRENT_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]?.version ?? 0;

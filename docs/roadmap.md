@@ -10,7 +10,7 @@ control.
 | --- | --- | --- |
 | Monorepo, Expo shell, bottom navigation | implemented | pnpm + Turborepo + strict TS |
 | Workspaces | implemented | local repositories, switching, and default Personal workspace |
-| Accounts, categories, payment modes | stubbed | seeded local management contracts; account/category editing UI is planned |
+| Accounts, categories, payment modes | stubbed | payment-mode management is implemented locally; account/category editing UI is planned |
 | Income, expense, transaction history | implemented | atomic double-entry mobile workflow |
 | Splits | stubbed | executable ledger contract; multi-category mobile workflow is planned |
 | Transfers, fees, cross-currency preservation | stubbed | executable atomic ledger batch; guided mobile workflow is planned |

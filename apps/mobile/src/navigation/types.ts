@@ -14,4 +14,5 @@ export type RootStackParamList = {
   FastEntry: undefined;
   TransactionDetail: { transactionId: string };
   Categories: undefined;
+  PaymentModes: undefined;
 };

@@ -10,7 +10,7 @@ Add durable budget persistence and lock period/refund/rollover behavior to the e
 ## Dependencies and files to inspect
 Depends on `category-management`, `split-transactions`, and `refunds-corrections` for final semantics. Inspect `packages/domain/src/models.ts`, `packages/ledger/src/budgets.ts`, migrations, backup tests, and report definitions.
 
-**Prerequisite task files:** [001 - Category lifecycle](../../category-management/tasks/001-category-lifecycle.md); [001 - Split entry contract](../../split-transactions/tasks/001-split-entry-contract.md); [001 - Refund links and posting](../../refunds-corrections/tasks/001-refund-links-and-atomic-posting.md).
+**Prerequisite task files:** [001 - Category lifecycle](../../../completed/category-management/tasks/001-category-lifecycle.md); [001 - Split entry contract](../../split-transactions/tasks/001-split-entry-contract.md); [001 - Refund links and posting](../../refunds-corrections/tasks/001-refund-links-and-atomic-posting.md).
 
 ## Outcomes and invariants
 Add numbered migration/repository methods; preserve exact minor units/currency; define calendar period boundaries, rollover, threshold basis points, inactive behavior, and refund attribution. Exclude transfers and repayments.

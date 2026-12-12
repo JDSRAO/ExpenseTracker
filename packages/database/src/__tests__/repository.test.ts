@@ -96,6 +96,7 @@ function journalFixture(
   accounts: Awaited<ReturnType<Awaited<ReturnType<typeof fixture>>["repository"]["listAccounts"]>>,
   cashId: string,
   expenseId: string,
+  paymentModeId?: string,
 ) {
   const entryId = ids();
   const entry = buildExpenseEntry(
@@ -151,6 +152,7 @@ function journalFixture(
     amount: { amountMinor: 12300, currency: "INR", scale: 2 },
     accountId: cashId,
     splits: [split],
+    ...(paymentModeId === undefined ? {} : { paymentModeId }),
     journalEntryIds: [entry.id],
     idempotencyKey: "transaction:lunch",
   };
@@ -198,18 +200,21 @@ function categoryRecord(
 describe("SqliteExpenseRepository", () => {
   it("migrates once and seeds exact ledger accounts, categories and payment modes", async () => {
     const data = await fixture();
-    expect(await data.repository.getSchemaVersion()).toBe(1);
+    expect(await data.repository.getSchemaVersion()).toBe(2);
     expect(data.workspace.reportingCurrency).toBe("INR");
     expect(data.cashAccount.currency).toBe("INR");
     expect(data.categories).toHaveLength(10);
     expect(data.paymentModes).toHaveLength(8);
+    for (const mode of data.paymentModes) {
+      expect(mode).not.toHaveProperty("code");
+    }
     for (const category of data.categories) {
       const ledgerAccount = await data.repository.getAccount(category.id);
       expect(ledgerAccount?.classification).toBe(category.type);
       expect(ledgerAccount?.currency).toBe("INR");
     }
     await data.repository.initialize();
-    expect(await data.repository.getSchemaVersion()).toBe(1);
+    expect(await data.repository.getSchemaVersion()).toBe(2);
   });
 
   it("posts transaction and batch atomically and derives account state from postings", async () => {
@@ -497,6 +502,215 @@ describe("SqliteExpenseRepository", () => {
     expect((await second.repository.listWorkspaces(true))).toHaveLength(1);
     expect((await second.repository.listOperationLog(backup.contents.workspaces[0]!.id)).length)
       .toBe(backup.contents.operationLog.length);
+  });
+
+  it("creates a payment mode", async () => {
+    const data = await fixture();
+    const newMode = await data.repository.createPaymentMode({
+      workspaceId: data.workspace.id,
+      id: "00000000-0000-4000-8000-000000000001",
+      name: "Test Mode",
+      active: true,
+      createdAt: "2026-01-02T03:04:05.000Z",
+      updatedAt: "2026-01-02T03:04:05.000Z",
+      schemaVersion: 1,
+      source: "test",
+      sync: {
+        revision: 0,
+        originClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        updatedByClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        changeId: "00000000-0000-4000-8000-000000000001",
+        dependsOnChangeIds: [],
+        status: "local-only" as const,
+      },
+    });
+    expect(newMode.name).toBe("Test Mode");
+    expect(newMode).not.toHaveProperty("code");
+    expect(newMode.active).toBe(true);
+    expect(newMode.id).toBe("00000000-0000-4000-8000-000000000001");
+    const allModes = await data.repository.listPaymentModes(data.workspace.id);
+    expect(allModes).toContainEqual(
+      expect.objectContaining({ id: "00000000-0000-4000-8000-000000000001", name: "Test Mode", active: true }),
+    );
+  });
+
+  it("updates a payment mode", async () => {
+    const data = await fixture();
+    await data.repository.createPaymentMode({
+      workspaceId: data.workspace.id,
+      id: "00000000-0000-4000-8000-000000000002",
+      name: "Updatable Mode",
+      active: true,
+      createdAt: "2026-01-02T03:04:05.000Z",
+      updatedAt: "2026-01-02T03:04:05.000Z",
+      schemaVersion: 1,
+      source: "test",
+      sync: {
+        revision: 0,
+        originClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        updatedByClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        changeId: "00000000-0000-4000-8000-000000000002",
+        dependsOnChangeIds: [],
+        status: "local-only" as const,
+      },
+    });
+    const updated = await data.repository.updatePaymentMode({
+      id: "00000000-0000-4000-8000-000000000002",
+      name: "Updated Mode",
+      active: false,
+    });
+    expect(updated.name).toBe("Updated Mode");
+    expect(updated.active).toBe(false);
+    const allModes = await data.repository.listPaymentModes(data.workspace.id, true);
+    expect(allModes).toContainEqual(
+      expect.objectContaining({ id: "00000000-0000-4000-8000-000000000002", name: "Updated Mode", active: false }),
+    );
+    const activeModes = await data.repository.listPaymentModes(data.workspace.id);
+    expect(activeModes).not.toContainEqual(
+      expect.objectContaining({ id: "00000000-0000-4000-8000-000000000002" }),
+    );
+  });
+
+  it("archives a payment mode and preserves historical transactions", async () => {
+    const data = await fixture();
+    const expense = data.categories.find((category) => category.type === "EXPENSE")!;
+    const modeToArchive = await data.repository.listPaymentModes(data.workspace.id);
+    const cashMode = modeToArchive.find((m) => m.name === "Cash");
+    expect(cashMode).toBeDefined();
+    const { transaction, batch } = journalFixture(
+      data.workspace.id,
+      data.accounts,
+      data.cashAccount.id,
+      expense.id,
+      cashMode!.id,
+    );
+    await data.repository.postJournalBatch(batch, transaction);
+
+    // Archive using the actual ID from the retrieved mode
+    await data.repository.archivePaymentMode(cashMode.id);
+
+    const archivedModes = await data.repository.listPaymentModes(data.workspace.id, true);
+    expect(archivedModes).toContainEqual(
+      expect.objectContaining({ id: cashMode.id, name: "Cash", active: false, archivedAt: expect.any(String) }),
+    );
+    const currentModes = await data.repository.listPaymentModes(data.workspace.id);
+    expect(currentModes).not.toContainEqual(
+      expect.objectContaining({ id: cashMode.id }),
+    );
+
+    // Historical transaction should retain the mode
+    const transactions = await data.repository.listTransactions(data.workspace.id);
+    const transactionWithArchivedMode = transactions.find(
+      (t) => t.id === transaction.id,
+    );
+    expect(transactionWithArchivedMode?.paymentModeId).toBe(cashMode.id);
+  });
+
+  it("rejects inactive and stale payment mode IDs at the posting boundary", async () => {
+    const data = await fixture();
+    const expense = data.categories.find((category) => category.type === "EXPENSE")!;
+    const cashMode = (await data.repository.listPaymentModes(data.workspace.id))
+      .find((mode) => mode.name === "Cash")!;
+
+    await data.repository.updatePaymentMode({
+      id: cashMode.id,
+      active: false,
+    });
+    const inactiveFixture = journalFixture(
+      data.workspace.id,
+      data.accounts,
+      data.cashAccount.id,
+      expense.id,
+      cashMode.id,
+    );
+    await expect(
+      data.repository.postJournalBatch(inactiveFixture.batch, inactiveFixture.transaction),
+    ).rejects.toThrow(
+      "Payment mode is inactive or no longer available. Refresh entry choices and try again.",
+    );
+
+    const staleFixture = journalFixture(
+      data.workspace.id,
+      data.accounts,
+      data.cashAccount.id,
+      expense.id,
+      "00000000-0000-4000-8000-999999999999",
+    );
+    await expect(
+      data.repository.postJournalBatch(staleFixture.batch, staleFixture.transaction),
+    ).rejects.toThrow(
+      "Payment mode is inactive or no longer available. Refresh entry choices and try again.",
+    );
+  });
+
+  it("rejects creating a payment mode with empty name", async () => {
+    const data = await fixture();
+    await expect(
+      data.repository.createPaymentMode({
+        workspaceId: data.workspace.id,
+        id: "00000000-0000-4000-8000-000000000005",
+        name: "",
+        active: true,
+        createdAt: "2026-01-02T03:04:05.000Z",
+        updatedAt: "2026-01-02T03:04:05.000Z",
+        schemaVersion: 1,
+        source: "test",
+        sync: {
+          revision: 0,
+          originClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          updatedByClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          changeId: "00000000-0000-4000-8000-000000000005",
+          dependsOnChangeIds: [],
+          status: "local-only" as const,
+        },
+      }),
+    ).rejects.toThrow("Payment mode name is required");
+  });
+
+  it("rejects duplicate normalized active payment mode names", async () => {
+    const data = await fixture();
+    await expect(
+      data.repository.createPaymentMode({
+        workspaceId: data.workspace.id,
+        id: "00000000-0000-4000-8000-000000000006",
+        name: "  cAsH ",
+        active: true,
+        createdAt: "2026-01-02T03:04:05.000Z",
+        updatedAt: "2026-01-02T03:04:05.000Z",
+        schemaVersion: 1,
+        source: "test",
+        sync: {
+          revision: 0,
+          originClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          updatedByClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          changeId: "00000000-0000-4000-8000-000000000006",
+          dependsOnChangeIds: [],
+          status: "local-only" as const,
+        },
+      }),
+    ).rejects.toThrow("Payment mode name must be unique");
+  });
+
+  it("migrates payment_modes to name-only records without losing identity or archive state", async () => {
+    const data = await fixture();
+    const mode = (await data.repository.listPaymentModes(data.workspace.id))
+      .find((candidate) => candidate.name === "Cash")!;
+    await data.repository.archivePaymentMode(mode.id, "2026-01-03T03:04:05.000Z");
+
+    const columns = await data.sqlite.getAllAsync<{ name: string }>("PRAGMA table_info(payment_modes)");
+    expect(columns.map((column) => column.name)).not.toContain("code");
+    expect(await data.repository.getSchemaVersion()).toBe(2);
+
+    const row = await data.sqlite.getFirstAsync<{
+      id: string;
+      workspace_id: string;
+      archived_at: string;
+      payload: string;
+    }>("SELECT id, workspace_id, archived_at, payload FROM payment_modes WHERE id = ?", [mode.id]);
+    expect(row?.id).toBe(mode.id);
+    expect(row?.workspace_id).toBe(data.workspace.id);
+    expect(row?.archived_at).toBe("2026-01-03T03:04:05.000Z");
+    expect(JSON.parse(row!.payload)).not.toHaveProperty("code");
   });
 });
 

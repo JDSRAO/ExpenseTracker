@@ -11,6 +11,13 @@ write. `PRAGMA integrity_check` and application invariants are checked before re
 5. Record the new schema version only after all migration SQL succeeds.
 6. Return a typed recoverable error with backup/restore guidance if validation fails.
 
+Schema version 2 removes the payment mode `code` column and removes `code` from serialized
+payment-mode payload JSON. Migration 2 recreates `payment_modes` while copying each row's ID,
+workspace ID, archive timestamp, and remaining payload fields. Payment-mode identity and historical
+transaction `paymentModeId` linkage therefore remain stable. Active payment-mode names are unique
+after normalized case-insensitive comparison; archive and inactive records do not participate in
+new-activity uniqueness checks.
+
 Financial operations insert a transaction and all its journals/postings inside one
 `withTransactionAsync` scope. Triggers reject posting updates/deletes after insertion. Corrections
 use additional rows. The database contains the complete migration history and never auto-resets.

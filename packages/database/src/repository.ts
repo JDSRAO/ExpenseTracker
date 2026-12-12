@@ -44,26 +44,16 @@ import type {
   SqliteValue,
 } from "./types.js";
 
-const PAYMENT_MODES: readonly PaymentMode["code"][] = [
-  "CASH",
+const PAYMENT_MODE_NAMES = [
+  "Cash",
   "UPI",
-  "DEBIT_CARD",
-  "CREDIT_CARD",
-  "NET_BANKING",
-  "BANK_TRANSFER",
-  "DIGITAL_WALLET",
-  "OTHER",
-];
-const PAYMENT_MODE_NAMES: Readonly<Record<PaymentMode["code"], string>> = {
-  CASH: "Cash",
-  UPI: "UPI",
-  DEBIT_CARD: "Debit card",
-  CREDIT_CARD: "Credit card",
-  NET_BANKING: "Net banking",
-  BANK_TRANSFER: "Bank transfer",
-  DIGITAL_WALLET: "Digital wallet",
-  OTHER: "Other",
-};
+  "Debit card",
+  "Credit card",
+  "Net banking",
+  "Bank transfer",
+  "Digital wallet",
+  "Other",
+] as const;
 const CATEGORIES = [
   ["Salary", "INCOME"],
   ["Other income", "INCOME"],
@@ -246,13 +236,29 @@ export class SqliteExpenseRepository implements ExpenseRepository {
   private async insertPaymentMode(paymentMode: PaymentMode): Promise<void> {
     assertDurableRecord(paymentMode);
     if (paymentMode.name.trim().length === 0) throw new ConflictError("Payment mode name is required");
+    if (paymentMode.active) {
+      const existing = await this.listStored<PaymentMode>(
+        "payment_modes",
+        paymentMode.workspaceId,
+        true,
+      );
+      const duplicateName = existing.some(
+        (mode) =>
+          mode.active &&
+          mode.archivedAt === undefined &&
+          mode.name.trim().toLocaleLowerCase() ===
+            paymentMode.name.trim().toLocaleLowerCase(),
+      );
+      if (duplicateName) {
+        throw new ConflictError("Payment mode name must be unique");
+      }
+    }
     await this.database.runAsync(
-      `INSERT INTO payment_modes (id, workspace_id, code, archived_at, payload)
-       VALUES (?, ?, ?, ?, ?)`,
+      `INSERT INTO payment_modes (id, workspace_id, archived_at, payload)
+       VALUES (?, ?, ?, ?)`,
       [
         paymentMode.id,
         paymentMode.workspaceId,
-        paymentMode.code,
         paymentMode.archivedAt ?? null,
         serializeRecord(paymentMode),
       ],
@@ -298,10 +304,9 @@ export class SqliteExpenseRepository implements ExpenseRepository {
       type,
       active: true,
     }));
-    const paymentModes = PAYMENT_MODES.map((code): PaymentMode => ({
+    const paymentModes = PAYMENT_MODE_NAMES.map((name): PaymentMode => ({
       ...this.durable(workspace.id, childrenTimestamp),
-      name: PAYMENT_MODE_NAMES[code],
-      code,
+      name,
       active: true,
     }));
 
@@ -435,7 +440,9 @@ export class SqliteExpenseRepository implements ExpenseRepository {
   }
 
   public listPaymentModes(workspaceId: string, includeArchived = false): Promise<readonly PaymentMode[]> {
-    return this.listStored("payment_modes", workspaceId, includeArchived);
+    return this.listStored<PaymentMode>("payment_modes", workspaceId, includeArchived).then(
+      (modes) => (includeArchived ? modes : modes.filter((mode) => mode.active)),
+    );
   }
 
   public async createAccount(account: Account): Promise<Account> {
@@ -556,12 +563,45 @@ export class SqliteExpenseRepository implements ExpenseRepository {
   }
 
   public async updatePaymentMode(
-    paymentMode: PaymentMode,
+    update: Partial<PaymentMode> & Pick<PaymentMode, "id">,
     operation: "UPSERT" | "ARCHIVE" = "UPSERT",
   ): Promise<PaymentMode> {
     await this.ready();
-    const current = await this.getPaymentMode(paymentMode.id);
-    if (current === null) throw new NotFoundError("payment mode", paymentMode.id);
+    const current = await this.getPaymentMode(update.id);
+    if (current === null) throw new NotFoundError("payment mode", update.id);
+    const paymentMode: PaymentMode = {
+      ...current,
+      ...update,
+      id: current.id,
+      workspaceId: current.workspaceId,
+      createdAt: current.createdAt,
+      updatedAt: this.now(),
+      sync: update.sync ?? {
+        ...current.sync,
+        revision: current.sync.revision + 1,
+        updatedByClientId: this.clientId,
+        changeId: this.id(),
+      },
+    };
+    if (paymentMode.active) {
+      const existing = await this.listStored<PaymentMode>(
+        "payment_modes",
+        current.workspaceId,
+        true,
+      );
+      const nextName = paymentMode.name.trim();
+      if (
+        existing.some(
+          (mode) =>
+            mode.id !== paymentMode.id &&
+            mode.active &&
+            mode.archivedAt === undefined &&
+            mode.name.trim().toLocaleLowerCase() === nextName.toLocaleLowerCase(),
+        )
+      ) {
+        throw new ConflictError("Payment mode name must be unique");
+      }
+    }
     await this.database.withTransactionAsync(async () => {
       await this.updateStored("payment_modes", current, paymentMode);
       await this.logOperation(operation, paymentMode.workspaceId, "payment_mode", paymentMode.id, paymentMode.sync.revision, paymentMode.sync.dependsOnChangeIds);
@@ -631,6 +671,19 @@ export class SqliteExpenseRepository implements ExpenseRepository {
       assertTransaction(transaction);
       if (transaction.workspaceId !== batch.workspaceId || transaction.id !== batch.transactionId) {
         throw new ConflictError("Transaction and journal batch do not match");
+      }
+      if (transaction.paymentModeId !== undefined) {
+        const paymentMode = await this.getPaymentMode(transaction.paymentModeId);
+        if (
+          paymentMode === null ||
+          paymentMode.workspaceId !== transaction.workspaceId ||
+          !paymentMode.active ||
+          paymentMode.archivedAt !== undefined
+        ) {
+          throw new ConflictError(
+            "Payment mode is inactive or no longer available. Refresh entry choices and try again.",
+          );
+        }
       }
     }
     try {

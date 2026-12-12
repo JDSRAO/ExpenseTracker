@@ -18,7 +18,7 @@ Select locally, map explicitly, preview all rows, review errors/duplicates, conf
 Use atomic or idempotent bounded batches as the existing contract permits; keep stable batch/source-row IDs and audit. Acceptance: every input row has an explicit outcome and retries do not duplicate journals.
 
 ## Tasks and dependencies
-1. [001 - Import commit contract](tasks/001-import-commit-contract.md) — depends on account/category mapping availability; prerequisite task files: [001 - Account lifecycle](../../completed/account-management/tasks/001-account-lifecycle.md), [001 - Category lifecycle](../category-management/tasks/001-category-lifecycle.md).
+1. [001 - Import commit contract](tasks/001-import-commit-contract.md) — depends on account/category mapping availability; prerequisite task files: [001 - Account lifecycle](../../completed/account-management/tasks/001-account-lifecycle.md), [001 - Category lifecycle](../../completed/category-management/tasks/001-category-lifecycle.md).
 2. [002 - Guided mobile import](tasks/002-guided-mobile-import.md) — depends on [001 - Import commit contract](tasks/001-import-commit-contract.md); prerequisite task files: [001 - Import commit contract](tasks/001-import-commit-contract.md).
 
 

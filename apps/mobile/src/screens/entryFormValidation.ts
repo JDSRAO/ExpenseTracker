@@ -71,8 +71,12 @@ export function validateEntryForm(
   if (!isAvailable(values.accountId, values.accounts)) {
     errors.account = "Choose an available account.";
   }
-  if (!isAvailable(values.paymentModeId, values.paymentModes)) {
-    errors.paymentMode = "Choose an available payment mode.";
+  const hasActivePaymentMode = values.paymentModes.some(
+    (mode) => mode.id === values.paymentModeId && (mode.active !== false),
+  );
+  if (!hasActivePaymentMode) {
+    errors.paymentMode =
+      "Payment mode is inactive or no longer available. Refresh entry choices and try again.";
   }
 
   return { errors, amountMinor };
@@ -101,7 +105,7 @@ export function classifyEntryRepositoryError(
       return { kind: "field", errors: { category: message } };
     case "Choose an available account.":
       return { kind: "field", errors: { account: message } };
-    case "Choose an available payment mode.":
+    case "Payment mode is inactive or no longer available. Refresh entry choices and try again.":
       return { kind: "field", errors: { paymentMode: message } };
     case "financialDate must use YYYY-MM-DD":
     case "financialDate must be a valid calendar date":
