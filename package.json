@@ -4,9 +4,11 @@
   "packageManager": "pnpm@10.14.0",
   "scripts": {
     "build:mobile-dependencies": "pnpm exec turbo run build --filter=\"@expense/mobile^...\"",
+    "build:apk": "node scripts/build-mobile-apk.mjs",
     "dev": "pnpm run build:mobile-dependencies && pnpm --filter @expense/mobile start",
     "android": "pnpm run build:mobile-dependencies && pnpm --filter @expense/mobile android",
     "ios": "pnpm run build:mobile-dependencies && pnpm --filter @expense/mobile ios",
+    "web": "pnpm --filter @expense/mobile web",
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "lint": "turbo run lint",

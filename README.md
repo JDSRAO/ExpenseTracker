@@ -6,8 +6,9 @@ Native TypeScript workspace backed by local SQLite and an immutable double-entry
 ## Status
 
 The repository delivers a production-quality Phase 1 foundation described in `docs/roadmap.md`.
-Income/expense entry, local workspaces, account balances, dashboard, reports, transaction history,
-CSV export, exact double-entry accounting, backups, and a no-network sync boundary are executable.
+Income/expense entry, card purchases and repayments, local workspaces, account balances, dashboard,
+reports, transaction history, CSV export, exact double-entry accounting, backups, and a no-network
+sync boundary are executable.
 The plan's advanced workflows are retained as tested packages or contracts where a complete,
 reviewable mobile workflow is not yet connected; the roadmap identifies each status rather than
 presenting a placeholder control as complete.
@@ -29,7 +30,9 @@ pnpm test:accounting
 pnpm dev
 pnpm android
 pnpm ios
+pnpm web
 pnpm build
+pnpm build:apk
 ```
 
 `pnpm dev` starts Expo Go with an ngrok tunnel. Scan the newly generated QR code each time.

@@ -18,7 +18,7 @@ Set billing dates/limit/minimum policy, generate and review statement snapshot, 
 No duplicate mutable card balance. Confirm reminder timing and statement snapshot semantics before implementation. Acceptance: old snapshots are immutable and all charges reconcile to linked liability.
 
 ## Tasks and dependencies
-1. [001 - Card statement contract](tasks/001-card-statement-contract.md) — depends on basic card purchase/repayment; prerequisite task files: [002 - Card entry and history](../basic-card-purchase-repayment/tasks/002-card-entry-and-history.md).
+1. [001 - Card statement contract](tasks/001-card-statement-contract.md) — depends on basic card purchase/repayment; prerequisite task files: [002 - Card entry and history](../../completed/basic-card-purchase-repayment/tasks/002-card-entry-and-history.md).
 2. [002 - Statement and reminder UX](tasks/002-statement-reminder-ux.md) — depends on [001 - Card statement contract](tasks/001-card-statement-contract.md) and approved reminder policy; prerequisite task files: [001 - Card statement contract](tasks/001-card-statement-contract.md).
 
 

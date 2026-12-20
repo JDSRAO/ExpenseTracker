@@ -10,7 +10,7 @@ Add durable card-cycle/statement records and implement calculations using linked
 ## Dependencies and files to inspect
 Depends on `basic-card-purchase-repayment`. Inspect `packages/domain/src/models.ts`, `packages/ledger/src/builders.ts`, migrations, card tests, and roadmap.
 
-**Prerequisite task files:** [002 - Card entry and history](../../basic-card-purchase-repayment/tasks/002-card-entry-and-history.md).
+**Prerequisite task files:** [002 - Card entry and history](../../../completed/basic-card-purchase-repayment/tasks/002-card-entry-and-history.md).
 
 ## Outcomes and invariants
 Define statement generation/cycle boundaries, immutable balance snapshot, minimum-payment rules, interest and late-fee entries. Resolve month-end and late-posting behavior before coding. Card balance remains ledger-derived.

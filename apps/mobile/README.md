@@ -8,6 +8,7 @@ Expo/React Native TypeScript shell for the offline-first Expense Tracker.
 pnpm dev
 pnpm android
 pnpm ios
+pnpm web
 ```
 
 Run these commands from the workspace root. They build the mobile app's workspace package

@@ -8,6 +8,7 @@ node_modules/
 .expo-shared/
 dist/
 build/
+.docker-output/
 coverage/
 .cache/
 *.tsbuildinfo

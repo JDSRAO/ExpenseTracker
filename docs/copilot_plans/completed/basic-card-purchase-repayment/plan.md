@@ -9,7 +9,9 @@ Record card purchases and repayments against a linked liability without charging
 Include card-account selection, purchase/repayment entry, history, and basic outstanding/available credit. Exclude statements, due reminders, interest, and late-fee UI.
 
 ## Current behavior and architecture
-Ledger builders support card purchase and repayment; domain has `CreditCard`. Mobile fast entry is income/expense only and no card workflow is present. Reuse `@expense/ledger` and SQLite repository; do not copy card balances.
+The mobile fast-entry workflow supports card purchases and repayments, backed by the `@expense/ledger`
+builders and SQLite repository. Card metadata is linked to a credit-card liability account, while
+card balances and available credit derive from ledger postings rather than copied mutable balances.
 
 ## Flow, invariants, and risks
 Purchases select expense allocations and linked liability; repayments select funding account and amount. Validate available card and supported outstanding limit. Risk: card/account relationship drift or duplicate expense on repayment.
