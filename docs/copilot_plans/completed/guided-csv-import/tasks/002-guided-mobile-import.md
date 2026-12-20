@@ -1,6 +1,6 @@
 # Guided mobile import
 
-**Status:** pending
+**Status:** done
 
 **Plan:** [Guided CSV import](../plan.md)
 

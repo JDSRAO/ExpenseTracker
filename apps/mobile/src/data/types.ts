@@ -5,6 +5,14 @@ import type {
   UserAccountType,
 } from "@expense/domain";
 import type { JournalEntry } from "@expense/ledger";
+import type {
+  CsvImportConfiguration,
+  CsvParseResult,
+  ImportValidationSummary,
+  ImportAuditContext,
+  ImportDuplicateDecision,
+} from "@expense/import-export";
+import type { ImportCommitResult } from "@expense/database";
 
 export type TransactionType =
   | "expense"
@@ -308,4 +316,11 @@ export type FinanceRepository = {
   archivePaymentMode(id: string): Promise<void>;
   reports(workspaceId: string): Promise<readonly ReportView[]>;
   exportTransactionsCsv(workspaceId: string): Promise<string>;
+  commitCsvImport(input: {
+    readonly csv: CsvParseResult;
+    readonly summary: ImportValidationSummary;
+    readonly configuration: CsvImportConfiguration;
+    readonly context: ImportAuditContext;
+    readonly duplicateDecisions: Readonly<Record<string, ImportDuplicateDecision>>;
+  }): Promise<ImportCommitResult>;
 };

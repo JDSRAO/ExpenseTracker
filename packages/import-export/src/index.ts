@@ -256,6 +256,76 @@ export interface RetrySafeImportBatch {
   readonly rows: readonly ValidatedImportRow[];
 }
 
+export type ImportCommitOutcome = "imported" | "rejected" | "duplicate" | "skipped";
+export type ImportDuplicateDecision = "SKIP" | "IMPORT_AS_NEW";
+
+export interface ImportCommitRow {
+  readonly sourceRowNumber: number;
+  readonly sourceRowId: string;
+  readonly fingerprint?: string;
+  readonly rawValues?: Readonly<Record<string, string>>;
+  readonly issues?: readonly ImportIssue[];
+  readonly outcome?: ImportCommitOutcome;
+  readonly duplicateDecision?: ImportDuplicateDecision;
+}
+
+export interface ImportCommitRequest {
+  readonly batchId: string;
+  readonly workspaceId: string;
+  readonly source: string;
+  readonly mappings: readonly (ColumnMapping | ConstantMapping)[];
+  readonly rows: readonly ImportCommitRow[];
+  readonly maxRowsPerBatch?: number;
+}
+
+export function createImportCommitRequest(
+  summary: ImportValidationSummary,
+  context: ImportAuditContext,
+  configuration: CsvImportConfiguration,
+  existingFingerprints: ReadonlySet<string> = new Set<string>(),
+): ImportCommitRequest {
+  const rows: ImportCommitRow[] = [];
+  for (const row of summary.validRows) {
+    const duplicate = existingFingerprints.has(row.duplicateFingerprint);
+    rows.push({
+      sourceRowNumber: row.sourceRowNumber,
+      sourceRowId: row.sourceRowId,
+      fingerprint: row.duplicateFingerprint,
+      ...(duplicate ? { outcome: "duplicate" as const, duplicateDecision: "SKIP" as const } : {}),
+    });
+  }
+  for (const row of summary.rejectedRows) {
+    rows.push({
+      sourceRowNumber: row.sourceRowNumber,
+      sourceRowId: row.sourceRowId,
+      rawValues: row.rawValues,
+      issues: row.issues,
+      outcome: "rejected",
+    });
+  }
+  for (const row of summary.duplicateRows) {
+    rows.push({
+      sourceRowNumber: row.sourceRowNumber,
+      sourceRowId: row.sourceRowId,
+      rawValues: row.rawValues,
+      issues: row.issues,
+      outcome: "duplicate",
+      duplicateDecision: "SKIP",
+    });
+  }
+  const mappings: (ColumnMapping | ConstantMapping)[] = [
+    ...configuration.columns,
+    ...(configuration.constants ?? []),
+  ];
+  return {
+    batchId: summary.batchId,
+    workspaceId: context.workspaceId,
+    source: context.source,
+    mappings,
+    rows,
+  };
+}
+
 export function createRetrySafeImportBatches(
   summary: ImportValidationSummary,
   maxRowsPerBatch = 100,

@@ -66,6 +66,11 @@ export function SettingsScreen(): React.JSX.Element {
             Share a CSV of this workspace's persisted transaction records.
           </AppText>
           <Button
+            label="Import transactions from CSV"
+            variant="secondary"
+            onPress={() => navigation.navigate("GuidedCsvImport")}
+          />
+          <Button
             label="Export transactions as CSV"
             busy={exporting}
             variant="secondary"

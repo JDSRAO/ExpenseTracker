@@ -37,6 +37,10 @@ import type {
   BackupContents,
   BackupSnapshot,
   ExpenseRepository,
+  ImportBatchAudit,
+  ImportCommitRequest,
+  ImportCommitResult,
+  ImportRowAudit,
   NewWorkspace,
   OperationRecord,
   PostJournalResult,
@@ -746,6 +750,239 @@ export class SqliteExpenseRepository implements ExpenseRepository {
     });
   }
 
+  public async commitImportBatch(request: ImportCommitRequest): Promise<ImportCommitResult> {
+    await this.ready();
+    if (!request.batchId.trim()) throw new ConflictError("Import batchId is required");
+    if (!request.workspaceId.trim()) throw new ConflictError("Import workspaceId is required");
+    if (request.rows.length === 0) throw new ConflictError("Import batch must contain at least one source row");
+    const maxRows = request.maxRowsPerBatch ?? 100;
+    if (!Number.isSafeInteger(maxRows) || maxRows < 1 || maxRows > 100) {
+      throw new ConflictError("Import batch size must be between 1 and 100 rows");
+    }
+    if (request.rows.length > maxRows) {
+      throw new ConflictError(`Import batch exceeds the bounded maximum of ${maxRows} rows`);
+    }
+    const sourceRowIds = new Set<string>();
+    for (const row of request.rows) {
+      if (!row.sourceRowId.trim()) throw new ConflictError("Every import row requires a stable sourceRowId");
+      if (sourceRowIds.has(row.sourceRowId)) throw new ConflictError(`Duplicate sourceRowId ${row.sourceRowId}`);
+      sourceRowIds.add(row.sourceRowId);
+    }
+
+    const now = this.now();
+    const payload = canonicalJson({
+      batchId: request.batchId,
+      workspaceId: request.workspaceId,
+      source: request.source,
+      mappings: request.mappings,
+      rows: request.rows,
+    });
+    let retryCount = 0;
+    const existingBatchRow = await this.database.getFirstAsync(
+      "SELECT status, retry_count, payload FROM import_batches WHERE id = ?",
+      [request.batchId],
+    );
+    if (existingBatchRow !== null) {
+      const existingWorkspace = await this.database.getFirstAsync(
+        "SELECT workspace_id FROM import_batches WHERE id = ?",
+        [request.batchId],
+      );
+      if (String(existingWorkspace?.["workspace_id"]) !== request.workspaceId) {
+        throw new IdempotencyConflictError("Import batchId belongs to a different workspace");
+      }
+      if (String(existingBatchRow["payload"]) !== payload) {
+        throw new IdempotencyConflictError("Import batchId was already used for different data");
+      }
+      retryCount = Number(existingBatchRow["retry_count"]) + 1;
+    }
+
+    await this.database.withTransactionAsync(async () => {
+      if (existingBatchRow === null) {
+        await this.database.runAsync(
+          `INSERT INTO import_batches
+           (id, workspace_id, source, status, mappings, retry_count, last_error, created_at, updated_at, payload)
+           VALUES (?, ?, ?, 'pending', ?, 0, NULL, ?, ?, ?)`,
+          [request.batchId, request.workspaceId, request.source, canonicalJson(request.mappings), now, now, payload],
+        );
+      } else {
+        await this.database.runAsync(
+          "UPDATE import_batches SET status = 'pending', retry_count = ?, updated_at = ?, last_error = NULL WHERE id = ?",
+          [retryCount, now, request.batchId],
+        );
+      }
+
+      for (const row of request.rows) {
+        const existingRow = await this.database.getFirstAsync(
+          "SELECT source_row_id, outcome FROM import_rows WHERE source_row_id = ?",
+          [row.sourceRowId],
+        );
+        if (existingRow !== null) continue;
+        const explicit = row.outcome?.toLowerCase();
+        const outcome = explicit === "rejected" || explicit === "skipped" || explicit === "duplicate"
+          ? explicit
+          : row.journalBatch === undefined
+            ? "skipped"
+            : "pending";
+        await this.database.runAsync(
+          `INSERT INTO import_rows
+           (batch_id, source_row_id, workspace_id, source_row_number, fingerprint, outcome,
+            validation_payload, journal_batch_id, transaction_id, attempt_count, last_error, created_at, updated_at, payload)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, ?, ?, ?)`,
+          [
+            request.batchId,
+            row.sourceRowId,
+            request.workspaceId,
+            row.sourceRowNumber,
+            row.fingerprint ?? null,
+            outcome,
+            canonicalJson(row.issues ?? []),
+            row.journalBatch?.id ?? null,
+            row.transaction?.id ?? null,
+            now,
+            now,
+            canonicalJson(row),
+          ],
+        );
+      }
+    });
+
+    const seenFingerprints = new Set<string>();
+    let failedRows = 0;
+    let batchFailedError: string | undefined;
+    for (const row of request.rows) {
+      const explicit = row.outcome?.toLowerCase();
+      if (explicit === "rejected" || explicit === "skipped" || explicit === "duplicate") continue;
+
+      if (row.journalBatch === undefined) continue;
+      if (row.fingerprint !== undefined && seenFingerprints.has(row.fingerprint)) {
+        await this.database.runAsync(
+          "UPDATE import_rows SET outcome = 'duplicate', updated_at = ?, attempt_count = attempt_count + 1 WHERE source_row_id = ?",
+          [this.now(), row.sourceRowId],
+        );
+        continue;
+      }
+
+      if (row.fingerprint !== undefined) {
+        const alreadyImported = await this.database.getFirstAsync(
+          "SELECT source_row_id FROM import_rows WHERE workspace_id = ? AND fingerprint = ? AND outcome = 'imported' AND source_row_id != ?",
+          [request.workspaceId, row.fingerprint, row.sourceRowId],
+        );
+        if (alreadyImported !== null && row.duplicateDecision !== "IMPORT_AS_NEW") {
+          await this.database.runAsync(
+            "UPDATE import_rows SET outcome = 'duplicate', updated_at = ?, attempt_count = attempt_count + 1 WHERE source_row_id = ?",
+            [this.now(), row.sourceRowId],
+          );
+          seenFingerprints.add(row.fingerprint);
+          continue;
+        }
+      }
+
+      await this.database.runAsync(
+        "UPDATE import_rows SET outcome = 'pending', attempt_count = attempt_count + 1, updated_at = ? WHERE source_row_id = ?",
+        [this.now(), row.sourceRowId],
+      );
+      try {
+        await this.postJournalBatch(row.journalBatch, row.transaction);
+        await this.database.runAsync(
+          "UPDATE import_rows SET outcome = 'imported', last_error = NULL, updated_at = ? WHERE source_row_id = ?",
+          [this.now(), row.sourceRowId],
+        );
+        if (row.fingerprint !== undefined) seenFingerprints.add(row.fingerprint);
+      } catch (error) {
+        failedRows += 1;
+        const failureMessage = error instanceof Error ? error.message : "Import journal could not be posted";
+        batchFailedError = failureMessage;
+        await this.database.withTransactionAsync(async () => {
+          await this.database.runAsync(
+            "UPDATE import_rows SET outcome = 'failed', last_error = ?, updated_at = ? WHERE source_row_id = ?",
+            [failureMessage, this.now(), row.sourceRowId],
+          );
+          await this.database.runAsync(
+            "UPDATE import_batches SET status = 'failed', last_error = ?, updated_at = ? WHERE id = ?",
+            [failureMessage, this.now(), request.batchId],
+          );
+        });
+        break;
+      }
+    }
+
+    if (batchFailedError === undefined) {
+      await this.database.runAsync(
+        "UPDATE import_batches SET status = 'committed', last_error = NULL, updated_at = ? WHERE id = ?",
+        [this.now(), request.batchId],
+      );
+    }
+
+    const rows = await this.listImportRows(request.batchId);
+    const batch = await this.getImportBatch(request.batchId);
+    if (batch === null) throw new StorageError("The import audit batch could not be loaded");
+    return {
+      batch,
+      rows,
+      importedRows: rows.filter((row) => row.outcome === "imported").length,
+      rejectedRows: rows.filter((row) => row.outcome === "rejected").length,
+      duplicateRows: rows.filter((row) => row.outcome === "duplicate").length,
+      skippedRows: rows.filter((row) => row.outcome === "skipped").length,
+      failedRows,
+    };
+  }
+
+  public commitImport(request: ImportCommitRequest): Promise<ImportCommitResult> {
+    return this.commitImportBatch(request);
+  }
+
+  public async getImportBatch(batchId: string): Promise<ImportBatchAudit | null> {
+    await this.ready();
+    const row = await this.database.getFirstAsync(
+      `SELECT id, workspace_id, source, status, mappings, retry_count, last_error, created_at, updated_at
+       FROM import_batches WHERE id = ?`,
+      [batchId],
+    );
+    if (row === null) return null;
+    return {
+      id: String(row["id"]),
+      workspaceId: String(row["workspace_id"]),
+      source: String(row["source"]),
+      status: String(row["status"]) as ImportBatchAudit["status"],
+      mappings: JSON.parse(String(row["mappings"])) as ImportBatchAudit["mappings"],
+      retryCount: Number(row["retry_count"]),
+      ...(row["last_error"] === null ? {} : { lastError: String(row["last_error"]) }),
+      createdAt: String(row["created_at"]),
+      updatedAt: String(row["updated_at"]),
+    };
+  }
+
+  public async listImportRows(batchId: string): Promise<readonly ImportRowAudit[]> {
+    await this.ready();
+    const rows = await this.database.getAllAsync(
+      `SELECT batch_id, workspace_id, source_row_number, source_row_id, fingerprint, outcome,
+              validation_payload, journal_batch_id, transaction_id, attempt_count, last_error,
+              created_at, updated_at, payload
+       FROM import_rows WHERE batch_id = ? ORDER BY source_row_number, rowid`,
+      [batchId],
+    );
+    return rows.map((row): ImportRowAudit => {
+      const issues = JSON.parse(String(row["validation_payload"])) as readonly ImportRowAudit["issues"][number][];
+      const payload = JSON.parse(String(row["payload"])) as { rawValues?: Readonly<Record<string, string>> };
+      return {
+        batchId: String(row["batch_id"]),
+        workspaceId: String(row["workspace_id"]),
+        sourceRowNumber: Number(row["source_row_number"]),
+        sourceRowId: String(row["source_row_id"]),
+        ...(row["fingerprint"] === null ? {} : { fingerprint: String(row["fingerprint"]) }),
+        outcome: String(row["outcome"]) as ImportRowAudit["outcome"],
+        rawValues: payload.rawValues ?? {},
+        issues,
+        ...(row["journal_batch_id"] === null ? {} : { journalBatchId: String(row["journal_batch_id"]) }),
+        ...(row["transaction_id"] === null ? {} : { transactionId: String(row["transaction_id"]) }),
+        attemptCount: Number(row["attempt_count"]),
+        ...(row["last_error"] === null ? {} : { lastError: String(row["last_error"]) }),
+        createdAt: String(row["created_at"]),
+        updatedAt: String(row["updated_at"]),
+      };
+    });
+  }
+
   public async postJournalBatch(batch: JournalBatch, transaction?: Transaction): Promise<PostJournalResult> {
     await this.ready();
     const existing = await this.getJournalBatch(batch.id);
@@ -1090,6 +1327,13 @@ export class SqliteExpenseRepository implements ExpenseRepository {
     const operationRows = await Promise.all(
       workspaces.map((workspace) => this.listOperationLog(workspace.id)),
     );
+    const importBatchRows = await this.database.getAllAsync<{ id: string }>(
+      "SELECT id FROM import_batches ORDER BY created_at, id",
+    );
+    const importBatches = await Promise.all(importBatchRows.map((row) => this.getImportBatch(String(row.id))));
+    const importRows = await Promise.all(
+      importBatchRows.map((row) => this.listImportRows(String(row.id))),
+    );
     return {
       workspaces,
       accounts: tables[0],
@@ -1100,6 +1344,8 @@ export class SqliteExpenseRepository implements ExpenseRepository {
       journalBatches: tables[5],
       entries: tables[6],
       operationLog: operationRows.flat(),
+      importBatches: importBatches.filter((batch): batch is ImportBatchAudit => batch !== null),
+      importRows: importRows.flat(),
     };
   }
 
@@ -1206,6 +1452,8 @@ export class SqliteExpenseRepository implements ExpenseRepository {
       await suspendImmutableLedger(this.database);
       try {
         for (const table of [
+          "import_rows",
+          "import_batches",
           "journal_postings",
           "journal_entries",
           "journal_batches",
@@ -1251,6 +1499,50 @@ export class SqliteExpenseRepository implements ExpenseRepository {
               );
             }
           }
+        }
+        for (const batch of staged.contents.importBatches ?? []) {
+          await this.database.runAsync(
+            `INSERT INTO import_batches
+             (id, workspace_id, source, status, mappings, retry_count, last_error, created_at, updated_at, payload)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              batch.id,
+              batch.workspaceId,
+              batch.source,
+              batch.status,
+              canonicalJson(batch.mappings),
+              batch.retryCount,
+              batch.lastError ?? null,
+              batch.createdAt,
+              batch.updatedAt,
+              canonicalJson(batch),
+            ],
+          );
+        }
+        for (const row of staged.contents.importRows ?? []) {
+          await this.database.runAsync(
+            `INSERT INTO import_rows
+             (batch_id, source_row_id, workspace_id, source_row_number, fingerprint, outcome,
+              validation_payload, journal_batch_id, transaction_id, attempt_count, last_error,
+              created_at, updated_at, payload)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              row.batchId,
+              row.sourceRowId,
+              row.workspaceId,
+              row.sourceRowNumber,
+              row.fingerprint ?? null,
+              row.outcome,
+              canonicalJson(row.issues),
+              row.journalBatchId ?? null,
+              row.transactionId ?? null,
+              row.attemptCount,
+              row.lastError ?? null,
+              row.createdAt,
+              row.updatedAt,
+              canonicalJson(row),
+            ],
+          );
         }
         for (const operation of staged.contents.operationLog) {
           await this.database.runAsync(

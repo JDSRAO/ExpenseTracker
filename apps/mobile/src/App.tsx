@@ -21,6 +21,7 @@ import { SettingsScreen } from "./screens/SettingsScreen";
 import { PaymentModesScreen } from "./screens/PaymentModesScreen";
 import { TransactionDetailScreen } from "./screens/TransactionDetailScreen";
 import { TransactionsScreen } from "./screens/TransactionsScreen";
+import { GuidedCsvImportScreen } from "./screens/GuidedCsvImportScreen";
 import { FinanceProvider, useFinance } from "./state/FinanceProvider";
 
 const Tab = createBottomTabNavigator<TabsParamList>();
@@ -231,6 +232,11 @@ function AppNavigation(): React.JSX.Element {
           name="PaymentModes"
           component={PaymentModesScreen}
           options={{ title: "Manage payment modes" }}
+        />
+        <Stack.Screen
+          name="GuidedCsvImport"
+          component={GuidedCsvImportScreen}
+          options={{ title: "Import CSV", presentation: "modal" }}
         />
       </Stack.Navigator>
     </NavigationContainer>

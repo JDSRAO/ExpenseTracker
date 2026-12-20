@@ -14,8 +14,21 @@ import {
   type SqliteRow,
   type SqliteRunResult,
   type SqliteValue,
+  type ImportCommitRequest,
+  type ImportCommitResult,
+  type ImportCommitRow,
 } from "@expense/database";
-import { exportCsv } from "@expense/import-export";
+import {
+  createImportCommitRequest,
+  exportCsv,
+  validateCsvImport,
+  type CsvImportConfiguration,
+  type CsvParseResult,
+  type ImportAuditContext,
+  type ImportDuplicateDecision,
+  type ImportValidationSummary,
+  type ValidatedImportRow,
+} from "@expense/import-export";
 import {
   activeOpeningBalanceEntries,
   buildCorrectionBatch,
@@ -1622,6 +1635,264 @@ export class SqliteFinanceRepository implements FinanceRepository {
         : ("available" as const),
       highlights: highlights(report),
     }));
+  }
+
+  async commitCsvImport(input: {
+    readonly csv: CsvParseResult;
+    readonly summary: ImportValidationSummary;
+    readonly configuration: CsvImportConfiguration;
+    readonly context: ImportAuditContext;
+    readonly duplicateDecisions: Readonly<Record<string, ImportDuplicateDecision>>;
+  }): Promise<ImportCommitResult> {
+    const repository = await this.expenseRepository();
+    const [workspace, accounts, categories, paymentModes] = await Promise.all([
+      repository.getWorkspace(input.context.workspaceId),
+      repository.listAccounts(input.context.workspaceId, true),
+      repository.listCategories(input.context.workspaceId, true),
+      repository.listPaymentModes(input.context.workspaceId, true),
+    ]);
+    if (workspace === null) throw new Error("Workspace could not be found.");
+
+    const timestamp = new Date().toISOString();
+    const buildPreparedRow = (row: ValidatedImportRow) => {
+      const account = accounts.find((item) => item.id === row.accountId);
+      const category = categories.find((item) => item.id === row.categoryId);
+      if (account === undefined || !account.active)
+        throw new Error(`Account is unavailable for row ${row.sourceRowNumber}.`);
+      if (category === undefined || !category.active)
+        throw new Error(`Category is unavailable for row ${row.sourceRowNumber}.`);
+      if (row.amount.currency !== account.currency)
+        throw new Error(`Row ${row.sourceRowNumber} currency must match the selected account currency.`);
+      if (!Number.isSafeInteger(row.amount.amountMinor) || row.amount.amountMinor === 0)
+        throw new Error(`Row ${row.sourceRowNumber} has an invalid amount.`);
+
+      const positive = row.amount.amountMinor > 0;
+      if (positive && category.type !== "INCOME")
+        throw new Error(`Row ${row.sourceRowNumber} has a positive amount but an expense category.`);
+      if (!positive && category.type !== "EXPENSE")
+        throw new Error(`Row ${row.sourceRowNumber} has a negative amount but an income category.`);
+
+      if (row.paymentModeId !== undefined &&
+        !paymentModes.some((item) => item.id === row.paymentModeId && item.active))
+        throw new Error(`Payment mode is unavailable for row ${row.sourceRowNumber}.`);
+
+      const transactionId = stableUuid(row.sourceRowId);
+      const batchId = stableUuid(`${row.sourceRowId}:batch`);
+      const idempotencyKey = `csv-import:${row.sourceRowId}`;
+      const amountMinor = Math.abs(row.amount.amountMinor);
+      const amount: Money = {
+        amountMinor,
+        currency: row.amount.currency,
+        scale: row.amount.scale,
+      };
+      const context: LedgerBuildContext = {
+        workspaceId: input.context.workspaceId,
+        reportingCurrency: workspace.reportingCurrency,
+        financialDate: row.financialDate,
+        postedAt: timestamp,
+        clientId: this.clientId,
+        source: "mobile-csv-import",
+        correlationId: transactionId,
+        id: () => Crypto.randomUUID(),
+      };
+      const entry = positive
+        ? buildIncomeEntry(context, accounts, {
+            transactionId,
+            memo: row.description,
+            receivingAccountId: account.id,
+            amount,
+            allocations: [{
+              categoryAccountId: category.id,
+              amount,
+            }],
+            rates: {},
+          })
+        : buildExpenseEntry(context, accounts, {
+            transactionId,
+            memo: row.description,
+            payingAccountId: account.id,
+            amount,
+            allocations: [{
+              categoryAccountId: category.id,
+              amount,
+            }],
+            rates: {},
+          });
+      const transaction: Transaction = {
+        ...durable(
+          input.context.workspaceId,
+          transactionId,
+          timestamp,
+          this.clientId,
+          "mobile-csv-import",
+          batchId,
+        ),
+        type: positive ? "INCOME" : "EXPENSE",
+        financialDate: row.financialDate,
+        description: row.description,
+        amount,
+        ...(row.paymentModeId === undefined ? {} : { paymentModeId: row.paymentModeId }),
+        accountId: account.id,
+        splits: [{
+          ...durable(
+            input.context.workspaceId,
+            stableUuid(`${row.sourceRowId}:split:${category.id}`),
+            timestamp,
+            this.clientId,
+            "mobile-csv-import",
+            transactionId,
+          ),
+          categoryId: category.id,
+          categoryType: category.type,
+          amount,
+        }],
+        journalEntryIds: [entry.id],
+        idempotencyKey,
+      };
+      const batch: JournalBatch = {
+        ...durable(
+          input.context.workspaceId,
+          batchId,
+          timestamp,
+          this.clientId,
+          "mobile-csv-import",
+          transactionId,
+        ),
+        transactionId,
+        entries: [entry],
+        idempotencyKey,
+      };
+      return { transaction, journalBatch: batch };
+    };
+
+    const request = createImportCommitRequest(
+      input.summary,
+      input.context,
+      input.configuration,
+    );
+    const preparedRows: ImportCommitRow[] = [];
+
+    for (const row of input.summary.validRows) {
+      try {
+        const prepared = buildPreparedRow(row);
+        preparedRows.push({
+          sourceRowNumber: row.sourceRowNumber,
+          sourceRowId: row.sourceRowId,
+          fingerprint: row.duplicateFingerprint,
+          duplicateDecision: input.duplicateDecisions["*"] ?? "SKIP",
+          transaction: prepared.transaction,
+          journalBatch: prepared.journalBatch,
+        });
+      } catch (cause) {
+        preparedRows.push({
+          sourceRowNumber: row.sourceRowNumber,
+          sourceRowId: row.sourceRowId,
+          fingerprint: row.duplicateFingerprint,
+          rawValues: {},
+          issues: [{
+            code: "ROW_NOT_POSTABLE",
+            message: cause instanceof Error ? cause.message : "Row could not be prepared",
+            severity: "error",
+          }],
+          outcome: "rejected",
+        });
+      }
+    }
+
+    for (const row of input.summary.rejectedRows) {
+      preparedRows.push({
+        sourceRowNumber: row.sourceRowNumber,
+        sourceRowId: row.sourceRowId,
+        rawValues: row.rawValues,
+        issues: row.issues,
+        outcome: "rejected",
+      });
+    }
+
+    for (const row of input.summary.duplicateRows) {
+      const decision = input.duplicateDecisions[row.sourceRowId] ?? "SKIP";
+      if (decision === "IMPORT_AS_NEW") {
+        const index = input.csv.rowNumbers.indexOf(row.sourceRowNumber);
+        if (index >= 0) {
+          const isolated = {
+            headers: input.csv.headers,
+            rows: [input.csv.rows[index]!],
+            rowNumbers: [row.sourceRowNumber],
+            delimiter: input.csv.delimiter,
+            bomRemoved: input.csv.bomRemoved,
+          };
+          const isolatedSummary = validateCsvImport(
+            isolated,
+            input.configuration,
+            input.context,
+          );
+          const candidate = isolatedSummary.validRows[0];
+          if (candidate !== undefined) {
+            try {
+              const prepared = buildPreparedRow(candidate);
+              preparedRows.push({
+                sourceRowNumber: candidate.sourceRowNumber,
+                sourceRowId: candidate.sourceRowId,
+                fingerprint: candidate.duplicateFingerprint,
+                rawValues: row.rawValues,
+                duplicateDecision: "IMPORT_AS_NEW",
+                transaction: prepared.transaction,
+                journalBatch: prepared.journalBatch,
+              });
+              continue;
+            } catch (cause) {
+              preparedRows.push({
+                sourceRowNumber: row.sourceRowNumber,
+                sourceRowId: row.sourceRowId,
+                rawValues: row.rawValues,
+                issues: [{
+                  code: "ROW_NOT_POSTABLE",
+                  message: cause instanceof Error ? cause.message : "Duplicate could not be imported",
+                  severity: "error",
+                }],
+                outcome: "rejected",
+              });
+              continue;
+            }
+          }
+        }
+      }
+      preparedRows.push({
+        sourceRowNumber: row.sourceRowNumber,
+        sourceRowId: row.sourceRowId,
+        rawValues: row.rawValues,
+        issues: row.issues,
+        outcome: "duplicate",
+        duplicateDecision: decision,
+      });
+    }
+
+    const commitRequest: ImportCommitRequest = {
+      batchId: input.summary.batchId,
+      workspaceId: input.context.workspaceId,
+      source: input.context.source,
+      mappings: request.mappings.map((mapping) =>
+        "sourceColumn" in mapping
+          ? {
+              sourceColumn: mapping.sourceColumn,
+              target: mapping.target,
+              ...("value" in mapping && typeof mapping.value === "string"
+                ? { value: mapping.value }
+                : {}),
+            }
+          : {
+              sourceColumn: "",
+              target: mapping.target,
+              value: mapping.value,
+            },
+      ),
+      rows: preparedRows,
+      maxRowsPerBatch: 100,
+    };
+    if (commitRequest.rows.length > 100) {
+      throw new Error("CSV batches are limited to 100 source rows. Split the file and retry.");
+    }
+    return repository.commitImportBatch(commitRequest);
   }
 
   async exportTransactionsCsv(workspaceId: string): Promise<string> {

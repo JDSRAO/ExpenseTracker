@@ -41,6 +41,83 @@ export interface PostJournalResult {
   readonly batchId: string;
 }
 
+export type ImportAuditStatus = "pending" | "committed" | "failed";
+export type ImportRowOutcome = "pending" | "imported" | "rejected" | "duplicate" | "skipped" | "failed";
+export type ImportDuplicateDecision = "SKIP" | "IMPORT_AS_NEW";
+
+export interface ImportIssueAudit {
+  readonly code: string;
+  readonly message: string;
+  readonly column?: string;
+  readonly severity: "error" | "warning";
+}
+
+export interface ImportMapping {
+  readonly sourceColumn: string;
+  readonly target: string;
+  readonly value?: string;
+}
+
+export interface ImportCommitRow {
+  readonly sourceRowNumber: number;
+  readonly sourceRowId: string;
+  readonly fingerprint?: string;
+  readonly rawValues?: Readonly<Record<string, string>>;
+  readonly issues?: readonly ImportIssueAudit[];
+  readonly outcome?: ImportRowOutcome;
+  readonly duplicateDecision?: ImportDuplicateDecision;
+  readonly transaction?: Transaction;
+  readonly journalBatch?: JournalBatch;
+}
+
+export interface ImportCommitRequest {
+  readonly batchId: string;
+  readonly workspaceId: string;
+  readonly source: string;
+  readonly mappings: readonly ImportMapping[];
+  readonly rows: readonly ImportCommitRow[];
+  readonly maxRowsPerBatch?: number;
+}
+
+export interface ImportRowAudit {
+  readonly batchId: string;
+  readonly workspaceId: string;
+  readonly sourceRowNumber: number;
+  readonly sourceRowId: string;
+  readonly fingerprint?: string;
+  readonly outcome: ImportRowOutcome;
+  readonly rawValues: Readonly<Record<string, string>>;
+  readonly issues: readonly ImportIssueAudit[];
+  readonly journalBatchId?: string;
+  readonly transactionId?: string;
+  readonly attemptCount: number;
+  readonly lastError?: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface ImportBatchAudit {
+  readonly id: string;
+  readonly workspaceId: string;
+  readonly source: string;
+  readonly status: ImportAuditStatus;
+  readonly mappings: readonly ImportMapping[];
+  readonly retryCount: number;
+  readonly lastError?: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface ImportCommitResult {
+  readonly batch: ImportBatchAudit;
+  readonly rows: readonly ImportRowAudit[];
+  readonly importedRows: number;
+  readonly rejectedRows: number;
+  readonly duplicateRows: number;
+  readonly skippedRows: number;
+  readonly failedRows: number;
+}
+
 export interface AccountActivity {
   readonly accountId: string;
   readonly entryId: string;
@@ -72,6 +149,8 @@ export interface BackupContents {
   readonly journalBatches: readonly JournalBatch[];
   readonly entries: readonly JournalEntry[];
   readonly operationLog: readonly OperationRecord[];
+  readonly importBatches?: readonly ImportBatchAudit[];
+  readonly importRows?: readonly ImportRowAudit[];
 }
 
 export interface BackupSnapshot {
@@ -137,6 +216,10 @@ export interface ExpenseRepository {
   archivePaymentMode(id: string, archivedAt: string): Promise<void>;
 
   postJournalBatch(batch: JournalBatch, transaction?: Transaction): Promise<PostJournalResult>;
+  commitImportBatch(request: ImportCommitRequest): Promise<ImportCommitResult>;
+  commitImport(request: ImportCommitRequest): Promise<ImportCommitResult>;
+  getImportBatch(batchId: string): Promise<ImportBatchAudit | null>;
+  listImportRows(batchId: string): Promise<readonly ImportRowAudit[]>;
   getJournalBatch(id: string): Promise<JournalBatch | null>;
   getJournalEntries(workspaceId: string, from?: string, through?: string): Promise<readonly JournalEntry[]>;
   getTransaction(id: string): Promise<Transaction | null>;

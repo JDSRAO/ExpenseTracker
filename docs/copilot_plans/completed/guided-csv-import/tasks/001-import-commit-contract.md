@@ -1,6 +1,6 @@
 # Import commit contract
 
-**Status:** pending
+**Status:** done
 
 **Plan:** [Guided CSV import](../plan.md)
 

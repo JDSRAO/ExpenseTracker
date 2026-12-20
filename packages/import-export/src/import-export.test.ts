@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   calculateBackupChecksum,
+  createImportCommitRequest,
   createBackupSnapshot,
   createRetrySafeImportBatches,
   decodeCsvBytes,
@@ -73,6 +74,31 @@ describe("CSV import and export", () => {
     expect(retry.validRows).toEqual([]);
     expect(createRetrySafeImportBatches(first, 1)[0]?.idempotencyKey)
       .toBe(`batch-2:batch:1:${first.validRows[0]?.sourceRowId}`);
+  });
+
+  it("creates a bounded audit request containing valid and rejected source rows", () => {
+    const csv = parseCsv("Date,Description,Amount,Currency\n2026-01-01,Coffee,12.50,USD\nbad,row,NaN,USD");
+    const configuration = {
+      batchId: "batch-audit",
+      dateFormat: "YYYY-MM-DD" as const,
+      decimalSeparator: "." as const,
+      negativeConvention: "MINUS" as const,
+      accountId: "account-1",
+      categoryId: "category-1",
+      columns: suggestColumnMappings(csv.headers),
+    };
+    const summary = validateCsvImport(csv, configuration, {
+      workspaceId: "workspace-1",
+      clientId: "client-1",
+      source: "csv",
+    });
+    const request = createImportCommitRequest(summary, {
+      workspaceId: "workspace-1",
+      clientId: "client-1",
+      source: "csv",
+    }, configuration);
+    expect(request.rows).toHaveLength(2);
+    expect(request.rows.map((row) => row.outcome)).toEqual([undefined, "rejected"]);
   });
 
   it("accepts an explicitly guided custom date format", () => {

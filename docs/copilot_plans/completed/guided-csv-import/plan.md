@@ -1,6 +1,6 @@
 # Guided CSV import
 
-**Status:** planned
+**Status:** completed
 
 ## Goal and user value
 Import local transaction files with explicit mappings, visible row outcomes, and safe retry.

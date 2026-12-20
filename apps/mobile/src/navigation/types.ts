@@ -15,4 +15,5 @@ export type RootStackParamList = {
   TransactionDetail: { transactionId: string };
   Categories: undefined;
   PaymentModes: undefined;
+  GuidedCsvImport: undefined;
 };

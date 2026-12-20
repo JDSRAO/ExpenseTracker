@@ -20,7 +20,7 @@ UTC ISO 8601. IDs are locally generated UUID v4 strings.
 | exchange_rate | base/quote, exact numerator/denominator, rate date/source |
 | credit_card | linked liability account, issuer, currency, credit limit, statement/due days, minimum-payment policy, and active/archive state |
 | budget | workspace/category scope, period, threshold, rollover, exact currency amount |
-| import_batch/import_row | stable source IDs, mapping, validation, outcome and idempotency key |
+| import_batch/import_row | stable source IDs, mapping, fingerprint, validation, outcome, retry/last-error status, journal/transaction references and idempotency key |
 | operation_log | append-only local change feed, dependency, tombstone, retry/block state, status (`ready`/`retry`/`blocked`), attempt count, retry-after timestamp, last error |
 
 Money fields do not use `REAL`, `FLOAT`, or decimal text as a calculation source. SQLite integer

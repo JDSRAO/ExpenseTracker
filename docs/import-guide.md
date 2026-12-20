@@ -12,5 +12,18 @@ The importer works locally and is resumable by stable `batchId + sourceRowId`.
 6. Confirm valid rows; skipped and invalid rows remain visible in the import audit.
 7. Post each batch atomically, or commit idempotent chunks with the same batch ID.
 
+Import commits use a stable batch ID and `sourceRowId` for every source row. The durable audit
+records mappings, raw/validation data, fingerprint, outcome, retry count and posting references.
+Rows finish as imported, rejected, duplicate, skipped or failed. A duplicate is skipped unless the
+caller explicitly chooses `IMPORT_AS_NEW`; retries reuse the batch identity and journal
+idempotency keys. Failed batches preserve their audit state and can be retried after the cause is
+fixed. Import commits are bounded to at most 100 source rows per call.
+
+The mobile guided import is a local wizard reached from Settings. It selects a device CSV, shows
+the detected preview and explicit column mappings, and requires the user to confirm date format,
+decimal and sign conventions, currency, account, category, and optional payment mode. It lists
+valid, rejected and duplicate candidates before posting and preserves row-level outcomes in the
+completion summary. A failed or interrupted batch may be retried with the same stable batch identity.
+
 `ImportAdapter` is the bank-format extension point. It may only propose mappings; the caller still
 confirms missing business fields. Native bank adapters and PDF/OFX/QIF are Phase 2/3 items.

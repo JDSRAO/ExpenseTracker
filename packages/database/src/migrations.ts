@@ -196,6 +196,46 @@ CREATE INDEX credit_cards_workspace_idx ON credit_cards(workspace_id);
 CREATE INDEX credit_cards_liability_account_idx ON credit_cards(liability_account_id);
 `,
   },
+  {
+    version: 5,
+    name: "add-import-audit",
+    sql: `
+CREATE TABLE import_batches (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  source TEXT NOT NULL,
+  status TEXT NOT NULL,
+  mappings TEXT NOT NULL,
+  retry_count INTEGER NOT NULL DEFAULT 0,
+  last_error TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id)
+);
+CREATE TABLE import_rows (
+  batch_id TEXT NOT NULL,
+  source_row_id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  source_row_number INTEGER NOT NULL,
+  fingerprint TEXT,
+  outcome TEXT NOT NULL,
+  validation_payload TEXT NOT NULL,
+  journal_batch_id TEXT,
+  transaction_id TEXT,
+  attempt_count INTEGER NOT NULL DEFAULT 0,
+  last_error TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  FOREIGN KEY (batch_id) REFERENCES import_batches(id),
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id)
+);
+CREATE INDEX import_batches_workspace_idx ON import_batches(workspace_id, status);
+CREATE INDEX import_rows_workspace_fingerprint_idx ON import_rows(workspace_id, fingerprint);
+CREATE INDEX import_rows_outcome_idx ON import_rows(batch_id, outcome);
+`,
+  },
 ] as const;
 export const CURRENT_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]?.version ?? 0;
 

@@ -206,7 +206,7 @@ function categoryRecord(
 describe("SqliteExpenseRepository", () => {
   it("migrates once and seeds exact ledger accounts, categories and payment modes", async () => {
     const data = await fixture();
-    expect(await data.repository.getSchemaVersion()).toBe(4);
+    expect(await data.repository.getSchemaVersion()).toBe(5);
     expect(data.workspace.reportingCurrency).toBe("INR");
     expect(data.cashAccount.currency).toBe("INR");
     expect(data.categories).toHaveLength(10);
@@ -220,7 +220,103 @@ describe("SqliteExpenseRepository", () => {
       expect(ledgerAccount?.currency).toBe("INR");
     }
     await data.repository.initialize();
-    expect(await data.repository.getSchemaVersion()).toBe(4);
+    expect(await data.repository.getSchemaVersion()).toBe(5);
+  });
+
+  it("commits import audit rows atomically and retries without double posting", async () => {
+    const data = await fixture();
+    const expense = data.categories.find((category) => category.type === "EXPENSE")!;
+    const expenseFixture = journalFixture(
+      data.workspace.id,
+      data.accounts,
+      data.cashAccount.id,
+      expense.id,
+    );
+    const request = {
+      batchId: "import-batch-1",
+      workspaceId: data.workspace.id,
+      source: "csv",
+      mappings: [{ sourceColumn: "Date", target: "financialDate" }],
+      rows: [{
+        sourceRowNumber: 2,
+        sourceRowId: "import-batch-1:row:2",
+        fingerprint: "same-import-fingerprint",
+        rawValues: { Date: "2026-01-02" },
+        issues: [] as const,
+        journalBatch: expenseFixture.batch,
+        transaction: expenseFixture.transaction,
+      }],
+      maxRowsPerBatch: 100,
+    };
+
+    data.sqlite.failBefore = (sql) => sql.includes("INSERT INTO journal_postings");
+    const failed = await data.repository.commitImportBatch(request);
+    expect(failed.batch.status).toBe("failed");
+    expect(failed.failedRows).toBe(1);
+    expect(await data.repository.getJournalBatch(expenseFixture.batch.id)).toBeNull();
+
+    data.sqlite.failBefore = undefined;
+    const committed = await data.repository.commitImportBatch(request);
+    expect(committed.batch.status).toBe("committed");
+    expect(committed.importedRows).toBe(1);
+    expect(committed.batch.retryCount).toBe(1);
+    await expect(data.repository.commitImportBatch(request))
+      .resolves.toMatchObject({ importedRows: 1, batch: { retryCount: 2 } });
+    expect(await data.repository.getAccountBalance(data.cashAccount.id, "2026-01-02").then((balance) => balance.amountMinor))
+      .toBe(-12300);
+
+    const duplicateRequest = {
+      ...request,
+      batchId: "import-batch-2",
+      rows: [{
+        ...request.rows[0],
+        sourceRowId: "import-batch-2:row:2",
+        journalBatch: {
+          ...expenseFixture.batch,
+          id: "70000000-0000-4000-8000-000000000001",
+          idempotencyKey: "batch:duplicate-attempt",
+        },
+      }],
+    };
+    const duplicate = await data.repository.commitImportBatch(duplicateRequest);
+    expect(duplicate.duplicateRows).toBe(1);
+    expect(duplicate.importedRows).toBe(0);
+  });
+
+  it("accounts for rejected, skipped and duplicate import rows", async () => {
+    const data = await fixture();
+    const request = {
+      batchId: "import-summary",
+      workspaceId: data.workspace.id,
+      source: "csv",
+      mappings: [],
+      rows: [
+        {
+          sourceRowNumber: 2,
+          sourceRowId: "import-summary:row:2",
+          rawValues: { Amount: "NaN" },
+          issues: [{ code: "INVALID_AMOUNT", message: "Invalid amount", severity: "error" as const }],
+          outcome: "rejected" as const,
+        },
+        {
+          sourceRowNumber: 3,
+          sourceRowId: "import-summary:row:3",
+          outcome: "skipped" as const,
+        },
+        {
+          sourceRowNumber: 4,
+          sourceRowId: "import-summary:row:4",
+          fingerprint: "known-duplicate",
+          issues: [{ code: "DUPLICATE", message: "Duplicate", severity: "warning" as const }],
+          outcome: "duplicate" as const,
+        },
+      ],
+    };
+    const result = await data.repository.commitImportBatch(request);
+    expect(result.rows).toHaveLength(3);
+    expect(result.rejectedRows).toBe(1);
+    expect(result.skippedRows).toBe(1);
+    expect(result.duplicateRows).toBe(1);
   });
 
   it("posts transaction and batch atomically and derives account state from postings", async () => {
@@ -1108,7 +1204,7 @@ describe("SqliteExpenseRepository", () => {
 
     const columns = await data.sqlite.getAllAsync<{ name: string }>("PRAGMA table_info(payment_modes)");
     expect(columns.map((column) => column.name)).not.toContain("code");
-    expect(await data.repository.getSchemaVersion()).toBe(4);
+    expect(await data.repository.getSchemaVersion()).toBe(5);
 
     const row = await data.sqlite.getFirstAsync<{
       id: string;
