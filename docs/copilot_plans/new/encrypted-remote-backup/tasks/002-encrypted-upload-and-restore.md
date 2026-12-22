@@ -16,7 +16,10 @@ Blocked until `001-backup-threat-model-and-key-decision` is approved; coordinate
 Encrypt before upload if required by approved design; authenticate/integrity-check, version schema, support cancellation/retry, and restore only after validation in staging. Preserve current data on any failure.
 
 ## Verification and docs
-Test tampering, wrong key, interrupted upload/download, incompatibility, and failed restore. Run package/mobile tests, `pnpm typecheck`, `pnpm lint`, and `pnpm build`. Update backup/privacy docs.
+Test tampering, wrong key, interrupted upload/download, incompatibility, and failed restore. Run
+`pnpm --filter @expense/database test`, `pnpm --filter @expense/mobile test`,
+`pnpm test:accounting`, `pnpm test`, `pnpm typecheck`, `pnpm lint`, and `pnpm build`. The workspace
+test command also covers tests in any approved new adapter package. Update backup/privacy docs.
 
 ## Completion criteria
 Security-reviewed remote backup/restore meets approved threat model and never replaces active data with invalid content.

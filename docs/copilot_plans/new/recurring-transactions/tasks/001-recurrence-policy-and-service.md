@@ -16,7 +16,10 @@ No feature-plan dependency; build on transaction entry and ledger builders. Insp
 Obtain approval for supported transaction types, missed-date default, month-end rule, timezone source, and end-count semantics before coding. Add additive persistence and calendar-safe idempotent generation with provenance.
 
 ## Verification and docs
-Test daily/weekly/monthly/yearly, leap/month-end, DST, pause/end, duplicate run, and missed dates. Run relevant package tests, `pnpm test:accounting`, `pnpm typecheck`, and `pnpm lint`. Update schema/recurrence guide.
+Test daily/weekly/monthly/yearly, leap/month-end, DST, pause/end, duplicate run, and missed dates.
+Run `pnpm --filter @expense/domain test`, `pnpm --filter @expense/ledger test`,
+`pnpm --filter @expense/database test`, `pnpm test:accounting`, `pnpm typecheck`, and `pnpm lint`.
+Update schema/recurrence guide.
 
 ## Completion criteria
 Policy is recorded and repeated generation cannot produce duplicate transactions or mutate history.

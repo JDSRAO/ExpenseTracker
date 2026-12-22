@@ -13,4 +13,6 @@ explicit approval before writing planning artifacts. New plans belong in
 plan with a final task that verifies all plan/task statuses and required verification before
 moving the whole folder to `docs/copilot_plans/completed/<plan-folder>/`. Existing plans under
 `docs/copilot_plans/features/` are legacy and are not new output destinations. Do not implement
-product code or change roadmap status.
+product code or change roadmap status. Ensure implementation tasks specify verified, exact
+package test commands as required by the shared `planner` skill; do not leave vague test-command
+placeholders.

@@ -10,8 +10,6 @@ approach, and get explicit approval before writing planning artifacts. New plans
 plan with a final task that verifies all plan/task statuses and required verification before
 moving the whole folder to `docs/copilot_plans/completed/<plan-folder>/`. Existing plans under
 `docs/copilot_plans/features/` are legacy and are not new output destinations. Do not implement
-product code or change roadmap status.
-
-The repository has Vitest unit tests. Include an explicit verification step in the plan to run the
-focused unit tests for changed behavior (`pnpm --filter <package> test`); use `pnpm test` for the
-workspace suite and `pnpm test:accounting` for accounting behavior changes.
+product code or change roadmap status. Ensure implementation tasks specify verified, exact
+package test commands as required by the shared `planner` skill; do not leave vague test-command
+placeholders.

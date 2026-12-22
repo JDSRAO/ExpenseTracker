@@ -129,13 +129,24 @@ Each task file is independently actionable and includes:
   explicitly when it has no prerequisites.
 - Concrete outcomes and invariants, focused tests and exact repository commands, relevant docs
   updates, and checkable completion criteria.
+- For implementation tasks, name the exact focused test command for each affected package using
+  its verified package name (for example, `pnpm --filter @expense/database test`). Use `pnpm test`
+  for the workspace suite when needed, and `pnpm test:accounting` for accounting behavior changes.
+  Include `pnpm typecheck` and `pnpm lint` when required by repository guidance. Do not leave
+  placeholders such as “relevant package tests,” “mobile tests,” or “database tests.” If a
+  decision task must first establish package ownership or test tooling, make that an explicit
+  decision outcome; specify the executable commands in the implementation task before it starts.
 - Clear boundaries; avoid tasks that are tiny, redundant, or ambiguous. Mark parallelizable tasks
   only when they truly have no dependency or shared-file conflict.
 - Exact contracts and user-facing behavior where confirmed by source. State unresolved decisions
   explicitly rather than delegating product choices to implementers.
 - The final archive task must link to every prerequisite task, audit the persisted plan and task
   status fields plus required verification, and move the whole plan folder to
-  `docs/copilot_plans/completed/<plan-folder>/` only after that audit passes.
+  `docs/copilot_plans/completed/<plan-folder>/` only after that audit passes. Before the move, it
+  must rebase any external relative Markdown links whose resolution would change with the move,
+  preserving the same targets. After the move, it must update incoming relative links in other new
+  or completed plans that target the former location, then verify all affected internal and
+  external links.
 
 ## Boundaries and finish
 

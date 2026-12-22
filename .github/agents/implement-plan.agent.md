@@ -35,5 +35,8 @@ for accounting, transfer, refund, card, import, budget, or migration changes.
 
 Update only status metadata and required blocker explanations in plan/task artifacts. Report for
 each task: task and agent, supervision history, summary and files, exact validation, status, and
-open issues. At the final terminal state, verify all acceptance criteria and changed-area checks,
-preserve the plan in its existing root, and report counts, blockers, key files, and evidence.
+open issues. At the final terminal state, verify all acceptance criteria and changed-area checks. For a new
+plan, execute its final archive task, mechanically rebase any destination-sensitive external
+relative links, move the whole folder to `docs/copilot_plans/completed/` only after its status and
+verification gate passes, and update incoming links to its former location; keep legacy feature
+plans in place. Report counts, blockers, key files, and evidence.

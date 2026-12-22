@@ -16,7 +16,8 @@ Blocked until `001-auth-provider-and-data-ownership-decision` is approved. Inspe
 Implement opt-in sign-in/out, session expiry/recovery, secure credential storage, explicit errors and local-data retention policy. No credentials in domain/database logs; offline local workflows remain available.
 
 ## Verification and docs
-Add mock-based lifecycle and failure tests; run mobile tests, `pnpm typecheck`, `pnpm lint`, and `pnpm build`. Update setup/privacy docs.
+Add mock-based lifecycle and failure tests. Run `pnpm --filter @expense/mobile test`,
+`pnpm typecheck`, `pnpm lint`, and `pnpm build`. Update setup/privacy docs.
 
 ## Completion criteria
 Approved auth flow works and fails safely without blocking local transaction access.

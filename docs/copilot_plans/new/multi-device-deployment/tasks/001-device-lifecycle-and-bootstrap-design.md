@@ -16,7 +16,10 @@ Depends on `authentication`, `cloud-synchronization`, and approved conflict cont
 Specify supported devices, device ID lifecycle, secure token storage, schema compatibility, bootstrap staging, offline access, and removal behavior. Never reset a local DB silently.
 
 ## Verification and docs
-Add deterministic bootstrap/migration/re-enrollment tests and document recovery. Run database/sync/mobile tests, `pnpm typecheck`, `pnpm lint`, and `pnpm build`.
+Add deterministic bootstrap/migration/re-enrollment tests and document recovery. Run
+`pnpm --filter @expense/database test`, `pnpm --filter @expense/sync-contracts test`,
+`pnpm --filter @expense/mobile test`, `pnpm test:accounting`, `pnpm typecheck`, `pnpm lint`, and
+`pnpm build`.
 
 ## Completion criteria
 An approved design preserves all stable IDs and provides recoverable migration/bootstrap failures.

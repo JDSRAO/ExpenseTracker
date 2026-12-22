@@ -58,4 +58,8 @@ After reviewing a new or legacy plan, use `implement-plan` to execute its tasks 
 implementer validates links, dependency consistency, and acceptance-criteria traceability for new
 plans; checks external prerequisites without silently expanding scope; synchronizes persisted
 plan/task statuses with session todos; keeps other planning content read-only; and reports
-validation and blockers per task. The planner does not archive plans or change roadmap status.
+validation and blockers per task. The planner creates the final archive task but does not execute
+it. The implementer moves a new plan to `docs/copilot_plans/completed/` only by completing that
+task's status and verification gate, rebasing destination-sensitive external links, updating
+incoming links to the old location, and verifying affected links after the move. Legacy plans stay
+in their existing locations; neither role changes roadmap status.

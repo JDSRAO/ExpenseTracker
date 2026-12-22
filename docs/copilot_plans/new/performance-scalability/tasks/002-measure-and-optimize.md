@@ -16,7 +16,11 @@ Depends on `001-workload-and-target-decision`.
 Measure query plans, indexes, memory, imports, and reports; optimize with ledger-equivalence tests. Do not introduce mutable balance authority or silent database reset.
 
 ## Verification and docs
-Run the approved benchmark plus relevant package tests, `pnpm typecheck`, and `pnpm lint`; record before/after results. Update schema docs for index changes.
+Run the approved benchmark and the focused suites for the measured surfaces:
+`pnpm --filter @expense/database test`, `pnpm --filter @expense/ledger test`,
+`pnpm --filter @expense/reporting test`, and `pnpm --filter @expense/import-export test`.
+If an accounting behavior or migration changes, also run `pnpm test:accounting`. Run
+`pnpm typecheck` and `pnpm lint`; record before/after results. Update schema docs for index changes.
 
 ## Completion criteria
 Targets pass on documented conditions and all accounting/data integrity tests remain green.

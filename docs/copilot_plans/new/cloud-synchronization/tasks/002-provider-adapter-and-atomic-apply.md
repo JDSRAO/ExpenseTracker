@@ -16,7 +16,9 @@ Depends on `001-sync-provider-protocol-decision`, durable local queue, and confl
 Use stable IDs/keys, ordered dependency batches, cursor resume, typed failures, transactional apply, and correction-only semantics for posted ledger records. No networking in domain.
 
 ## Verification and docs
-Test duplicates, retries, missing dependencies, schema mismatch, conflict and offline recovery against a deterministic fake server; run `pnpm --filter @expense/sync-contracts test`, database tests, `pnpm typecheck`, `pnpm lint`, and `pnpm build`.
+Test duplicates, retries, missing dependencies, schema mismatch, conflict and offline recovery
+against a deterministic fake server. Run `pnpm --filter @expense/sync-contracts test`,
+`pnpm --filter @expense/database test`, `pnpm typecheck`, `pnpm lint`, and `pnpm build`.
 
 ## Completion criteria
 Provider integration is opt-in, resumable, observable, and cannot overwrite immutable accounting entries.

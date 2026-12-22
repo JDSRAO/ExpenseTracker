@@ -29,7 +29,11 @@ orchestrator remains accountable for every result.
    request and roadmap source.
 4. Do not implement a plan explicitly marked completed or archived. A legacy plan with no status
    metadata is not thereby complete; initialize its status as `planned` and proceed through the
-   same lifecycle. Do not move plans or task files.
+   same lifecycle. Do not move a plan outside its final archive task; for a new plan, that task
+   moves the whole plan folder only after its completion gate passes. Before the move, rebase any
+   external relative Markdown links that would otherwise break, preserving their targets. After
+   the move, update incoming relative links in other new/completed plans that still target the
+   old location. Keep legacy feature plans in their existing root.
 5. Read the selected plan (`plan.md` or `PLAN.md`) in full, then every `tasks/NN-*.md` in ascending
    order. Confirm that each task is represented and its dependencies are understandable before
    starting.
@@ -87,7 +91,9 @@ and task content without rewriting planning content.
   eligible tasks can continue, a blocked task alone does not block the plan. When blocked work
   resumes, set that task and the plan to `in_progress` before continuing, and synchronize its todo.
 - Limit edits to status metadata and, for a blocked task, its blocker explanation. All other plan
-  and task content remains read-only during implementation.
+  and task content remains read-only during implementation, except mechanical rebasing of external
+  relative Markdown links and updating incoming links required by the final archive task. Preserve
+  link text and target; do not expand feature scope.
 - Implement tasks strictly one at a time in ascending plan order. A task may start only after all
   its in-plan dependencies are `done` and its external task-file prerequisites are `done`. Do not
   run independent tasks in parallel.
@@ -167,7 +173,10 @@ After a worker finishes or a takeover is complete:
    safely be resolved within scope, report the exact evidence and mark the task blocked.
 6. Update directly related user documentation and ADR/schema/data-dictionary/roadmap artifacts only
    when required by the task and repository rules. In plan/task files, change only status metadata
-   and a blocked task's required blocker explanation; do not change other planning content.
+   and a blocked task's required blocker explanation, except for mechanical link maintenance
+   required by a new plan's final archive task: rebase outgoing external links in the selected
+   folder and update incoming links in other new/completed plans that target its former location.
+   Preserve link text and target; do not otherwise change planning content or expand feature scope.
 7. For plans with acceptance-criteria traceability, record evidence against the criteria covered
    by the completed task. A criterion spanning multiple tasks is satisfied only after every linked
    task is `done` and its required verification has passed.
@@ -210,7 +219,14 @@ When all tasks have a terminal status:
 --short` and targeted `rtk git diff` inspection. Preserve and identify pre-existing changes.
 3. Report counts and task names by status; each task's worker, supervision, and takeover/nudge
    history; key files; exact validation results; and remaining blockers or risks.
-4. If every task passes, report the plan complete. Keep it in its existing root; do not move it or
-   change roadmap status.
+4. If every task passes, report the plan complete. For a plan under `docs/copilot_plans/new/`,
+   execute its final archive task: confirm every preceding task is `done` and verified; rebase
+   external relative Markdown links in the selected folder so they still resolve to the same files
+   from the completed location; set the final task to `done` and the plan to `completed`; move the
+   entire plan folder to `docs/copilot_plans/completed/<slug>/`; update incoming relative links in
+   other new/completed plans from the former location to the new one; then verify every affected
+   internal and external link. The move is allowed only through this final task and only after its
+   gate passes. Keep legacy plans under `docs/copilot_plans/features/` in place. Do not change
+   roadmap status.
 
 Never claim success without evidence from an executed check.
