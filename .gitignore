@@ -22,6 +22,9 @@ pnpm-debug.log*
 *.tmp
 *.temp
 .tmp/
+*-test-output.txt
+*-test-result*.txt
+*-final.txt
 
 # Local environment and secrets
 .env
