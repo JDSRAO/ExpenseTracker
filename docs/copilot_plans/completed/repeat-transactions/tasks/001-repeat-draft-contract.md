@@ -1,6 +1,6 @@
 # 001 - Define repeat-draft contract
 
-**Status:** pending
+**Status:** done
 
 Plan: [Repeat past transactions](../plan.md)
 

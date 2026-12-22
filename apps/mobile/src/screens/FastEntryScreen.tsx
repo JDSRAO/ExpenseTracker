@@ -24,7 +24,7 @@ import {
 import { currencyScale } from "@expense/validation";
 import type { EntryOption } from "../data/types";
 import type { AllocationFormRow } from "./entryFormValidation";
-import { formatMoney } from "../data/money";
+import { formatMoney, formatMoneyInput } from "../data/money";
 import type { RootStackParamList } from "../navigation/types";
 import { useFinance } from "../state/FinanceProvider";
 import {
@@ -47,7 +47,7 @@ import {
 
 type Props = NativeStackScreenProps<RootStackParamList, "FastEntry">;
 
-export function FastEntryScreen({ navigation }: Props): React.JSX.Element {
+export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element {
   const { theme } = useTheme();
   const { repository, workspaceId, refresh, workspace } = useFinance();
   const [type, setType] = useState<
@@ -105,6 +105,8 @@ export function FastEntryScreen({ navigation }: Props): React.JSX.Element {
     feeExpenseCategoryId: "",
   });
   const [previewTransfer, setPreviewTransfer] = useState(false);
+  const repeatDraft = route.params?.repeatDraft;
+  const repeatAppliedRef = useRef(false);
 
   useEffect(() => {
     const showSubscription = Keyboard.addListener("keyboardDidShow", () =>
@@ -203,6 +205,75 @@ export function FastEntryScreen({ navigation }: Props): React.JSX.Element {
           ? current
           : activeModes[0]?.id ?? "",
       );
+      if (repeatDraft && !repeatAppliedRef.current) {
+        repeatAppliedRef.current = true;
+        setType(repeatDraft.type);
+        typeRef.current = repeatDraft.type;
+        setAmount(formatMoneyInput(repeatDraft.amountMinor, repeatDraft.scale));
+        setMerchant(repeatDraft.merchant);
+        setDate(repeatDraft.date);
+        setNote(repeatDraft.note);
+
+        const repeatAccountAvailable =
+          repeatDraft.account.status === "available" &&
+          options.accounts.some(
+            (account) =>
+              account.id === repeatDraft.account.id &&
+              account.active !== false,
+          );
+        setAccountId(repeatAccountAvailable ? repeatDraft.account.id : "");
+
+        const repeatCategories =
+          repeatDraft.type === "income"
+            ? options.incomeCategories
+            : options.expenseCategories;
+        const repeatCategoryAvailable =
+          repeatDraft.category.status === "available" &&
+          repeatCategories.some(
+            (category) =>
+              category.id === repeatDraft.category.id &&
+              category.active !== false,
+          );
+        setCategoryId(
+          repeatCategoryAvailable
+            ? repeatDraft.category.id
+            : repeatCategories.find((category) => category.active !== false)?.id ?? "",
+        );
+
+        const repeatPaymentAvailable =
+          repeatDraft.paymentMode.status === "available" &&
+          activeModes.some((mode) => mode.id === repeatDraft.paymentMode.id);
+        setPaymentModeId(
+          repeatPaymentAvailable
+            ? repeatDraft.paymentMode.id
+            : activeModes[0]?.id ?? "",
+        );
+
+        if (repeatDraft.splitEnabled) {
+          const nextAllocations = repeatDraft.allocations.map((allocation, index) => {
+            const categoryAvailable =
+              allocation.categoryStatus === "available" &&
+              repeatCategories.some(
+                (category) =>
+                  category.id === allocation.categoryId &&
+                  category.active !== false,
+              );
+            return {
+              key: `repeat-allocation-${index}-${allocation.categoryId}`,
+              categoryId: categoryAvailable
+                ? allocation.categoryId
+                : repeatCategories.find((category) => category.active !== false)?.id ?? "",
+              amount: formatMoneyInput(allocation.amountMinor, repeatDraft.scale),
+              ...(allocation.note === undefined ? {} : { note: allocation.note }),
+            };
+          });
+          setSplitEnabled(true);
+          setAllocations(nextAllocations);
+        } else {
+          setSplitEnabled(false);
+          setAllocations([]);
+        }
+      }
     } catch (cause) {
       setGeneralError(
         cause instanceof Error
@@ -212,7 +283,7 @@ export function FastEntryScreen({ navigation }: Props): React.JSX.Element {
     } finally {
       setLoadingOptions(false);
     }
-  }, [repository, workspaceId]);
+  }, [repository, repeatDraft, workspaceId]);
 
   useEffect(() => {
     const unsubscribe = navigation.addListener("focus", () => {
@@ -601,6 +672,45 @@ export function FastEntryScreen({ navigation }: Props): React.JSX.Element {
           The transaction and balanced journal are posted together in one local
           SQLite transaction.
         </AppText>
+        {repeatDraft ? (
+          <View
+            accessibilityLabel="Repeat draft"
+            style={{
+              borderWidth: 1,
+              borderColor: theme.colors.border,
+              borderRadius: theme.radius.md,
+              padding: theme.spacing.md,
+              gap: theme.spacing.sm,
+            }}
+          >
+            <AppText variant="heading" accessibilityRole="header">
+              Creating a new transaction
+            </AppText>
+            <AppText variant="caption">
+              Values come from the previous entry and can be edited. Review and save before this new transaction is posted.
+            </AppText>
+            {[
+              repeatDraft.account.status !== "available" ? "account" : null,
+              repeatDraft.category.status !== "available" ? "category" : null,
+              repeatDraft.paymentMode.status !== "available" ? "payment mode" : null,
+              ...repeatDraft.allocations
+                .filter((allocation) => allocation.categoryStatus !== "available")
+                .map(() => "split category"),
+            ].filter((value, index, values): value is string => value !== null && values.indexOf(value) === index).length > 0 ? (
+              <AppText accessibilityRole="alert" color={theme.colors.danger}>
+                A previous selection is unavailable. Replace the missing or archived{" "}
+                {[
+                  repeatDraft.account.status !== "available" ? "account" : null,
+                  repeatDraft.category.status !== "available" ? "category" : null,
+                  repeatDraft.paymentMode.status !== "available" ? "payment mode" : null,
+                  ...repeatDraft.allocations
+                    .filter((allocation) => allocation.categoryStatus !== "available")
+                    .map(() => "split category"),
+                ].filter((value, index, values): value is string => value !== null && values.indexOf(value) === index).join(", ")} before saving.
+              </AppText>
+            ) : null}
+          </View>
+        ) : null}
         <Row style={{ marginVertical: 16, justifyContent: "flex-start" }}>
           <Choice
             selected={type === "expense"}
@@ -828,6 +938,20 @@ export function FastEntryScreen({ navigation }: Props): React.JSX.Element {
                     keyboardType="decimal-pad"
                     placeholder="0.00"
                     accessibilityHint="Enter an exact amount in the transaction currency."
+                  />
+                  <Field
+                    label={`Allocation ${index + 1} note (optional)`}
+                    value={allocation.note ?? ""}
+                    onChangeText={(value) =>
+                      setAllocations((current) =>
+                        current.map((row) =>
+                          row.key === allocation.key
+                            ? { ...row, note: value }
+                            : row,
+                        ),
+                      )
+                    }
+                    multiline
                   />
                   <Button
                     label={`Remove allocation ${index + 1}`}

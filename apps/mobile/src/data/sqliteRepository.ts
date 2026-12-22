@@ -885,6 +885,17 @@ export class SqliteFinanceRepository implements FinanceRepository {
       amountMinor: transaction.amount.amountMinor,
       currency: transaction.amount.currency,
       scale: transaction.amount.scale,
+      ...(transaction.accountId === undefined
+        ? {}
+        : { repeatAccountId: transaction.accountId }),
+      ...(transaction.paymentModeId === undefined
+        ? {}
+        : { repeatPaymentModeId: transaction.paymentModeId }),
+      repeatSplits: transaction.splits.map((split) => ({
+        categoryId: split.categoryId,
+        amountMinor: split.amount.amountMinor,
+        ...(split.note === undefined ? {} : { note: split.note }),
+      })),
       amountInput: formatMoneyInput(
         transaction.amount.amountMinor,
         transaction.amount.scale,

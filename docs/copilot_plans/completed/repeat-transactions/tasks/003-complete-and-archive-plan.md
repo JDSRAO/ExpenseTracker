@@ -1,6 +1,6 @@
 # 003 - Complete and archive plan
 
-**Status:** pending
+**Status:** done
 
 Plan: [Repeat past transactions](../plan.md)
 

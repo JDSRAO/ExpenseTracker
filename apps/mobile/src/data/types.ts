@@ -89,6 +89,9 @@ export type TransactionDetailView = TransactionView & {
   amountMinor: number;
   currency: string;
   scale: number;
+  repeatAccountId?: string;
+  repeatPaymentModeId?: string;
+  repeatSplits?: readonly RepeatDraftSourceSplit[];
   amountInput: string;
   refundedToDateMinor: number;
   refundedToDateLabel: string;
@@ -391,6 +394,82 @@ export type TransactionSplitInput = {
   readonly amountMinor: number;
   readonly note?: string;
 };
+
+export type RepeatDraftSelectionStatus = "available" | "missing" | "archived";
+
+export type RepeatDraftSelection = {
+  readonly id: string;
+  readonly status: RepeatDraftSelectionStatus;
+};
+
+export type RepeatDraftAllocation = {
+  readonly categoryId: string;
+  readonly amountMinor: number;
+  readonly note?: string;
+  readonly categoryStatus: RepeatDraftSelectionStatus;
+};
+
+export type RepeatDraft = {
+  readonly type: "income" | "expense";
+  readonly date: string;
+  readonly merchant: string;
+  readonly amountMinor: number;
+  readonly currency: string;
+  readonly scale: number;
+  readonly note: string;
+  readonly account: RepeatDraftSelection;
+  readonly category: RepeatDraftSelection;
+  readonly paymentMode: RepeatDraftSelection;
+  readonly splitEnabled: boolean;
+  readonly allocations: readonly RepeatDraftAllocation[];
+};
+
+export type RepeatDraftSourceSplit = {
+  readonly categoryId: string;
+  readonly amountMinor?: number;
+  readonly amount?: {
+    readonly amountMinor: number;
+    readonly currency?: string;
+    readonly scale?: number;
+  };
+  readonly note?: string;
+};
+
+export type RepeatDraftSource = {
+  readonly type: string;
+  readonly id?: string;
+  readonly workspaceId?: string;
+  readonly journalEntryIds?: readonly string[];
+  readonly idempotencyKey?: string;
+  readonly sourceId?: string;
+  readonly correlationId?: string;
+  readonly postedAt?: string;
+  readonly updatedAt?: string;
+  readonly merchant?: string;
+  readonly description?: string;
+  readonly note?: string;
+  readonly notes?: string;
+  readonly amountMinor?: number;
+  readonly amount?: {
+    readonly amountMinor: number;
+    readonly currency?: string;
+    readonly scale?: number;
+  };
+  readonly currency?: string;
+  readonly scale?: number;
+  readonly accountId?: string;
+  readonly repeatAccountId?: string;
+  readonly accountIds?: readonly string[];
+  readonly paymentModeId?: string;
+  readonly repeatPaymentModeId?: string;
+  readonly categoryIds?: readonly string[];
+  readonly splits?: readonly RepeatDraftSourceSplit[];
+  readonly repeatSplits?: readonly RepeatDraftSourceSplit[];
+};
+
+export type RepeatDraftResult =
+  | { readonly eligible: true; readonly draft: RepeatDraft }
+  | { readonly eligible: false; readonly reason: string };
 
 export type NewTransactionInput = {
   workspaceId: string;

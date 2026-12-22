@@ -16,7 +16,7 @@ import type { RefundPolicy } from "../data/types";
 import { useRepositoryData } from "../hooks/useRepositoryData";
 import type { RootStackParamList } from "../navigation/types";
 import { useFinance } from "../state/FinanceProvider";
-import { formatLocalFinancialDate } from "./entryForm";
+import { createRepeatDraft, formatLocalFinancialDate } from "./entryForm";
 
 type Props = NativeStackScreenProps<RootStackParamList, "TransactionDetail">;
 type ActionMode = "refund" | "correction";
@@ -40,6 +40,7 @@ export function TransactionDetailScreen({
   const [mode, setMode] = useState<ActionMode | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [repeatLoading, setRepeatLoading] = useState(false);
   const [formError, setFormError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
   const [refundDraft, setRefundDraft] = useState({
@@ -88,6 +89,29 @@ export function TransactionDetailScreen({
     setConfirming(false);
     setFormError("");
     setSuccessMessage("");
+  };
+
+  const startRepeat = async (): Promise<void> => {
+    if (!data) return;
+    setRepeatLoading(true);
+    setFormError("");
+    try {
+      const options = await repository.entryOptions(workspaceId);
+      const result = createRepeatDraft(data, options);
+      if (!result.eligible) {
+        setFormError(result.reason);
+        return;
+      }
+      navigation.navigate("FastEntry", { repeatDraft: result.draft });
+    } catch (cause) {
+      setFormError(
+        cause instanceof Error
+          ? cause.message
+          : "Could not prepare a repeat entry. Try again.",
+      );
+    } finally {
+      setRepeatLoading(false);
+    }
   };
 
   const cancelAction = (): void => {
@@ -449,6 +473,35 @@ export function TransactionDetailScreen({
                 )}
               </Card>
             ) : null}
+
+            {data.originalType === "income" || data.originalType === "expense" ? (
+              <Card accessibilityLabel="Repeat transaction">
+                <AppText variant="heading" accessibilityRole="header">
+                  Create another transaction
+                </AppText>
+                <AppText variant="caption">
+                  Prefill a new income or expense for review. This will not edit or reverse the source transaction.
+                </AppText>
+                {formError ? (
+                  <AppText accessibilityRole="alert" color={theme.colors.danger}>
+                    {formError}
+                  </AppText>
+                ) : null}
+                <Button
+                  label="Use as a starting point"
+                  accessibilityLabel={`Create a new transaction from ${data.merchant}`}
+                  busy={repeatLoading}
+                  disabled={repeatLoading}
+                  onPress={() => void startRepeat()}
+                />
+              </Card>
+            ) : (
+              <Card accessibilityLabel="Repeat availability">
+                <AppText variant="caption">
+                  Repeating is unavailable for this transaction type. Only income and expense transactions can be repeated.
+                </AppText>
+              </Card>
+            )}
 
             {data.canCorrect ? (
               <Button

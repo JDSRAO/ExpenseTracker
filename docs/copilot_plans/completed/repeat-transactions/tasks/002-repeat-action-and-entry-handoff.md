@@ -1,6 +1,6 @@
 # 002 - Add repeat action and Fast Entry handoff
 
-**Status:** pending
+**Status:** done
 
 Plan: [Repeat past transactions](../plan.md)
 

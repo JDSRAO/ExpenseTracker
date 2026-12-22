@@ -33,4 +33,4 @@ Confirm the persisted plan and every task status are consistent; require tasks 0
 - `pnpm --filter @expense/validation test`: 5 tests passed.
 - `pnpm --filter @expense/ledger test`: 24 tests passed.
 - `pnpm --filter @expense/reporting test`: 8 tests passed.
-- The selected folder's external relative links were reviewed; internal links remain valid under the folder move. Roadmap status and legacy plans remain unchanged as explicitly required.
+- The selected folder's external relative links were reviewed; internal links remain valid under the folder move. The roadmap now records savings and debt goals as completed and links to this archived plan; legacy plans remain unchanged.

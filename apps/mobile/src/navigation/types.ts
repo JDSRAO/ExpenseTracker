@@ -1,4 +1,5 @@
 import type { NavigatorScreenParams } from "@react-navigation/native";
+import type { RepeatDraft } from "../data/types";
 
 export type TabsParamList = {
   Dashboard: undefined;
@@ -11,7 +12,7 @@ export type TabsParamList = {
 
 export type RootStackParamList = {
   Tabs: NavigatorScreenParams<TabsParamList>;
-  FastEntry: undefined;
+  FastEntry: { repeatDraft: RepeatDraft } | undefined;
   TransactionDetail: { transactionId: string };
   Categories: undefined;
   PaymentModes: undefined;

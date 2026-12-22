@@ -44,6 +44,7 @@ export type AllocationFormRow = {
   key: string;
   categoryId: string;
   amount: string;
+  note?: string;
 };
 
 export type EntryFormValidation = {
@@ -97,7 +98,11 @@ export function validateSplitAllocations(values: {
         values.currency,
         values.scale,
       );
-      splits.push({ categoryId: allocation.categoryId, amountMinor: amount.amountMinor });
+      splits.push({
+        categoryId: allocation.categoryId,
+        amountMinor: amount.amountMinor,
+        ...(allocation.note === undefined ? {} : { note: allocation.note }),
+      });
       total += BigInt(amount.amountMinor);
     } catch (cause) {
       errors.allocations =

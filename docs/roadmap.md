@@ -1,6 +1,6 @@
 # MVP roadmap and implementation status
 
-**Live status:** 11 completed / 19 planned
+**Live status:** 12 completed / 18 planned
 
 This is the canonical MVP roadmap and implementation-status index. Update it whenever a plan moves
 between `planned`, `in progress`, `completed`, or `archived`, and whenever an implemented feature
@@ -48,7 +48,7 @@ control.
 | Saved CSV import profiles | planned |
 | Transaction receipt attachments | planned |
 | On-device privacy controls | planned |
-| Savings allocations and debt goals | planned |
+| Savings allocations and debt goals | implemented |
 
 ### Phase 3
 
@@ -75,6 +75,9 @@ controls and shared workspaces remain a separate product decision.
 - CSV parsing/export, retry-safe import batches, the guided local import
   workflow, durable row audit, backup snapshot validation, and local Settings
   backup export and restore with destructive confirmation.
+- Savings allocations and debt goals, including exact shared-account coverage,
+  ledger-derived shortfalls, liability baselines and progress, and an accessible
+  mobile Goals workflow. Goal CRUD does not create or mutate journals.
 
 Package or screen implementations do not mark a broader MVP plan complete unless
 its plan document and archive status say so.
@@ -102,11 +105,11 @@ its plan document and archive status say so.
 | Reports and export | Advanced reports and dashboard | Planned | Relevant ledger workflow plans; reporting service contracts | [plan](copilot_plans/new/advanced-reports-dashboard/plan.md) |
 | Reports and export | XLSX/PDF export | Planned | Stable report contract; offline-compatible library/format decision | [plan](copilot_plans/new/xlsx-pdf-export/plan.md) |
 | Reports and export | Bank-specific import adapters | Planned | [Guided CSV import](copilot_plans/completed/guided-csv-import/plan.md); approved format list | [plan](copilot_plans/new/bank-import-adapters/plan.md) |
-| Core workflow | Repeat past transactions | Planned | Existing income/expense detail and Fast Entry; no schema change | [plan](copilot_plans/new/repeat-transactions/plan.md) |
+| Core workflow | Repeat past transactions | Planned | Existing income/expense detail and Fast Entry; no schema change | [plan](copilot_plans/completed/repeat-transactions/plan.md) |
 | Core workflow | Saved CSV import profiles | Planned | [Guided CSV import](copilot_plans/completed/guided-csv-import/plan.md); extend local backup coverage | [plan](copilot_plans/new/csv-import-profiles/plan.md) |
 | Core workflow | Transaction receipt attachments | Planned | Existing transaction detail; extend [local backup and restore](copilot_plans/completed/backup-restore-workflow/plan.md) for media | [plan](copilot_plans/new/transaction-receipts/plan.md) |
 | Cloud and devices | On-device privacy controls | Planned | Platform authentication and lifecycle decision; independent of cloud authentication | [plan](copilot_plans/new/local-privacy-controls/plan.md) |
-| Ledger workflow | Savings allocations and debt goals | Planned | [Account management](copilot_plans/completed/account-management/plan.md), [basic card purchases and repayments](copilot_plans/completed/basic-card-purchase-repayment/plan.md); extend backup coverage | [plan](copilot_plans/completed/savings-debt-goals/plan.md) |
+| Ledger workflow | Savings allocations and debt goals | Completed | [Account management](copilot_plans/completed/account-management/plan.md), [basic card purchases and repayments](copilot_plans/completed/basic-card-purchase-repayment/plan.md); extend backup coverage | [plan](copilot_plans/completed/savings-debt-goals/plan.md) |
 | Cloud and devices | Authentication | Planned | Approved identity provider and local-data ownership/recovery decision | [plan](copilot_plans/new/authentication/plan.md) |
 | Cloud and devices | Cloud synchronization | Planned | [Durable local sync queue](copilot_plans/completed/durable-local-sync-queue/plan.md); provider/protocol decision and conflict contract | [plan](copilot_plans/new/cloud-synchronization/plan.md) |
 | Cloud and devices | Conflict-resolution UX | Planned | [Cloud synchronization](copilot_plans/new/cloud-synchronization/plan.md); adapter responses | [plan](copilot_plans/new/conflict-resolution-ux/plan.md) |
@@ -156,9 +159,9 @@ Start the remaining independent work in parallel:
 
 - Repeat past income/expense transactions and on-device privacy controls can be
   implemented independently of new durable entities.
-- Saved import profiles, savings/debt goals, and receipt attachments each extend
-  durable storage and backup/restore. Serialize their database migration and
-  backup-contract work rather than implementing those plans in parallel.
+- Saved import profiles and receipt attachments each extend durable storage and
+  backup/restore. Serialize their database migration and backup-contract work
+  rather than implementing those plans in parallel.
 - Serialize new database migrations and backup-contract changes to avoid
   competing edits to shared schema and recovery surfaces. These enhancements do
   not require cloud sync or authentication.

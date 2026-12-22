@@ -1,6 +1,6 @@
 # Repeat past transactions
 
-**Status:** planned
+**Status:** completed
 
 ## Goal and user value
 

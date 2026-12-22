@@ -1,4 +1,12 @@
-import type { EntryOption } from "../data/types";
+import type {
+  EntryOption,
+  EntryOptions,
+  RepeatDraft,
+  RepeatDraftResult,
+  RepeatDraftSelection,
+  RepeatDraftSource,
+  RepeatDraftSourceSplit,
+} from "../data/types";
 
 function padDatePart(value: number): string {
   return String(value).padStart(2, "0");
@@ -40,3 +48,129 @@ export function sortEntryOptionsAlphabetically(
     a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
   );
 }
+
+function repeatSelection(
+  id: string | undefined,
+  options: readonly EntryOption[],
+): RepeatDraftSelection {
+  if (!id) return { id: "", status: "missing" };
+  const option = options.find((candidate) => candidate.id === id);
+  if (!option) return { id, status: "missing" };
+  if (option.active === false) return { id, status: "archived" };
+  return { id, status: "available" };
+}
+
+function normalizeRepeatSplit(
+  split: RepeatDraftSourceSplit,
+): (RepeatDraftSourceSplit & { amountMinor: number }) | null {
+  const amountMinor = split.amountMinor ?? split.amount?.amountMinor;
+  if (
+    amountMinor === undefined ||
+    !Number.isSafeInteger(amountMinor) ||
+    amountMinor <= 0 ||
+    typeof split.categoryId !== "string" ||
+    split.categoryId.length === 0
+  ) {
+    return null;
+  }
+  return {
+    categoryId: split.categoryId,
+    amountMinor,
+    ...(split.note === undefined ? {} : { note: split.note }),
+  };
+}
+
+export function createRepeatDraft(
+  source: RepeatDraftSource,
+  options: EntryOptions,
+  now: Date = new Date(),
+): RepeatDraftResult {
+  if (typeof source.type !== "string") {
+    return {
+      eligible: false,
+      reason: "Only income and expense transactions can be repeated.",
+    };
+  }
+  const normalizedType =
+    source.type.toLowerCase() === "income"
+      ? "income"
+      : source.type.toLowerCase() === "expense"
+        ? "expense"
+        : null;
+  if (normalizedType === null) {
+    return {
+      eligible: false,
+      reason: "Only income and expense transactions can be repeated.",
+    };
+  }
+
+  const amountMinor = source.amountMinor ?? source.amount?.amountMinor;
+  const currency = source.currency ?? source.amount?.currency;
+  const scale = source.scale ?? source.amount?.scale;
+  if (
+    amountMinor === undefined ||
+    !Number.isSafeInteger(amountMinor) ||
+    amountMinor <= 0 ||
+    typeof currency !== "string" ||
+    typeof scale !== "number" ||
+    !Number.isSafeInteger(scale) ||
+    scale < 0
+  ) {
+    return {
+      eligible: false,
+      reason: "The saved transaction is missing valid amount information.",
+    };
+  }
+
+  const accountId =
+    source.accountId ?? source.repeatAccountId ?? source.accountIds?.[0];
+  const paymentModeId =
+    source.paymentModeId ?? source.repeatPaymentModeId;
+  const categoryOptions =
+    normalizedType === "income"
+      ? options.incomeCategories
+      : options.expenseCategories;
+
+  const rawSplits = source.repeatSplits ?? source.splits ?? [];
+  const normalizedSplits = rawSplits
+    .map(normalizeRepeatSplit)
+    .filter((split): split is RepeatDraftSourceSplit & { amountMinor: number } => split !== null);
+  const splitValid =
+    normalizedSplits.length === rawSplits.length &&
+    normalizedSplits.length > 0 &&
+    normalizedSplits.reduce((total, split) => total + BigInt(split.amountMinor), 0n) ===
+      BigInt(amountMinor);
+
+  const categoryId = splitValid
+    ? normalizedSplits[0]!.categoryId
+    : source.categoryIds?.[0];
+  const account = repeatSelection(accountId, options.accounts);
+  const category = repeatSelection(categoryId, categoryOptions);
+  const paymentMode = repeatSelection(paymentModeId, options.paymentModes);
+  const allocations = splitValid
+    ? normalizedSplits.map((split) => ({
+        ...split,
+        categoryStatus: repeatSelection(split.categoryId, categoryOptions).status,
+      }))
+    : [];
+
+  const draft: RepeatDraft = {
+    type: normalizedType,
+    date: formatLocalFinancialDate(now),
+    merchant: source.merchant ?? source.description ?? "",
+    amountMinor,
+    currency: currency!,
+    scale: scale!,
+    note: source.note ?? source.notes ?? "",
+    account,
+    category,
+    paymentMode,
+    splitEnabled: splitValid,
+    allocations,
+  };
+
+  return { eligible: true, draft };
+}
+
+export const buildRepeatDraft = createRepeatDraft;
+export const mapTransactionToRepeatDraft = createRepeatDraft;

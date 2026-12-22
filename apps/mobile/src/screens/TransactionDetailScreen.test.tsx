@@ -10,11 +10,13 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const mocks = vi.hoisted(() => ({
   repository: {
     transaction: vi.fn(),
+    entryOptions: vi.fn(),
     postRefund: vi.fn(),
     correctTransaction: vi.fn(),
   },
   refresh: vi.fn(),
   detail: null as TransactionDetailView | null,
+  navigate: vi.fn(),
 }));
 
 vi.mock("react-native", () => ({
@@ -220,6 +222,11 @@ function detailFixture(): TransactionDetailView {
     correctionAmountInput: "100.00",
     correctionCategoryId: "category-food",
     correctionAccountId: "card-1",
+    repeatAccountId: "card-1",
+    repeatPaymentModeId: "card-mode",
+    repeatSplits: [
+      { categoryId: "category-food", amountMinor: 10000, note: "Staples" },
+    ],
     correctionCategories: [{ id: "category-food", name: "Food" }],
     correctionAccounts: [{ id: "card-1", name: "Card — card liability" }],
     journalHistory: [],
@@ -230,7 +237,7 @@ function renderScreen(): TestRenderer.ReactTestRenderer {
   return TestRenderer.create(
     <TransactionDetailScreen
       route={{ params: { transactionId: "transaction-1" } } as never}
-      navigation={{ goBack: vi.fn() } as never}
+      navigation={{ goBack: vi.fn(), navigate: mocks.navigate } as never}
     />,
   );
 }
@@ -269,15 +276,69 @@ function textContent(root: TestRenderer.ReactTestRenderer): string {
 beforeEach(() => {
   mocks.detail = detailFixture();
   mocks.repository.transaction.mockReset();
+  mocks.repository.entryOptions.mockReset();
   mocks.repository.postRefund.mockReset();
   mocks.repository.correctTransaction.mockReset();
   mocks.refresh.mockReset();
   mocks.repository.postRefund.mockResolvedValue(undefined);
   mocks.repository.correctTransaction.mockResolvedValue(undefined);
+  mocks.repository.entryOptions.mockResolvedValue({
+    accounts: [{ id: "card-1", name: "Card", active: true }],
+    incomeCategories: [{ id: "salary", name: "Salary", active: true }],
+    expenseCategories: [{ id: "category-food", name: "Food", active: true }],
+    paymentModes: [{ id: "card-mode", name: "Card", active: true }],
+  });
+  mocks.navigate.mockReset();
 });
 
 afterEach(() => {
   vi.clearAllMocks();
+});
+
+describe("TransactionDetailScreen repeat action", () => {
+  it("shows repeat for income and expense and hands an editable validated draft to Fast Entry", async () => {
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = renderScreen();
+    });
+    const root = renderer;
+
+    expect(root.root.findAll(
+      (node) => node.props.accessibilityLabel === "Create a new transaction from Market",
+    ).length).toBeGreaterThan(0);
+    pressByLabel(root, "Create a new transaction from Market");
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(mocks.repository.entryOptions).toHaveBeenCalledWith("workspace-1");
+    expect(mocks.navigate).toHaveBeenCalledWith(
+      "FastEntry",
+      expect.objectContaining({
+        repeatDraft: expect.objectContaining({
+          type: "expense",
+          date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+          merchant: "Market",
+          amountMinor: 10000,
+          splitEnabled: true,
+          note: "",
+        }),
+      }),
+    );
+  });
+
+  it("does not expose repeat for an ineligible stale transaction type", async () => {
+    mocks.detail = { ...detailFixture(), originalType: "transfer", type: "transfer" };
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = renderScreen();
+    });
+
+    expect(renderer.root.findAll(
+      (node) => node.props.accessibilityLabel === "Create a new transaction from Market",
+    ).length).toBe(0);
+    expect(textContent(renderer)).toContain("Only income and expense transactions");
+  });
 });
 
 describe("TransactionDetailScreen refunds", () => {
