@@ -33,6 +33,9 @@ function dockerAvailable() {
 
 mkdirSync(outputDirectory, { recursive: true });
 
+console.log("Starting Android release APK build.");
+console.log(`Expected output: ${resolve(outputDirectory, apkName)}`);
+
 if (!dockerAvailable()) {
   console.error("Docker is not available or its daemon is not running.");
   process.exit(1);
@@ -86,7 +89,9 @@ const status = run("docker", [
 ]);
 
 if (status !== 0) {
+  console.error(`Android release APK build failed (Docker exit code ${status}).`);
   process.exit(status);
 }
 
+console.log("Android release APK build completed successfully.");
 console.log(`APK created at: ${resolve(outputDirectory, apkName)}`);
