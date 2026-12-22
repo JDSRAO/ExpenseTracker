@@ -2,10 +2,12 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import type {
   Account,
   Category,
+  DebtGoal,
   Money,
   PaymentMode,
   Reconciliation,
   RefundRelation,
+  SavingsGoal,
   Transaction,
   Workspace,
 } from "@expense/domain";
@@ -51,6 +53,8 @@ import {
   type LedgerBuildContext,
 } from "@expense/ledger";
 import {
+  calculateDebtGoalProgressReadModel,
+  calculateSavingsGoalAllocationReadModel,
   generateAccountReport,
   generateCashFlowReport,
   generateCategoryReport,
@@ -86,8 +90,10 @@ import type {
   FinanceRepository,
   NewAccountInput,
   NewCategoryInput,
+  NewDebtGoalInput,
   NewPaymentModeInput,
   NewReconciliationInput,
+  NewSavingsGoalInput,
   NewTransactionInput,
   PaymentModeView,
   PostRefundInput,
@@ -99,13 +105,18 @@ import type {
   ReconciliationPreviewInput,
   ReconciliationPreviewView,
   ReconciliationSessionView,
+  GoalsView,
+  DebtGoalView,
+  SavingsGoalView,
   TransactionDetailView,
   SetOpeningBalanceInput,
   TransactionFilterOptions,
   TransactionView,
   UpdateAccountInput,
   UpdateCategoryInput,
+  UpdateDebtGoalInput,
   UpdatePaymentModeInput,
+  UpdateSavingsGoalInput,
   WorkspaceView,
 } from "./types";
 
@@ -1818,6 +1829,213 @@ export class SqliteFinanceRepository implements FinanceRepository {
         generatedAt: now.toISOString(),
       },
     };
+  }
+
+  async goals(workspaceId: string): Promise<GoalsView> {
+    const repository = await this.expenseRepository();
+    const asOf = new Date().toISOString().slice(0, 10);
+    const [accounts, savingsGoals, debtGoals, entries] = await Promise.all([
+      repository.listAccounts(workspaceId, true),
+      repository.listSavingsGoals(workspaceId, true),
+      repository.listDebtGoals(workspaceId, true),
+      repository.getJournalEntries(workspaceId),
+    ]);
+    const accountById = new Map(accounts.map((account) => [account.id, account]));
+    const savings = savingsGoals.map((goal): SavingsGoalView => {
+      const account = accountById.get(goal.accountId);
+      if (account === undefined) {
+        throw new Error(`The savings goal account is unavailable: ${goal.name}`);
+      }
+      const coverage = calculateSavingsGoalAllocationReadModel(
+        account,
+        savingsGoals,
+        entries,
+        asOf,
+      );
+      return {
+        id: goal.id,
+        name: goal.name,
+        accountId: account.id,
+        accountName: account.name,
+        accountCurrency: account.currency,
+        targetAmountLabel: formatMoney(goal.targetAmount.amountMinor, goal.targetAmount.currency, goal.targetAmount.scale),
+        allocationLabel: formatMoney(goal.allocation.amountMinor, goal.allocation.currency, goal.allocation.scale),
+        targetAmountMinor: goal.targetAmount.amountMinor,
+        allocationMinor: goal.allocation.amountMinor,
+        targetDate: goal.targetDate ?? null,
+        archived: goal.archivedAt !== undefined,
+        ledgerBalanceLabel: formatMoney(coverage.ledgerBalanceMinor, coverage.currency, coverage.scale),
+        allocatedTotalLabel: formatMoney(coverage.allocatedMinor, coverage.currency, coverage.scale),
+        availableForIncreaseLabel: formatMoney(coverage.availableForIncreaseMinor, coverage.currency, coverage.scale),
+        shortfallLabel: coverage.shortfallMinor > 0
+          ? formatMoney(coverage.shortfallMinor, coverage.currency, coverage.scale)
+          : null,
+        accountArchived: !account.active,
+      };
+    });
+    const debts = debtGoals.map((goal): DebtGoalView => {
+      const account = accountById.get(goal.accountId);
+      if (account === undefined) {
+        throw new Error(`The debt goal account is unavailable: ${goal.name}`);
+      }
+      const progress = calculateDebtGoalProgressReadModel(goal, account, entries, asOf);
+      return {
+        id: goal.id,
+        name: goal.name,
+        accountId: account.id,
+        accountName: account.name,
+        accountCurrency: account.currency,
+        startingBalanceLabel: formatMoney(progress.startingBalanceMinor, progress.currency, progress.scale),
+        targetBalanceLabel: formatMoney(progress.targetBalanceMinor, progress.currency, progress.scale),
+        targetBalanceMinor: progress.targetBalanceMinor,
+        currentBalanceLabel: formatMoney(progress.currentBalanceMinor, progress.currency, progress.scale),
+        remainingLabel: formatMoney(progress.remainingMinor, progress.currency, progress.scale),
+        netLiabilityChangeLabel: formatMoney(progress.netLiabilityChangeMinor, progress.currency, progress.scale),
+        netLiabilityChangeMinor: progress.netLiabilityChangeMinor,
+        targetReached: progress.targetReached,
+        balanceState: progress.balanceState,
+        targetDate: goal.targetDate ?? null,
+        archived: goal.archivedAt !== undefined,
+        accountArchived: !account.active,
+      };
+    });
+    return {
+      savingsGoals: savings,
+      debtGoals: debts,
+      assetAccounts: await Promise.all(
+        accounts
+          .filter((account) => account.active && account.classification === "ASSET")
+          .map(async (account): Promise<EntryOption> => {
+            const balance = await repository.getAccountBalance(account.id, asOf);
+            return {
+              id: account.id,
+              name: account.name,
+              active: true,
+              currency: account.currency,
+              scale: account.scale,
+              classification: account.classification,
+              accountType: account.type as "CASH" | "SAVINGS" | "CURRENT" | "DIGITAL_WALLET" | "CREDIT_CARD" | "CUSTOM",
+              outstandingMinor: balance.amountMinor,
+              outstandingLabel: formatMoney(balance.amountMinor, balance.currency, account.scale),
+            };
+          }),
+      ),
+      liabilityAccounts: await Promise.all(
+        accounts
+          .filter((account) => account.active && account.classification === "LIABILITY")
+          .map(async (account): Promise<EntryOption> => {
+            const balance = await repository.getAccountBalance(account.id, asOf);
+            return {
+              id: account.id,
+              name: account.name,
+              active: true,
+              currency: account.currency,
+              scale: account.scale,
+              classification: account.classification,
+              accountType: account.type as "CASH" | "SAVINGS" | "CURRENT" | "DIGITAL_WALLET" | "CREDIT_CARD" | "CUSTOM",
+              outstandingMinor: balance.amountMinor,
+              outstandingLabel: formatMoney(balance.amountMinor, balance.currency, account.scale),
+            };
+          }),
+      ),
+    };
+  }
+
+  async createSavingsGoal(input: NewSavingsGoalInput): Promise<SavingsGoalView> {
+    const repository = await this.expenseRepository();
+    const account = await repository.getAccount(input.accountId);
+    if (account === null || !account.active || account.classification !== "ASSET") {
+      throw new Error("Choose an available asset account.");
+    }
+    if (input.targetAmount.currency !== account.currency || input.allocation.currency !== account.currency ||
+        input.targetAmount.scale !== account.scale || input.allocation.scale !== account.scale) {
+      throw new Error("Goal amounts must use the account currency.");
+    }
+    const timestamp = new Date().toISOString();
+    const goal: SavingsGoal = {
+      ...durable(input.workspaceId, Crypto.randomUUID(), timestamp, this.clientId, "mobile-goals"),
+      name: input.name,
+      accountId: input.accountId,
+      targetAmount: input.targetAmount,
+      allocation: input.allocation,
+      ...(input.targetDate === undefined ? {} : { targetDate: input.targetDate }),
+    };
+    await repository.createSavingsGoal(goal);
+    return (await this.goals(input.workspaceId)).savingsGoals.find((item) => item.id === goal.id) as SavingsGoalView;
+  }
+
+  async updateSavingsGoal(input: UpdateSavingsGoalInput): Promise<SavingsGoalView> {
+    const repository = await this.expenseRepository();
+    const current = await repository.getSavingsGoal(input.id);
+    if (current === null) throw new Error("This savings goal is no longer available.");
+    const timestamp = new Date().toISOString();
+    const updated: SavingsGoal = {
+      ...current,
+      name: input.name,
+      targetAmount: input.targetAmount,
+      allocation: input.allocation,
+      ...(input.targetDate === undefined ? {} : { targetDate: input.targetDate }),
+      updatedAt: timestamp,
+      sync: {
+        ...current.sync,
+        revision: current.sync.revision + 1,
+        updatedByClientId: this.clientId,
+        changeId: Crypto.randomUUID(),
+      },
+    };
+    await repository.updateSavingsGoal(updated);
+    return (await this.goals(input.workspaceId)).savingsGoals.find((item) => item.id === input.id) as SavingsGoalView;
+  }
+
+  async archiveSavingsGoal(id: string): Promise<void> {
+    const repository = await this.expenseRepository();
+    await repository.archiveSavingsGoal(id, new Date().toISOString());
+  }
+
+  async createDebtGoal(input: NewDebtGoalInput): Promise<DebtGoalView> {
+    const repository = await this.expenseRepository();
+    const account = await repository.getAccount(input.accountId);
+    if (account === null || !account.active || account.classification !== "LIABILITY") {
+      throw new Error("Choose an available liability account.");
+    }
+    const timestamp = new Date().toISOString();
+    const goal: DebtGoal = {
+      ...durable(input.workspaceId, Crypto.randomUUID(), timestamp, this.clientId, "mobile-goals"),
+      name: input.name,
+      accountId: input.accountId,
+      startingBalance: input.startingBalance,
+      targetBalance: input.targetBalance,
+      ...(input.targetDate === undefined ? {} : { targetDate: input.targetDate }),
+    };
+    await repository.createDebtGoal(goal);
+    return (await this.goals(input.workspaceId)).debtGoals.find((item) => item.id === goal.id) as DebtGoalView;
+  }
+
+  async updateDebtGoal(input: UpdateDebtGoalInput): Promise<DebtGoalView> {
+    const repository = await this.expenseRepository();
+    const current = await repository.getDebtGoal(input.id);
+    if (current === null) throw new Error("This debt goal is no longer available.");
+    const timestamp = new Date().toISOString();
+    const updated: DebtGoal = {
+      ...current,
+      name: input.name,
+      targetBalance: input.targetBalance,
+      ...(input.targetDate === undefined ? {} : { targetDate: input.targetDate }),
+      updatedAt: timestamp,
+      sync: {
+        ...current.sync,
+        revision: current.sync.revision + 1,
+        updatedByClientId: this.clientId,
+        changeId: Crypto.randomUUID(),
+      },
+    };
+    await repository.updateDebtGoal(updated);
+    return (await this.goals(input.workspaceId)).debtGoals.find((item) => item.id === input.id) as DebtGoalView;
+  }
+
+  async archiveDebtGoal(id: string): Promise<void> {
+    const repository = await this.expenseRepository();
+    await repository.archiveDebtGoal(id, new Date().toISOString());
   }
 
   async dashboard(workspaceId: string): Promise<DashboardView> {

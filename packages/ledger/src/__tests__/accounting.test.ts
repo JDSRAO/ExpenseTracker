@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import type { Account, Budget, DurableRecord, Money, Transaction } from "@expense/domain";
+import type {
+  Account,
+  Budget,
+  DebtGoal,
+  DurableRecord,
+  Money,
+  SavingsGoal,
+  Transaction,
+} from "@expense/domain";
 import { convertMoneyExact, parseExactExchangeRate, ValidationError } from "@expense/validation";
 import {
   buildCorrectionBatch,
@@ -20,8 +28,11 @@ import {
   calculateAccountBalance,
   calculateBudget,
   calculateCashFlow,
+  calculateDebtGoalProgress,
   calculateNetWorth,
+  calculateSavingsAllocationCoverage,
   validateJournalEntry,
+  validateSavingsAllocationIncrease,
   type LedgerBuildContext,
 } from "../index.js";
 
@@ -209,6 +220,103 @@ describe("double-entry journal", () => {
         rates: { toReporting: one },
       }),
     ).toThrow(/Expense allocations must equal the expense amount/);
+  });
+});
+
+describe("savings and debt goal contracts", () => {
+  it("bounds shared savings increases while preserving allocations during later shortfalls", () => {
+    const first: SavingsGoal = {
+      ...record(),
+      name: "Emergency",
+      accountId: bank.id,
+      targetAmount: usd(100000),
+      allocation: usd(6000),
+    };
+    const second: SavingsGoal = {
+      ...record(),
+      name: "Trip",
+      accountId: bank.id,
+      targetAmount: usd(50000),
+      allocation: usd(3000),
+    };
+
+    expect(() => validateSavingsAllocationIncrease(10000, 9000, 10000)).not.toThrow();
+    expect(() => validateSavingsAllocationIncrease(9000, 9000, 10001)).toThrow(/exceeds/);
+    expect(() => validateSavingsAllocationIncrease(7000, 9000, 8000)).not.toThrow();
+
+    expect(calculateSavingsAllocationCoverage(bank, [first, second], 10000)).toMatchObject({
+      allocatedMinor: 9000,
+      shortfallMinor: 0,
+      availableForIncreaseMinor: 1000,
+    });
+    expect(calculateSavingsAllocationCoverage(bank, [first, second], 7000)).toMatchObject({
+      allocatedMinor: 9000,
+      shortfallMinor: 2000,
+      availableForIncreaseMinor: 0,
+    });
+  });
+
+  it("releases archived savings allocations without creating ledger activity", () => {
+    const active: SavingsGoal = { ...record(), name: "Active", accountId: bank.id, targetAmount: usd(10000), allocation: usd(4000) };
+    const archived: SavingsGoal = {
+      ...active,
+      id: uuid(),
+      name: "Archived",
+      allocation: usd(3000),
+      archivedAt: timestamp,
+    };
+    expect(calculateSavingsAllocationCoverage(bank, [active, archived], 5000).allocatedMinor).toBe(4000);
+  });
+
+  it("derives debt progress across repayments, charges, interest, fees, and credit balances", () => {
+    const goal: DebtGoal = {
+      ...record(),
+      name: "Card payoff",
+      accountId: card.id,
+      startingBalance: usd(10000),
+      targetBalance: usd(0),
+    };
+    expect(calculateDebtGoalProgress(goal, card, 7000)).toMatchObject({
+      netLiabilityChangeMinor: -3000,
+      paydownMinor: 3000,
+      remainingMinor: 7000,
+      targetReached: false,
+      balanceState: "DEBT",
+    });
+    expect(calculateDebtGoalProgress(goal, card, 12000)).toMatchObject({
+      netLiabilityChangeMinor: 2000,
+      paydownMinor: -2000,
+      remainingMinor: 12000,
+      targetReached: false,
+      balanceState: "DEBT",
+    });
+    expect(calculateDebtGoalProgress(goal, card, 0)).toMatchObject({
+      netLiabilityChangeMinor: -10000,
+      paydownMinor: 10000,
+      remainingMinor: 0,
+      targetReached: true,
+      balanceState: "ZERO",
+    });
+    expect(calculateDebtGoalProgress(goal, card, -500)).toMatchObject({
+      netLiabilityChangeMinor: -10500,
+      paydownMinor: 10500,
+      remainingMinor: 0,
+      targetReached: true,
+      balanceState: "CREDIT",
+    });
+  });
+
+  it("supports a non-zero target and rejects mismatched debt account state", () => {
+    const goal: DebtGoal = {
+      ...record(),
+      name: "Card target",
+      accountId: card.id,
+      startingBalance: usd(10000),
+      targetBalance: usd(2000),
+    };
+    expect(calculateDebtGoalProgress(goal, card, 2000).targetReached).toBe(true);
+    expect(calculateDebtGoalProgress(goal, card, 1500).remainingMinor).toBe(0);
+    expect(() => calculateDebtGoalProgress(goal, bank, 2000)).toThrow(/liability/);
   });
 });
 

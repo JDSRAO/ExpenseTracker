@@ -1,6 +1,6 @@
 # Savings allocations and debt goals
 
-**Status:** planned
+**Status:** completed
 
 ## Goal and user value
 

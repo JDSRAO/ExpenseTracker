@@ -2,8 +2,10 @@ import type {
   Account,
   Budget,
   CreditCard,
+  DebtGoal,
   Money,
   RefundRelation,
+  SavingsGoal,
   Transaction,
 } from "@expense/domain";
 import {
@@ -12,8 +14,10 @@ import {
   calculateCashFlow,
   calculateNetWorth,
   type DateRange,
+  type DebtGoalProgress,
   type JournalEntry,
   type ReportParameters,
+  type SavingsAllocationCoverage,
 } from "@expense/ledger";
 import { assertFinancialDate, currencyScale } from "@expense/validation";
 
@@ -48,6 +52,8 @@ export interface ReportingInput {
   readonly transactions?: readonly Transaction[];
   readonly budgets?: readonly Budget[];
   readonly creditCards?: readonly CreditCard[];
+  readonly savingsGoals?: readonly SavingsGoal[];
+  readonly debtGoals?: readonly DebtGoal[];
   readonly paymentModes?: ReadonlyMap<string, string>;
   readonly refundOriginalDates?: ReadonlyMap<string, string>;
   readonly refundRelations?: readonly RefundRelation[];
@@ -753,6 +759,100 @@ export function generateYearlyComparison(
   );
   return envelope({ ...parameters, kind: "YEARLY_COMPARISON" }, input,
     summaryFromRows(rows, parameters.reportingCurrency, "net"), rows);
+}
+
+export function calculateSavingsGoalAllocationCoverage(
+  account: Account,
+  goals: readonly SavingsGoal[],
+  entries: readonly JournalEntry[],
+  asOf: string,
+): SavingsAllocationCoverage {
+  const balance = calculateAccountBalance(account, entries, asOf);
+  if (account.classification !== "ASSET") throw new Error("Savings allocation account must be an asset");
+  let allocated = 0n;
+  for (const goal of goals) {
+    if (goal.archivedAt !== undefined) continue;
+    if (goal.workspaceId !== account.workspaceId) throw new Error("Savings goal belongs to another workspace");
+    if (goal.accountId !== account.id) continue;
+    if (goal.allocation.currency !== account.currency || goal.allocation.scale !== account.scale) {
+      throw new Error("Savings goal allocation currency must match the asset account");
+    }
+    if (!Number.isSafeInteger(goal.allocation.amountMinor) || goal.allocation.amountMinor < 0) {
+      throw new Error("Savings goal allocation must be a safe non-negative integer");
+    }
+    allocated += BigInt(goal.allocation.amountMinor);
+  }
+  const ledgerBalance = BigInt(balance.amountMinor);
+  const shortfall = allocated > ledgerBalance ? allocated - ledgerBalance : 0n;
+  const available = ledgerBalance > allocated ? ledgerBalance - allocated : 0n;
+  return {
+    accountId: account.id,
+    workspaceId: account.workspaceId,
+    currency: account.currency,
+    scale: account.scale,
+    ledgerBalanceMinor: balance.amountMinor,
+    allocatedMinor: signedMinor(allocated, "savings allocations"),
+    shortfallMinor: signedMinor(shortfall, "savings allocation shortfall"),
+    availableForIncreaseMinor: signedMinor(available, "available savings allocation"),
+  };
+}
+
+export function calculateSavingsGoalAllocationReadModel(
+  account: Account,
+  goals: readonly SavingsGoal[],
+  entries: readonly JournalEntry[],
+  asOf: string,
+): SavingsAllocationCoverage {
+  return calculateSavingsGoalAllocationCoverage(account, goals, entries, asOf);
+}
+
+export function calculateDebtGoalProgressReport(
+  goal: DebtGoal,
+  account: Account,
+  entries: readonly JournalEntry[],
+  asOf: string,
+): DebtGoalProgress {
+  if (account.classification !== "LIABILITY") throw new Error("Debt goal account must be a liability");
+  if (goal.accountId !== account.id) throw new Error("Debt goal accountId must match the account");
+  if (goal.workspaceId !== account.workspaceId) throw new Error("Debt goal must belong to the account workspace");
+  if (goal.startingBalance.currency !== account.currency ||
+      goal.targetBalance.currency !== account.currency ||
+      goal.startingBalance.scale !== account.scale ||
+      goal.targetBalance.scale !== account.scale) {
+    throw new Error("Debt goal balances must match the liability account currency and scale");
+  }
+  const currentBalanceMinor = calculateAccountBalance(account, entries, asOf).amountMinor;
+  const starting = BigInt(goal.startingBalance.amountMinor);
+  const current = BigInt(currentBalanceMinor);
+  const target = BigInt(goal.targetBalance.amountMinor);
+  const netLiabilityChange = current - starting;
+  const paydown = starting - current;
+  const remaining = current > target ? current - target : 0n;
+  const balanceState = current < 0n ? "CREDIT" : current === 0n ? "ZERO" : "DEBT";
+  return {
+    goalId: goal.id,
+    accountId: account.id,
+    workspaceId: account.workspaceId,
+    currency: account.currency,
+    scale: account.scale,
+    startingBalanceMinor: Number(starting),
+    currentBalanceMinor,
+    targetBalanceMinor: Number(target),
+    netLiabilityChangeMinor: signedMinor(netLiabilityChange, "net liability change"),
+    paydownMinor: signedMinor(paydown, "liability paydown"),
+    remainingMinor: signedMinor(remaining, "remaining debt"),
+    targetReached: current <= target,
+    balanceState,
+  };
+}
+
+export function calculateDebtGoalProgressReadModel(
+  goal: DebtGoal,
+  account: Account,
+  entries: readonly JournalEntry[],
+  asOf: string,
+): DebtGoalProgress {
+  return calculateDebtGoalProgressReport(goal, account, entries, asOf);
 }
 
 export function generateReport(

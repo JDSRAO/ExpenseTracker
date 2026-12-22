@@ -23,6 +23,7 @@ import { TransactionDetailScreen } from "./screens/TransactionDetailScreen";
 import { TransactionsScreen } from "./screens/TransactionsScreen";
 import { GuidedCsvImportScreen } from "./screens/GuidedCsvImportScreen";
 import { ReconciliationScreen } from "./screens/ReconciliationScreen";
+import { GoalsScreen } from "./screens/GoalsScreen";
 import { FinanceProvider, useFinance } from "./state/FinanceProvider";
 
 const Tab = createBottomTabNavigator<TabsParamList>();
@@ -243,6 +244,11 @@ function AppNavigation(): React.JSX.Element {
           name="Reconciliation"
           component={ReconciliationScreen}
           options={{ title: "Account reconciliation" }}
+        />
+        <Stack.Screen
+          name="Goals"
+          component={GoalsScreen}
+          options={{ title: "Savings and debt goals" }}
         />
       </Stack.Navigator>
     </NavigationContainer>

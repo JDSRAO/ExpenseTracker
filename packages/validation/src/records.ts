@@ -2,9 +2,11 @@ import type {
   Account,
   Category,
   CreditCard,
+  DebtGoal,
   DurableRecord,
   Reconciliation,
   RefundRelation,
+  SavingsGoal,
   Transaction,
   Workspace,
 } from "@expense/domain";
@@ -212,5 +214,77 @@ export function assertReconciliation(reconciliation: Reconciliation): void {
     assertUuid(entryId, "includedJournalEntryId");
     if (includedIds.has(entryId)) fail("Included journal entry IDs must be unique");
     includedIds.add(entryId);
+  }
+}
+
+export function assertSavingsGoal(
+  goal: SavingsGoal,
+  account?: Account,
+): void {
+  assertDurableRecord(goal);
+  assertUuid(goal.accountId, "accountId");
+  if (!goal.name.trim()) fail("goal name is required");
+  assertMoney(goal.targetAmount, "targetAmount");
+  assertMoney(goal.allocation, "allocation");
+  if (goal.targetAmount.amountMinor < 0) fail("target amount must be non-negative");
+  if (goal.allocation.amountMinor < 0) fail("allocation must be non-negative");
+  if (goal.targetAmount.currency !== goal.allocation.currency) {
+    fail("Savings goal target and allocation must use the same currency");
+  }
+  if (goal.targetAmount.scale !== goal.allocation.scale) {
+    fail("Savings goal target and allocation must use the same currency scale");
+  }
+  if (goal.targetDate !== undefined) assertFinancialDate(goal.targetDate, "targetDate");
+  if (account !== undefined) {
+    assertAccount(account);
+    if (account.id !== goal.accountId) fail("Savings goal accountId must match the account");
+    if (account.workspaceId !== goal.workspaceId) fail("Savings goal must belong to the account workspace");
+    if (!account.active) fail("Savings goal account must be active");
+    if (account.classification !== "ASSET") fail("Savings goal account must be an asset account");
+    if (account.currency !== goal.allocation.currency) {
+      fail("Savings goal currency must match the asset account currency");
+    }
+    if (account.scale !== goal.allocation.scale) {
+      fail("Savings goal allocation scale must match the asset account scale");
+    }
+  }
+}
+
+export function assertDebtGoal(
+  goal: DebtGoal,
+  account?: Account,
+): void {
+  assertDurableRecord(goal);
+  assertUuid(goal.accountId, "accountId");
+  if (!goal.name.trim()) fail("goal name is required");
+  assertMoney(goal.startingBalance, "startingBalance", false);
+  assertMoney(goal.targetBalance, "targetBalance");
+  if (
+    goal.startingBalance.currency !== goal.targetBalance.currency ||
+    goal.startingBalance.scale !== goal.targetBalance.scale
+  ) {
+    fail("Debt goal starting and target balances must use the same currency and scale");
+  }
+  if (goal.startingBalance.amountMinor < 0) {
+    fail("Debt goal starting normalized balance must be non-negative");
+  }
+  if (goal.targetBalance.amountMinor > goal.startingBalance.amountMinor) {
+    fail("Debt goal target balance must not exceed the starting balance");
+  }
+  if (goal.targetDate !== undefined) assertFinancialDate(goal.targetDate, "targetDate");
+  if (account !== undefined) {
+    assertAccount(account);
+    if (account.id !== goal.accountId) fail("Debt goal accountId must match the account");
+    if (account.workspaceId !== goal.workspaceId) fail("Debt goal must belong to the account workspace");
+    if (!account.active) fail("Debt goal account must be active");
+    if (account.classification !== "LIABILITY") {
+      fail("Debt goal account must be a liability account");
+    }
+    if (account.currency !== goal.startingBalance.currency) {
+      fail("Debt goal currency must match the liability account currency");
+    }
+    if (account.scale !== goal.startingBalance.scale) {
+      fail("Debt goal balance scale must match the liability account scale");
+    }
   }
 }

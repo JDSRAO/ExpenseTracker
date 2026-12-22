@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import type { Transaction } from "@expense/domain";
+import type { DebtGoal, SavingsGoal, Transaction } from "@expense/domain";
 import {
   buildCorrectionBatch,
   buildCreditCardPurchase,
@@ -315,7 +315,7 @@ function categoryRecord(
 describe("SqliteExpenseRepository", () => {
   it("migrates once and seeds exact ledger accounts, categories and payment modes", async () => {
     const data = await fixture();
-    expect(await data.repository.getSchemaVersion()).toBe(7);
+    expect(await data.repository.getSchemaVersion()).toBe(8);
     expect(data.workspace.reportingCurrency).toBe("INR");
     expect(data.cashAccount.currency).toBe("INR");
     expect(data.categories).toHaveLength(10);
@@ -329,7 +329,7 @@ describe("SqliteExpenseRepository", () => {
       expect(ledgerAccount?.currency).toBe("INR");
     }
     await data.repository.initialize();
-    expect(await data.repository.getSchemaVersion()).toBe(7);
+    expect(await data.repository.getSchemaVersion()).toBe(8);
   });
 
   it("adds refund relation schema without changing existing transactions", async () => {
@@ -347,7 +347,7 @@ describe("SqliteExpenseRepository", () => {
       clientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     });
     await upgraded.initialize();
-    expect(await upgraded.getSchemaVersion()).toBe(7);
+    expect(await upgraded.getSchemaVersion()).toBe(8);
     expect(await upgraded.getTransaction(original.transaction.id)).toEqual(original.transaction);
     expect(await upgraded.listTransactions(data.workspace.id)).toEqual([original.transaction]);
   });
@@ -365,10 +365,124 @@ describe("SqliteExpenseRepository", () => {
 
     await upgraded.initialize();
 
-    expect(await upgraded.getSchemaVersion()).toBe(7);
+    expect(await upgraded.getSchemaVersion()).toBe(8);
     expect(data.sqlite.native.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'reconciliation_sessions'",
     ).get()).toEqual({ name: "reconciliation_sessions" });
+  });
+
+  it("migrates schema version 7 additively to durable savings and debt goals", async () => {
+    const data = await fixture();
+    data.sqlite.native.exec(
+      "DROP TABLE goal_allocations; DROP TABLE savings_goals; DROP TABLE debt_goals; DELETE FROM schema_migrations WHERE version = 8; PRAGMA user_version = 7;",
+    );
+    const upgraded = createSqliteRepository(data.sqlite, {
+      id: ids(),
+      now: () => NOW,
+      clientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    });
+
+    await upgraded.initialize();
+
+    expect(await upgraded.getSchemaVersion()).toBe(8);
+    expect(data.sqlite.native.prepare(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('savings_goals', 'goal_allocations', 'debt_goals')",
+    ).all()).toHaveLength(3);
+  });
+
+  it("persists goal metadata atomically and rejects allocation and relationship violations", async () => {
+    const data = await fixture();
+    const durable = {
+      workspaceId: data.workspace.id,
+      createdAt: NOW,
+      updatedAt: NOW,
+      schemaVersion: 8,
+      source: "test",
+      sync: {
+        revision: 0,
+        originClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        updatedByClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        changeId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+        status: "local-only" as const,
+        dependsOnChangeIds: [],
+      },
+    };
+    const savings: SavingsGoal = {
+      ...durable,
+      id: "00000000-0000-4000-8000-000000000401",
+      name: "Emergency",
+      accountId: data.cashAccount.id,
+      targetAmount: { amountMinor: 10000, currency: "INR", scale: 2 },
+      allocation: { amountMinor: 0, currency: "INR", scale: 2 },
+    };
+    await expect(data.repository.createSavingsGoal(savings)).resolves.toEqual(savings);
+    await expect(data.repository.createSavingsGoal({
+      ...savings,
+      id: "00000000-0000-4000-8000-000000000402",
+      accountId: "00000000-0000-4000-8000-000000000499",
+      allocation: { amountMinor: 1, currency: "INR", scale: 2 },
+    })).rejects.toBeInstanceOf(Error);
+    await expect(data.repository.updateSavingsGoal({
+      ...savings,
+      allocation: { amountMinor: 100, currency: "INR", scale: 2 },
+      sync: { ...savings.sync, revision: 1, changeId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2" },
+    })).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(await data.repository.getSavingsGoal(savings.id)).toEqual(savings);
+
+    await data.repository.archiveSavingsGoal(savings.id, NOW);
+    expect(await data.repository.getSavingsGoal(savings.id)).toMatchObject({ archivedAt: NOW });
+    expect(await data.repository.listSavingsGoals(data.workspace.id)).toEqual([]);
+  });
+
+  it("persists debt snapshots, operation history, and goal backup round trips", async () => {
+    const data = await fixture();
+    const liability = await data.repository.createAccount({
+      ...data.cashAccount,
+      id: "00000000-0000-4000-8000-000000000451",
+      name: "Card",
+      type: "CREDIT_CARD",
+      classification: "LIABILITY",
+      active: true,
+      sync: {
+        revision: 0,
+        originClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        updatedByClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        changeId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3",
+        status: "local-only",
+        dependsOnChangeIds: [],
+      },
+    });
+    const debt: DebtGoal = {
+      id: "00000000-0000-4000-8000-000000000452",
+      workspaceId: data.workspace.id,
+      createdAt: NOW,
+      updatedAt: NOW,
+      schemaVersion: 8,
+      source: "test",
+      sync: {
+        revision: 0,
+        originClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        updatedByClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        changeId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa4",
+        status: "local-only",
+        dependsOnChangeIds: [],
+      },
+      name: "Pay card",
+      accountId: liability.id,
+      startingBalance: { amountMinor: 0, currency: "INR", scale: 2 },
+      targetBalance: { amountMinor: 0, currency: "INR", scale: 2 },
+    };
+    await expect(data.repository.createDebtGoal(debt)).resolves.toEqual(debt);
+    expect(await data.repository.listDebtGoals(data.workspace.id)).toEqual([debt]);
+    expect((await data.repository.listOperationLog(data.workspace.id))
+      .some((operation) => operation.entityType === "debt_goal" && operation.entityId === debt.id)).toBe(true);
+
+    const backup = await data.repository.createBackup();
+    expect(backup.contents.debtGoals).toEqual([debt]);
+    const restored = open();
+    await restored.repository.initialize();
+    await restored.repository.restoreBackup(backup);
+    expect(await restored.repository.getDebtGoal(debt.id)).toEqual(debt);
   });
 
   it("commits import audit rows atomically and retries without double posting", async () => {
@@ -1805,7 +1919,7 @@ describe("SqliteExpenseRepository", () => {
 
     const columns = await data.sqlite.getAllAsync<{ name: string }>("PRAGMA table_info(payment_modes)");
     expect(columns.map((column) => column.name)).not.toContain("code");
-    expect(await data.repository.getSchemaVersion()).toBe(7);
+    expect(await data.repository.getSchemaVersion()).toBe(8);
 
     const row = await data.sqlite.getFirstAsync<{
       id: string;

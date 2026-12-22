@@ -1,6 +1,6 @@
 # 001 - Define goal and progress contracts
 
-**Status:** pending
+**Status:** done
 
 Plan: [Savings allocations and debt goals](../plan.md)
 
@@ -28,3 +28,11 @@ Add deterministic tests in the owning domain/validation/ledger/reporting package
 ## Completion criteria
 
 Contract tests cover allocation boundaries, shortfalls, liability regressions, unsupported currencies/accounts, and zero/credit debt states.
+
+## Executed verification evidence
+
+- `pnpm --filter @expense/domain test`: 1 test passed.
+- `pnpm --filter @expense/validation test`: 5 tests passed.
+- `pnpm --filter @expense/ledger test`: 24 tests passed.
+- `pnpm --filter @expense/reporting test`: 8 tests passed.
+- Deterministic task coverage supports AC-01 through AC-03.

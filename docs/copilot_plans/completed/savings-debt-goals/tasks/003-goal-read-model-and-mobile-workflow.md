@@ -1,6 +1,6 @@
 # 003 - Add goal read model and mobile workflow
 
-**Status:** pending
+**Status:** done
 
 Plan: [Savings allocations and debt goals](../plan.md)
 
@@ -27,3 +27,9 @@ Add reporting and mobile tests for normal, empty, shortfall, archived account, u
 ## Completion criteria
 
 Mobile screens consume goal service results, preserve finance invariants, and pass all focused and accounting checks.
+
+## Executed verification evidence
+
+- `pnpm --filter @expense/reporting test`: 8 tests passed.
+- `pnpm --filter @expense/mobile test`: 15 test files and 83 tests passed.
+- Mobile coverage includes savings shortfall, debt regression, archived account, persistence failure, and cancel recovery, supporting AC-02, AC-03, and AC-05.

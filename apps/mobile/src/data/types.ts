@@ -140,6 +140,78 @@ export type BudgetView = {
   state: "on-track" | "warning" | "exceeded";
 };
 
+export type SavingsGoalView = {
+  id: string;
+  name: string;
+  accountId: string;
+  accountName: string;
+  accountCurrency: string;
+  targetAmountLabel: string;
+  allocationLabel: string;
+  targetAmountMinor: number;
+  allocationMinor: number;
+  targetDate: string | null;
+  archived: boolean;
+  ledgerBalanceLabel: string;
+  allocatedTotalLabel: string;
+  availableForIncreaseLabel: string;
+  shortfallLabel: string | null;
+  accountArchived: boolean;
+};
+
+export type DebtGoalView = {
+  id: string;
+  name: string;
+  accountId: string;
+  accountName: string;
+  accountCurrency: string;
+  startingBalanceLabel: string;
+  targetBalanceLabel: string;
+  targetBalanceMinor: number;
+  currentBalanceLabel: string;
+  remainingLabel: string;
+  netLiabilityChangeLabel: string;
+  netLiabilityChangeMinor: number;
+  targetReached: boolean;
+  balanceState: "DEBT" | "ZERO" | "CREDIT";
+  targetDate: string | null;
+  archived: boolean;
+  accountArchived: boolean;
+};
+
+export type GoalsView = {
+  savingsGoals: readonly SavingsGoalView[];
+  debtGoals: readonly DebtGoalView[];
+  assetAccounts: readonly EntryOption[];
+  liabilityAccounts: readonly EntryOption[];
+};
+
+export type NewSavingsGoalInput = {
+  workspaceId: string;
+  name: string;
+  accountId: string;
+  targetAmount: Money;
+  allocation: Money;
+  targetDate?: string;
+};
+
+export type UpdateSavingsGoalInput = NewSavingsGoalInput & {
+  id: string;
+};
+
+export type NewDebtGoalInput = {
+  workspaceId: string;
+  name: string;
+  accountId: string;
+  startingBalance: Money;
+  targetBalance: Money;
+  targetDate?: string;
+};
+
+export type UpdateDebtGoalInput = NewDebtGoalInput & {
+  id: string;
+};
+
 export type AccountView = {
   id: string;
   name: string;
@@ -420,6 +492,13 @@ export type FinanceRepository = {
     workspaceId: string,
   ): Promise<TransactionFilterOptions>;
   dashboard(workspaceId: string): Promise<DashboardView>;
+  goals(workspaceId: string): Promise<GoalsView>;
+  createSavingsGoal(input: NewSavingsGoalInput): Promise<SavingsGoalView>;
+  updateSavingsGoal(input: UpdateSavingsGoalInput): Promise<SavingsGoalView>;
+  archiveSavingsGoal(id: string): Promise<void>;
+  createDebtGoal(input: NewDebtGoalInput): Promise<DebtGoalView>;
+  updateDebtGoal(input: UpdateDebtGoalInput): Promise<DebtGoalView>;
+  archiveDebtGoal(id: string): Promise<void>;
   transactions(
     workspaceId: string,
     query: TransactionQuery,

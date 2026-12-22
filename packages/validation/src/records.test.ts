@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { assertCategory } from "./records";
+import type { Account, DebtGoal, SavingsGoal } from "@expense/domain";
+import { assertCategory, assertDebtGoal, assertSavingsGoal } from "./records";
 
 const category = {
   id: "00000000-0000-4000-8000-000000000001",
@@ -35,5 +36,67 @@ describe("assertCategory", () => {
     expect(() => assertCategory({ ...category, color: "green" })).toThrow(
       "category color must be a six-digit hex color",
     );
+  });
+});
+
+describe("goal record validation", () => {
+  const savingsAccount: Account = {
+    ...category,
+    id: "00000000-0000-4000-8000-000000000010",
+    name: "Emergency reserve",
+    type: "SAVINGS",
+    classification: "ASSET",
+    currency: "USD",
+    scale: 2,
+  };
+  const liabilityAccount: Account = {
+    ...category,
+    id: "00000000-0000-4000-8000-000000000011",
+    name: "Card",
+    type: "CREDIT_CARD",
+    classification: "LIABILITY",
+    currency: "USD",
+    scale: 2,
+  };
+  const savings: SavingsGoal = {
+    ...category,
+    id: "00000000-0000-4000-8000-000000000012",
+    name: "Vacation",
+    accountId: savingsAccount.id,
+    targetAmount: { amountMinor: 100000, currency: "USD", scale: 2 },
+    allocation: { amountMinor: 25000, currency: "USD", scale: 2 },
+  };
+  const debt: DebtGoal = {
+    ...category,
+    id: "00000000-0000-4000-8000-000000000013",
+    name: "Pay card",
+    accountId: liabilityAccount.id,
+    startingBalance: { amountMinor: 50000, currency: "USD", scale: 2 },
+    targetBalance: { amountMinor: 0, currency: "USD", scale: 2 },
+  };
+
+  it("accepts same-currency asset and liability goals", () => {
+    expect(() => assertSavingsGoal(savings, savingsAccount)).not.toThrow();
+    expect(() => assertDebtGoal(debt, liabilityAccount)).not.toThrow();
+  });
+
+  it("rejects wrong classifications, account currencies, and unsupported currency targets", () => {
+    expect(() => assertSavingsGoal(savings, { ...liabilityAccount, id: savingsAccount.id })).toThrow(/asset account/);
+    expect(() => assertDebtGoal(debt, { ...savingsAccount, id: liabilityAccount.id })).toThrow(/liability account/);
+    expect(() => assertSavingsGoal({
+      ...savings,
+      allocation: { amountMinor: 1, currency: "XXX", scale: 2 },
+    }, savingsAccount)).toThrow(/supported ISO 4217/);
+  });
+
+  it("rejects floating money, negative targets, and targets above starting debt", () => {
+    expect(() => assertDebtGoal({
+      ...debt,
+      targetBalance: { amountMinor: 50001, currency: "USD", scale: 2 },
+    }, liabilityAccount)).toThrow(/must not exceed/);
+    expect(() => assertSavingsGoal({
+      ...savings,
+      allocation: { amountMinor: 1.5, currency: "USD", scale: 2 },
+    }, savingsAccount)).toThrow(/safe non-negative integer/);
   });
 });

@@ -282,6 +282,51 @@ CREATE INDEX reconciliation_sessions_account_date_idx
   ON reconciliation_sessions(workspace_id, account_id, statement_date, created_at);
 `,
   },
+  {
+    version: 8,
+    name: "add-savings-and-debt-goals",
+    sql: `
+CREATE TABLE IF NOT EXISTS savings_goals (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  account_id TEXT NOT NULL,
+  archived_at TEXT,
+  payload TEXT NOT NULL,
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id),
+  FOREIGN KEY (account_id) REFERENCES accounts(id)
+);
+CREATE TABLE IF NOT EXISTS goal_allocations (
+  id TEXT PRIMARY KEY,
+  goal_id TEXT NOT NULL,
+  workspace_id TEXT NOT NULL,
+  account_id TEXT NOT NULL,
+  amount_minor INTEGER NOT NULL CHECK (amount_minor >= 0),
+  currency TEXT NOT NULL,
+  scale INTEGER NOT NULL,
+  archived_at TEXT,
+  payload TEXT NOT NULL,
+  FOREIGN KEY (goal_id) REFERENCES savings_goals(id),
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id),
+  FOREIGN KEY (account_id) REFERENCES accounts(id),
+  UNIQUE(goal_id)
+);
+CREATE TABLE IF NOT EXISTS debt_goals (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  account_id TEXT NOT NULL,
+  archived_at TEXT,
+  payload TEXT NOT NULL,
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id),
+  FOREIGN KEY (account_id) REFERENCES accounts(id)
+);
+CREATE INDEX IF NOT EXISTS savings_goals_workspace_account_idx
+  ON savings_goals(workspace_id, account_id, archived_at);
+CREATE INDEX IF NOT EXISTS goal_allocations_workspace_account_idx
+  ON goal_allocations(workspace_id, account_id, archived_at);
+CREATE INDEX IF NOT EXISTS debt_goals_workspace_account_idx
+  ON debt_goals(workspace_id, account_id, archived_at);
+`,
+  },
 ] as const;
 export const CURRENT_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]?.version ?? 0;
 

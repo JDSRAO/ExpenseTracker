@@ -1,4 +1,9 @@
-import type { Account, AccountClassification } from "@expense/domain";
+import type {
+  Account,
+  AccountClassification,
+  DebtGoal,
+  SavingsGoal,
+} from "@expense/domain";
 import { currencyScale, fail } from "@expense/validation";
 import type { JournalEntry } from "./journal.js";
 
@@ -29,6 +34,33 @@ export interface NetWorthTotals {
   readonly liabilityMinor: number;
   readonly netWorthMinor: number;
   readonly asOf: string;
+}
+
+export interface SavingsAllocationCoverage {
+  readonly accountId: string;
+  readonly workspaceId: string;
+  readonly currency: string;
+  readonly scale: number;
+  readonly ledgerBalanceMinor: number;
+  readonly allocatedMinor: number;
+  readonly shortfallMinor: number;
+  readonly availableForIncreaseMinor: number;
+}
+
+export interface DebtGoalProgress {
+  readonly goalId: string;
+  readonly accountId: string;
+  readonly workspaceId: string;
+  readonly currency: string;
+  readonly scale: number;
+  readonly startingBalanceMinor: number;
+  readonly currentBalanceMinor: number;
+  readonly targetBalanceMinor: number;
+  readonly netLiabilityChangeMinor: number;
+  readonly paydownMinor: number;
+  readonly remainingMinor: number;
+  readonly targetReached: boolean;
+  readonly balanceState: "DEBT" | "ZERO" | "CREDIT";
 }
 
 function safeNumber(value: bigint, field: string): number {
@@ -201,5 +233,118 @@ export function calculateNetWorth(
     liabilityMinor: safeNumber(liabilities, "liabilities"),
     netWorthMinor: safeNumber(assets - liabilities, "net worth"),
     asOf,
+  };
+}
+
+export function validateSavingsAllocationIncrease(
+  ledgerBalanceMinor: number,
+  previousAllocatedTotalMinor: number,
+  nextAllocatedTotalMinor: number,
+): void {
+  for (const [value, field] of [
+    [ledgerBalanceMinor, "ledger balance"],
+    [previousAllocatedTotalMinor, "previous allocated total"],
+    [nextAllocatedTotalMinor, "next allocated total"],
+  ] as const) {
+    if (!Number.isSafeInteger(value) || value < 0) {
+      fail(`${field} must be a safe non-negative integer`);
+    }
+  }
+  if (nextAllocatedTotalMinor > previousAllocatedTotalMinor &&
+      nextAllocatedTotalMinor > ledgerBalanceMinor) {
+    fail("Savings goal allocation increase exceeds the ledger-derived asset balance");
+  }
+}
+
+export function calculateSavingsAllocationCoverage(
+  account: Account,
+  goals: readonly SavingsGoal[],
+  ledgerBalanceMinor: number,
+): SavingsAllocationCoverage {
+  if (account.classification !== "ASSET") fail("Savings allocation account must be an asset");
+  if (!account.active) fail("Savings allocation account must be active");
+  if (!Number.isSafeInteger(ledgerBalanceMinor) || ledgerBalanceMinor < 0) {
+    fail("ledger balance must be a safe non-negative integer");
+  }
+
+  let allocated = 0n;
+  for (const goal of goals) {
+    if (goal.archivedAt !== undefined) continue;
+    if (goal.workspaceId !== account.workspaceId) fail("Savings goal belongs to another workspace");
+    if (goal.accountId !== account.id) continue;
+    if (goal.allocation.currency !== account.currency || goal.allocation.scale !== account.scale) {
+      fail("Savings goal allocation currency must match the asset account");
+    }
+    if (!Number.isSafeInteger(goal.allocation.amountMinor) || goal.allocation.amountMinor < 0) {
+      fail("Savings goal allocation must be a safe non-negative integer");
+    }
+    allocated += BigInt(goal.allocation.amountMinor);
+  }
+  const allocatedMinor = safeNumber(allocated, "savings allocations");
+  const balance = BigInt(ledgerBalanceMinor);
+  const shortfall = allocated > balance ? allocated - balance : 0n;
+  const available = balance > allocated ? balance - allocated : 0n;
+  return {
+    accountId: account.id,
+    workspaceId: account.workspaceId,
+    currency: account.currency,
+    scale: account.scale,
+    ledgerBalanceMinor,
+    allocatedMinor,
+    shortfallMinor: safeNumber(shortfall, "savings allocation shortfall"),
+    availableForIncreaseMinor: safeNumber(available, "available savings allocation"),
+  };
+}
+
+export function calculateDebtGoalProgress(
+  goal: DebtGoal,
+  account: Account,
+  currentBalanceOrEntries: number | readonly JournalEntry[],
+  asOf?: string,
+): DebtGoalProgress {
+  if (account.classification !== "LIABILITY") fail("Debt goal account must be a liability");
+  if (!account.active) fail("Debt goal account must be active");
+  if (goal.accountId !== account.id) fail("Debt goal accountId must match the account");
+  if (goal.workspaceId !== account.workspaceId) fail("Debt goal must belong to the account workspace");
+  if (goal.startingBalance.currency !== account.currency ||
+      goal.targetBalance.currency !== account.currency ||
+      goal.startingBalance.scale !== account.scale ||
+      goal.targetBalance.scale !== account.scale) {
+    fail("Debt goal balances must match the liability account currency and scale");
+  }
+
+  let currentBalanceMinor: number;
+  if (typeof currentBalanceOrEntries === "number") {
+    currentBalanceMinor = currentBalanceOrEntries;
+  } else {
+    if (asOf === undefined) fail("asOf is required when debt progress is derived from journal entries");
+    currentBalanceMinor = calculateAccountBalance(account, currentBalanceOrEntries, asOf).amountMinor;
+  }
+  if (!Number.isSafeInteger(currentBalanceMinor)) {
+    fail("current liability balance must be a safe integer");
+  }
+
+  const starting = BigInt(goal.startingBalance.amountMinor);
+  const current = BigInt(currentBalanceMinor);
+  const target = BigInt(goal.targetBalance.amountMinor);
+  const netLiabilityChange = current - starting;
+  const paydown = starting - current;
+  const remaining = current > target ? current - target : 0n;
+  const balanceState = current < 0n ? "CREDIT" : current === 0n ? "ZERO" : "DEBT";
+
+  return {
+    goalId: goal.id,
+    accountId: account.id,
+    workspaceId: account.workspaceId,
+    currency: account.currency,
+    scale: account.scale,
+    startingBalanceMinor: Number(starting),
+    currentBalanceMinor,
+    targetBalanceMinor: Number(target),
+    netLiabilityChangeMinor: safeNumber(netLiabilityChange, "net liability change"),
+    paydownMinor: safeNumber(paydown, "liability paydown"),
+    remainingMinor: safeNumber(remaining, "remaining debt"),
+    targetReached: current <= target,
+    balanceState,
   };
 }

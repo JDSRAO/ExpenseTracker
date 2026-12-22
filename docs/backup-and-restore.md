@@ -2,9 +2,10 @@
 
 MVP backups are clearly labeled **unencrypted JSON snapshots**. Snapshot format version 1 records
 the database schema version and UTC creation time, and includes workspaces, accounts, credit cards,
-categories, payment modes, transactions, refund relations, journal batches and entries, the
-operation log, and import audit batches and rows. The import audit collections may be absent in
-older snapshots.
+categories, payment modes, savings and debt goals, goal allocations, transactions, refund relations,
+journal batches and entries, the operation log, and import audit collections. The goal collections
+are absent in older snapshots and require snapshot schema version 8 or newer. The import audit
+collections may be absent in older snapshots.
 
 The existing version-1 repository checksum is a 64-bit FNV-1a hash of canonicalized snapshot
 contents. It detects accidental content changes; it is not a cryptographic authenticity mechanism,

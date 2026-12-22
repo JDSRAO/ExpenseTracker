@@ -3,13 +3,17 @@ import type {
   Account,
   Budget,
   CreditCard,
+  DebtGoal,
   DurableRecord,
   Money,
   RefundRelation,
+  SavingsGoal,
   Transaction,
 } from "@expense/domain";
 import type { JournalEntry } from "@expense/ledger";
 import {
+  calculateDebtGoalProgressReadModel,
+  calculateSavingsGoalAllocationReadModel,
   generateBudgetActualReport,
   generateCategoryReport,
   generateAccountActivityReport,
@@ -338,5 +342,98 @@ describe("ledger-derived reporting", () => {
       .toBe(9200);
     expect(generateCategoryReport(parameters, extraInput).summary.net?.amountMinor).toBe(2950);
     expect(generateYearlyComparison(parameters, extraInput).summary.net?.amountMinor).toBe(2950);
+  });
+
+  it("exposes ledger-derived savings shortfalls and debt liability progress", () => {
+    const bank = accounts[0]!;
+    const card = accounts[3]!;
+    const savingsGoal: SavingsGoal = {
+      ...record(),
+      name: "Emergency",
+      accountId: bank.id,
+      targetAmount: usd(100000),
+      allocation: usd(5000),
+    };
+    const debtGoal: DebtGoal = {
+      ...record(),
+      name: "Payoff",
+      accountId: card.id,
+      startingBalance: usd(10000),
+      targetBalance: usd(2000),
+    };
+    const cardEntry = entry("CARD_PURCHASE", "2026-03-01", "20000000-0000-4000-8000-000000000004", [
+      posting(accounts[1]!, "DEBIT", 1000),
+      posting(card, "CREDIT", 1000),
+    ]);
+    const repaymentEntry = entry("CARD_REPAYMENT", "2026-03-02", "20000000-0000-4000-8000-000000000005", [
+      posting(card, "DEBIT", 4000),
+      posting(bank, "CREDIT", 4000),
+    ]);
+
+    expect(calculateSavingsGoalAllocationReadModel(
+      bank,
+      [savingsGoal],
+      input.entries,
+      "2026-12-31",
+    ).allocatedMinor).toBe(5000);
+
+    expect(calculateDebtGoalProgressReadModel(
+      debtGoal,
+      card,
+      [cardEntry, repaymentEntry],
+      "2026-12-31",
+    )).toMatchObject({
+      startingBalanceMinor: 10000,
+      currentBalanceMinor: -3000,
+      netLiabilityChangeMinor: -13000,
+      remainingMinor: 0,
+      targetReached: true,
+      balanceState: "CREDIT",
+    });
+  });
+
+  it("keeps outflow shortfalls and debt regressions explicit", () => {
+    const bank = accounts[0]!;
+    const card = accounts[3]!;
+    const savingsGoal: SavingsGoal = {
+      ...record(),
+      name: "House",
+      accountId: bank.id,
+      targetAmount: usd(100000),
+      allocation: usd(500000),
+    };
+    const debtGoal: DebtGoal = {
+      ...record(),
+      name: "Card payoff",
+      accountId: card.id,
+      startingBalance: usd(10000),
+      targetBalance: usd(2000),
+    };
+    const purchaseEntry = entry("CARD_PURCHASE", "2026-04-01", "30000000-0000-4000-8000-000000000006", [
+      posting(accounts[1]!, "DEBIT", 3000),
+      posting(card, "CREDIT", 3000),
+    ]);
+    const openingEntry = entry("OPENING_BALANCE", "2026-01-01", "30000000-0000-4000-8000-000000000007", [
+      posting(accounts[0]!, "DEBIT", 10000),
+      posting(card, "CREDIT", 10000),
+    ]);
+
+    const shortfall = calculateSavingsGoalAllocationReadModel(
+      bank,
+      [savingsGoal],
+      [],
+      "2026-12-31",
+    );
+    expect(shortfall.allocatedMinor).toBe(500000);
+    expect(shortfall.shortfallMinor).toBeGreaterThan(0);
+
+    const regression = calculateDebtGoalProgressReadModel(
+      debtGoal,
+      card,
+      [openingEntry, purchaseEntry],
+      "2026-12-31",
+    );
+    expect(regression.netLiabilityChangeMinor).toBeGreaterThan(0);
+    expect(regression.targetReached).toBe(false);
   });
 });

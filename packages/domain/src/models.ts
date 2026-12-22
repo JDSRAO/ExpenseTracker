@@ -148,6 +148,22 @@ export interface Budget extends DurableRecord {
   readonly refundPolicy: "REFUND_DATE" | "ORIGINAL_DATE";
 }
 
+export interface SavingsGoal extends DurableRecord {
+  readonly name: string;
+  readonly accountId: string;
+  readonly targetAmount: Money;
+  readonly allocation: Money;
+  readonly targetDate?: string;
+}
+
+export interface DebtGoal extends DurableRecord {
+  readonly name: string;
+  readonly accountId: string;
+  readonly startingBalance: Money;
+  readonly targetBalance: Money;
+  readonly targetDate?: string;
+}
+
 export interface ArchivedRecord {
   readonly archivedAt: string;
   readonly archiveReason: string;

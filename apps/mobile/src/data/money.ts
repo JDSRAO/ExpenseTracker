@@ -23,6 +23,28 @@ export function parseExactMoney(
   return { amountMinor: Number(minor), currency, scale };
 }
 
+export function parseExactMoneyAllowZero(
+  input: string,
+  currency: string,
+  scale: number,
+): Money {
+  const match = /^(\d+)(?:\.(\d+))?$/.exec(input.trim());
+  if (match === null) {
+    throw new Error("Enter a valid amount.");
+  }
+  const fraction = match[2] ?? "";
+  if (fraction.length > scale) {
+    throw new Error(`Enter no more than ${scale} decimal places.`);
+  }
+  const whole = BigInt(match[1] ?? "0");
+  const minor =
+    whole * 10n ** BigInt(scale) + BigInt(fraction.padEnd(scale, "0") || "0");
+  if (minor > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new Error("Amount is too large to store safely.");
+  }
+  return { amountMinor: Number(minor), currency, scale };
+}
+
 export function formatMoney(
   amountMinor: number,
   currency: string,

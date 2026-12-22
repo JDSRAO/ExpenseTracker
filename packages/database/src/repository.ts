@@ -2,9 +2,11 @@ import type {
   Account,
   Category,
   CreditCard,
+  DebtGoal,
   PaymentMode,
   Reconciliation,
   RefundRelation,
+  SavingsGoal,
   SyncMetadata,
   Transaction,
   Workspace,
@@ -13,10 +15,12 @@ import {
   assertAccount,
   assertCategory,
   assertCreditCard,
+  assertDebtGoal,
   assertDurableRecord,
   assertFinancialDate,
   assertRefundRelation,
   assertReconciliation,
+  assertSavingsGoal,
   assertTransaction,
   assertUuid,
   assertUtcTimestamp,
@@ -52,6 +56,7 @@ import type {
   BackupContents,
   BackupSnapshot,
   ExpenseRepository,
+  GoalAllocation,
   ImportBatchAudit,
   ImportCommitRequest,
   ImportCommitResult,
@@ -88,8 +93,8 @@ const CATEGORIES = [
   ["Other expense", "EXPENSE"],
 ] as const;
 
-type DurableWithArchival = Account | Category | CreditCard | PaymentMode | Workspace;
-type ListableTable = "accounts" | "categories" | "credit_cards" | "payment_modes";
+type DurableWithArchival = Account | Category | CreditCard | PaymentMode | Workspace | SavingsGoal | DebtGoal;
+type ListableTable = "accounts" | "categories" | "credit_cards" | "payment_modes" | "savings_goals" | "debt_goals";
 
 export interface RepositoryDependencies {
   readonly id?: () => string;
@@ -1678,6 +1683,271 @@ export class SqliteExpenseRepository implements ExpenseRepository {
     return this.changeReconciliationStatus(id, "OPEN");
   }
 
+  public getSavingsGoal(id: string): Promise<SavingsGoal | null> {
+    return this.getStored("savings_goals", id);
+  }
+
+  public getDebtGoal(id: string): Promise<DebtGoal | null> {
+    return this.getStored("debt_goals", id);
+  }
+
+  public async listSavingsGoals(
+    workspaceId: string,
+    includeArchived = false,
+  ): Promise<readonly SavingsGoal[]> {
+    return this.listStored<SavingsGoal>("savings_goals", workspaceId, includeArchived);
+  }
+
+  public async listDebtGoals(
+    workspaceId: string,
+    includeArchived = false,
+  ): Promise<readonly DebtGoal[]> {
+    return this.listStored<DebtGoal>("debt_goals", workspaceId, includeArchived);
+  }
+
+  public async listGoalAllocations(
+    workspaceId: string,
+    includeArchived = false,
+  ): Promise<readonly GoalAllocation[]> {
+    await this.ready();
+    assertUuid(workspaceId, "workspaceId");
+    const archive = includeArchived ? "" : " AND archived_at IS NULL";
+    const rows = await this.database.getAllAsync(
+      `SELECT payload FROM goal_allocations WHERE workspace_id = ?${archive} ORDER BY rowid`,
+      [workspaceId],
+    );
+    return rows.map((row) => parseRecord<GoalAllocation>(row, "goal_allocations") as GoalAllocation);
+  }
+
+  private allocationRecord(goal: SavingsGoal): GoalAllocation {
+    return {
+      id: goal.id,
+      workspaceId: goal.workspaceId,
+      goalId: goal.id,
+      accountId: goal.accountId,
+      amount: { ...goal.allocation },
+      createdAt: goal.createdAt,
+      updatedAt: goal.updatedAt,
+      schemaVersion: goal.schemaVersion,
+      source: goal.source,
+      ...(goal.correlationId === undefined ? {} : { correlationId: goal.correlationId }),
+      ...(goal.archivedAt === undefined ? {} : { archivedAt: goal.archivedAt }),
+      sync: { ...goal.sync, dependsOnChangeIds: [...goal.sync.dependsOnChangeIds] },
+    };
+  }
+
+  private async validateSavingsGoalBalance(
+    goal: SavingsGoal,
+    asOf: string,
+    previous?: SavingsGoal,
+  ): Promise<void> {
+    const account = await this.getAccount(goal.accountId);
+    if (account === null) throw new NotFoundError("account", goal.accountId);
+    if (account.workspaceId !== goal.workspaceId) {
+      throw new ConflictError("Savings goal account must belong to the selected workspace");
+    }
+    if (await this.getWorkspace(goal.workspaceId) === null) {
+      throw new NotFoundError("workspace", goal.workspaceId);
+    }
+    assertSavingsGoal(goal, account);
+
+    const balance = await this.getAccountBalance(account.id, asOf);
+    if (balance.currency !== account.currency || balance.amountMinor < 0) {
+      if (balance.amountMinor < 0) {
+        throw new ConflictError("Savings allocations cannot exceed a negative ledger-derived account balance");
+      }
+    }
+
+    const allocations = await this.listGoalAllocations(goal.workspaceId, false);
+    let total = 0;
+    for (const allocation of allocations) {
+      if (allocation.accountId === goal.accountId && allocation.goalId !== goal.id) {
+        total += allocation.amount.amountMinor;
+      }
+    }
+    total += goal.allocation.amountMinor;
+
+    const previousIncrease = previous?.allocation.amountMinor ?? 0;
+    const isIncrease = goal.allocation.amountMinor > previousIncrease;
+    if (isIncrease && total > balance.amountMinor) {
+      throw new ConflictError("Savings allocation increase would exceed the ledger-derived account balance");
+    }
+  }
+
+  public async createSavingsGoal(goal: SavingsGoal): Promise<SavingsGoal> {
+    await this.ready();
+    const asOf = this.now().slice(0, 10);
+    return this.database.withTransactionAsync(async () => {
+      await this.validateSavingsGoalBalance(goal, asOf);
+      const schemaVersion = await this.getSchemaVersion();
+      const normalized: SavingsGoal = { ...goal, schemaVersion };
+      assertSavingsGoal(normalized);
+      await this.database.runAsync(
+        `INSERT INTO savings_goals (id, workspace_id, account_id, archived_at, payload)
+         VALUES (?, ?, ?, ?, ?)`,
+        [normalized.id, normalized.workspaceId, normalized.accountId, normalized.archivedAt ?? null, serializeRecord(normalized)],
+      );
+      const allocation = this.allocationRecord(normalized);
+      await this.database.runAsync(
+        `INSERT INTO goal_allocations
+         (id, goal_id, workspace_id, account_id, amount_minor, currency, scale, archived_at, payload)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          allocation.id,
+          allocation.goalId,
+          allocation.workspaceId,
+          allocation.accountId,
+          allocation.amount.amountMinor,
+          allocation.amount.currency,
+          allocation.amount.scale,
+          allocation.archivedAt ?? null,
+          serializeRecord(allocation),
+        ],
+      );
+      await this.logOperation(
+        "UPSERT",
+        normalized.workspaceId,
+        "savings_goal",
+        normalized.id,
+        normalized.sync.revision,
+        normalized.sync.dependsOnChangeIds,
+        canonicalJson(normalized),
+      );
+      return normalized;
+    });
+  }
+
+  public async updateSavingsGoal(
+    goal: SavingsGoal,
+    operation: "UPSERT" | "ARCHIVE" = "UPSERT",
+  ): Promise<SavingsGoal> {
+    await this.ready();
+    const current = await this.getSavingsGoal(goal.id);
+    if (current === null) throw new NotFoundError("savings goal", goal.id);
+    if (
+      current.workspaceId !== goal.workspaceId ||
+      current.accountId !== goal.accountId ||
+      current.createdAt !== goal.createdAt
+    ) {
+      throw new ConflictError("Savings goal workspace, account, and creation timestamp are immutable");
+    }
+    const asOf = this.now().slice(0, 10);
+    return this.database.withTransactionAsync(async () => {
+      await this.validateSavingsGoalBalance(goal, asOf, current);
+      await this.updateStored("savings_goals", current, goal);
+      await this.database.runAsync(
+        `UPDATE goal_allocations
+         SET amount_minor = ?, currency = ?, scale = ?, archived_at = ?, payload = ?
+         WHERE id = ? AND goal_id = ? AND workspace_id = ?`,
+        [
+          goal.allocation.amountMinor,
+          goal.allocation.currency,
+          goal.allocation.scale,
+          goal.archivedAt ?? null,
+          serializeRecord(this.allocationRecord(goal)),
+          goal.id,
+          goal.id,
+          goal.workspaceId,
+        ],
+      );
+      await this.logOperation(
+        operation,
+        goal.workspaceId,
+        "savings_goal",
+        goal.id,
+        goal.sync.revision,
+        goal.sync.dependsOnChangeIds,
+        canonicalJson(goal),
+      );
+      return goal;
+    });
+  }
+
+  public async archiveSavingsGoal(id: string, archivedAt = this.now()): Promise<void> {
+    const current = await this.getSavingsGoal(id);
+    if (current === null) throw new NotFoundError("savings goal", id);
+    await this.updateSavingsGoal({ ...this.withArchive(current, archivedAt) }, "ARCHIVE");
+  }
+
+  public async createDebtGoal(goal: DebtGoal): Promise<DebtGoal> {
+    await this.ready();
+    return this.database.withTransactionAsync(async () => {
+      const account = await this.getAccount(goal.accountId);
+      if (account === null) throw new NotFoundError("account", goal.accountId);
+      if (account.workspaceId !== goal.workspaceId) {
+        throw new ConflictError("Debt goal account must belong to the selected workspace");
+      }
+      if (await this.getWorkspace(goal.workspaceId) === null) {
+        throw new NotFoundError("workspace", goal.workspaceId);
+      }
+      assertDebtGoal(goal, account);
+      const balance = await this.getAccountBalance(account.id, this.now().slice(0, 10));
+      if (
+        balance.amountMinor !== goal.startingBalance.amountMinor ||
+        balance.currency !== goal.startingBalance.currency
+      ) {
+        throw new ConflictError("Debt goal starting balance must match the current ledger-derived liability balance");
+      }
+      const schemaVersion = await this.getSchemaVersion();
+      const normalized: DebtGoal = { ...goal, schemaVersion };
+      assertDebtGoal(normalized, account);
+      await this.database.runAsync(
+        `INSERT INTO debt_goals (id, workspace_id, account_id, archived_at, payload)
+         VALUES (?, ?, ?, ?, ?)`,
+        [normalized.id, normalized.workspaceId, normalized.accountId, normalized.archivedAt ?? null, serializeRecord(normalized)],
+      );
+      await this.logOperation(
+        "UPSERT",
+        normalized.workspaceId,
+        "debt_goal",
+        normalized.id,
+        normalized.sync.revision,
+        normalized.sync.dependsOnChangeIds,
+        canonicalJson(normalized),
+      );
+      return normalized;
+    });
+  }
+
+  public async updateDebtGoal(
+    goal: DebtGoal,
+    operation: "UPSERT" | "ARCHIVE" = "UPSERT",
+  ): Promise<DebtGoal> {
+    await this.ready();
+    const current = await this.getDebtGoal(goal.id);
+    if (current === null) throw new NotFoundError("debt goal", goal.id);
+    if (
+      current.workspaceId !== goal.workspaceId ||
+      current.accountId !== goal.accountId ||
+      current.createdAt !== goal.createdAt ||
+      canonicalJson(current.startingBalance) !== canonicalJson(goal.startingBalance)
+    ) {
+      throw new ConflictError("Debt goal workspace, account, creation timestamp, and starting balance are immutable");
+    }
+    const account = await this.getAccount(goal.accountId);
+    if (account === null) throw new NotFoundError("account", goal.accountId);
+    assertDebtGoal(goal, account);
+    await this.database.withTransactionAsync(async () => {
+      await this.updateStored("debt_goals", current, goal);
+      await this.logOperation(
+        operation,
+        goal.workspaceId,
+        "debt_goal",
+        goal.id,
+        goal.sync.revision,
+        goal.sync.dependsOnChangeIds,
+        canonicalJson(goal),
+      );
+    });
+    return goal;
+  }
+
+  public async archiveDebtGoal(id: string, archivedAt = this.now()): Promise<void> {
+    const current = await this.getDebtGoal(id);
+    if (current === null) throw new NotFoundError("debt goal", id);
+    await this.updateDebtGoal({ ...this.withArchive(current, archivedAt) }, "ARCHIVE");
+  }
+
   private async changeReconciliationStatus(
     id: string,
     status: Reconciliation["status"],
@@ -1782,6 +2052,15 @@ export class SqliteExpenseRepository implements ExpenseRepository {
       transactions: tables[4],
       journalBatches: tables[5],
       entries: tables[6],
+      savingsGoals: (await Promise.all(
+        workspaces.map((workspace) => this.listSavingsGoals(workspace.id, true)),
+      )).flat(),
+      goalAllocations: (await Promise.all(
+        workspaces.map((workspace) => this.listGoalAllocations(workspace.id, true)),
+      )).flat(),
+      debtGoals: (await Promise.all(
+        workspaces.map((workspace) => this.listDebtGoals(workspace.id, true)),
+      )).flat(),
       operationLog: operationRows.flat(),
       importBatches: importBatches.filter((batch): batch is ImportBatchAudit => batch !== null),
       importRows: importRows.flat(),
@@ -1856,9 +2135,20 @@ export class SqliteExpenseRepository implements ExpenseRepository {
       (contents["importBatches"] !== undefined && !Array.isArray(contents["importBatches"])) ||
       (contents["importRows"] !== undefined && !Array.isArray(contents["importRows"])) ||
       (contents["refundRelations"] !== undefined && !Array.isArray(contents["refundRelations"])) ||
-      (contents["reconciliations"] !== undefined && !Array.isArray(contents["reconciliations"]))
+      (contents["reconciliations"] !== undefined && !Array.isArray(contents["reconciliations"])) ||
+      (contents["savingsGoals"] !== undefined && !Array.isArray(contents["savingsGoals"])) ||
+      (contents["goalAllocations"] !== undefined && !Array.isArray(contents["goalAllocations"])) ||
+      (contents["debtGoals"] !== undefined && !Array.isArray(contents["debtGoals"]))
     ) {
       throw new BackupValidationError("Backup import, refund relation, or reconciliation collections are invalid");
+    }
+    if (
+      (contents["savingsGoals"] !== undefined ||
+        contents["goalAllocations"] !== undefined ||
+        contents["debtGoals"] !== undefined) &&
+      Number(snapshot["schemaVersion"]) < 8
+    ) {
+      throw new BackupValidationError("Goal collections require backup schema version 8 or newer");
     }
     if (typeof snapshot["checksum"] !== "string" || !/^[0-9a-f]{16}$/.test(snapshot["checksum"])) {
       throw new BackupValidationError("Backup checksum is invalid");
@@ -1914,6 +2204,81 @@ export class SqliteExpenseRepository implements ExpenseRepository {
           if (card === undefined || card.linkedLiabilityAccountId !== account.id) {
             throw new Error(`Account ${account.id} has an invalid credit card relationship`);
           }
+        }
+      }
+
+      const savingsGoalIds = new Set<string>();
+      const savingsGoalMap = new Map<string, SavingsGoal>();
+      for (const goal of value.contents.savingsGoals ?? []) {
+        assertSavingsGoal(goal);
+        const account = accountMap.get(goal.accountId);
+        if (
+          savingsGoalIds.has(goal.id) ||
+          account === undefined ||
+          account.workspaceId !== goal.workspaceId ||
+          account.classification !== "ASSET" ||
+          account.currency !== goal.allocation.currency ||
+          account.scale !== goal.allocation.scale
+        ) {
+          throw new Error(`Savings goal ${goal.id} has an invalid workspace or account relationship`);
+        }
+        savingsGoalIds.add(goal.id);
+        savingsGoalMap.set(goal.id, goal);
+      }
+      const debtGoalIds = new Set<string>();
+      for (const goal of value.contents.debtGoals ?? []) {
+        assertDebtGoal(goal);
+        const account = accountMap.get(goal.accountId);
+        if (
+          debtGoalIds.has(goal.id) ||
+          account === undefined ||
+          account.workspaceId !== goal.workspaceId ||
+          account.classification !== "LIABILITY" ||
+          account.currency !== goal.startingBalance.currency ||
+          account.scale !== goal.startingBalance.scale
+        ) {
+          throw new Error(`Debt goal ${goal.id} has an invalid workspace or account relationship`);
+        }
+        debtGoalIds.add(goal.id);
+      }
+      const allocationIds = new Set<string>();
+      const allocationByAccount = new Map<string, number>();
+      for (const allocation of value.contents.goalAllocations ?? []) {
+        if (
+          allocationIds.has(allocation.id) ||
+          typeof allocation.id !== "string" ||
+          typeof allocation.goalId !== "string" ||
+          !allocation.id.trim()
+        ) {
+          throw new Error("Goal allocation is malformed");
+        }
+        assertUuid(allocation.id, "goalAllocation.id");
+        assertUuid(allocation.goalId, "goalAllocation.goalId");
+        assertUuid(allocation.workspaceId, "goalAllocation.workspaceId");
+        assertUuid(allocation.accountId, "goalAllocation.accountId");
+        assertUtcTimestamp(allocation.createdAt, "goalAllocation.createdAt");
+        assertUtcTimestamp(allocation.updatedAt, "goalAllocation.updatedAt");
+        const goal = savingsGoalMap.get(allocation.goalId);
+        if (
+          goal === undefined ||
+          goal.workspaceId !== allocation.workspaceId ||
+          goal.accountId !== allocation.accountId ||
+          canonicalJson(goal.allocation) !== canonicalJson(allocation.amount) ||
+          allocation.archivedAt !== goal.archivedAt
+        ) {
+          throw new Error(`Goal allocation ${allocation.id} does not match its savings goal`);
+        }
+        allocationIds.add(allocation.id);
+        if (allocation.archivedAt === undefined) {
+          allocationByAccount.set(
+            allocation.accountId,
+            (allocationByAccount.get(allocation.accountId) ?? 0) + allocation.amount.amountMinor,
+          );
+        }
+      }
+      for (const goal of value.contents.savingsGoals ?? []) {
+        if (!allocationIds.has(goal.id)) {
+          throw new Error(`Savings goal ${goal.id} is missing its allocation`);
         }
       }
 
@@ -2217,6 +2582,9 @@ export class SqliteExpenseRepository implements ExpenseRepository {
           "import_rows",
           "import_batches",
           "reconciliation_sessions",
+          "goal_allocations",
+          "savings_goals",
+          "debt_goals",
           "refund_relations",
           "journal_postings",
           "journal_entries",
@@ -2234,6 +2602,38 @@ export class SqliteExpenseRepository implements ExpenseRepository {
         for (const workspace of staged.contents.workspaces) await this.insertWorkspace(workspace);
         for (const account of staged.contents.accounts) await this.insertAccount(account);
         for (const card of staged.contents.creditCards) await this.insertCreditCard(card);
+        for (const goal of staged.contents.savingsGoals ?? []) {
+          await this.database.runAsync(
+            `INSERT INTO savings_goals (id, workspace_id, account_id, archived_at, payload)
+             VALUES (?, ?, ?, ?, ?)`,
+            [goal.id, goal.workspaceId, goal.accountId, goal.archivedAt ?? null, serializeRecord(goal)],
+          );
+        }
+        for (const allocation of staged.contents.goalAllocations ?? []) {
+          await this.database.runAsync(
+            `INSERT INTO goal_allocations
+             (id, goal_id, workspace_id, account_id, amount_minor, currency, scale, archived_at, payload)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              allocation.id,
+              allocation.goalId,
+              allocation.workspaceId,
+              allocation.accountId,
+              allocation.amount.amountMinor,
+              allocation.amount.currency,
+              allocation.amount.scale,
+              allocation.archivedAt ?? null,
+              serializeRecord(allocation),
+            ],
+          );
+        }
+        for (const goal of staged.contents.debtGoals ?? []) {
+          await this.database.runAsync(
+            `INSERT INTO debt_goals (id, workspace_id, account_id, archived_at, payload)
+             VALUES (?, ?, ?, ?, ?)`,
+            [goal.id, goal.workspaceId, goal.accountId, goal.archivedAt ?? null, serializeRecord(goal)],
+          );
+        }
         for (const category of staged.contents.categories) await this.insertCategory(category);
         for (const mode of staged.contents.paymentModes) await this.insertPaymentMode(mode);
         for (const transaction of staged.contents.transactions) {

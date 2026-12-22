@@ -17,4 +17,5 @@ export type RootStackParamList = {
   PaymentModes: undefined;
   GuidedCsvImport: undefined;
   Reconciliation: { accountId: string };
+  Goals: undefined;
 };

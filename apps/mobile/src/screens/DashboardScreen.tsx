@@ -53,6 +53,13 @@ export function DashboardScreen(): React.JSX.Element {
           label="+ Add transaction"
           onPress={() => navigation.navigate("FastEntry")}
         />
+        <View style={{ marginTop: theme.spacing.sm }}>
+          <Button
+            label="Savings and debt goals"
+            onPress={() => navigation.navigate("Goals")}
+            accessibilityLabel="Open savings and debt goals"
+          />
+        </View>
         {error ? (
           <EmptyState
             title="Could not load dashboard"

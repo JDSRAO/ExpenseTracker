@@ -53,3 +53,15 @@ liability account and never from a copied balance.
 For purchase refunds, the user explicitly selects the actual destination. A refund credited by the
 issuer posts to the card liability and may create a negative liability balance after repayment; a
 merchant return to bank/cash posts to that selected asset. The destination is never inferred.
+
+## Savings and debt goals
+
+Savings goal allocations are planning metadata, not journal postings or a second balance. Multiple
+savings goals may share an asset account. Allocation increases are constrained by a fresh
+ledger-derived balance inside the SQLite transaction; later outflows may leave existing allocations
+in a shortfall without changing or deleting them. Archiving releases the allocation and creates an
+operation-log record without touching posted journals.
+
+Debt goals capture only a starting normalized liability balance and an exact target balance.
+Subsequent progress derives from immutable ledger postings. Interest, purchases, fees and repayments
+may increase or reduce debt; no goal operation edits or creates a journal.

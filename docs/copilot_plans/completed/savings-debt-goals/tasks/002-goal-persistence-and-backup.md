@@ -1,6 +1,6 @@
 # 002 - Persist goals and extend backup
 
-**Status:** pending
+**Status:** done
 
 Plan: [Savings allocations and debt goals](../plan.md)
 
@@ -27,3 +27,9 @@ Add upgrade, atomic allocation adjustment/archive, workspace/account relationshi
 ## Completion criteria
 
 Goals/allocation metadata round-trip through backup and restore; failed writes/restores preserve prior data and posted journals remain unchanged.
+
+## Executed verification evidence
+
+- `pnpm --filter @expense/database test`: 32 tests passed.
+- `pnpm test:accounting`: ledger 24 tests and database 32 tests passed.
+- Migration, operation-log, backup/restore, atomic-write, and rollback coverage supports AC-04.

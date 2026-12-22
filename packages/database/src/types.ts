@@ -2,9 +2,12 @@ import type {
   Account,
   Category,
   CreditCard,
+  DebtGoal,
+  DurableRecord,
   PaymentMode,
   Reconciliation,
   RefundRelation,
+  SavingsGoal,
   Transaction,
   Workspace,
 } from "@expense/domain";
@@ -148,6 +151,16 @@ export interface AccountActivityQuery {
   readonly offset?: number;
 }
 
+export interface GoalAllocation extends DurableRecord {
+  readonly goalId: string;
+  readonly accountId: string;
+  readonly amount: {
+    readonly amountMinor: number;
+    readonly currency: string;
+    readonly scale: number;
+  };
+}
+
 export interface NewReconciliation {
   readonly workspaceId: string;
   readonly accountId: string;
@@ -162,6 +175,9 @@ export interface BackupContents {
   readonly creditCards: readonly CreditCard[];
   readonly categories: readonly Category[];
   readonly paymentModes: readonly PaymentMode[];
+  readonly savingsGoals?: readonly SavingsGoal[];
+  readonly goalAllocations?: readonly GoalAllocation[];
+  readonly debtGoals?: readonly DebtGoal[];
   readonly transactions: readonly Transaction[];
   readonly journalBatches: readonly JournalBatch[];
   readonly entries: readonly JournalEntry[];
@@ -260,6 +276,19 @@ export interface ExpenseRepository {
   completeReconciliation(id: string): Promise<Reconciliation>;
   reopenReconciliation(id: string): Promise<Reconciliation>;
   listOperationLog(workspaceId: string, afterRevision?: number): Promise<readonly OperationRecord[]>;
+
+  createSavingsGoal(goal: SavingsGoal): Promise<SavingsGoal>;
+  getSavingsGoal(id: string): Promise<SavingsGoal | null>;
+  listSavingsGoals(workspaceId: string, includeArchived?: boolean): Promise<readonly SavingsGoal[]>;
+  updateSavingsGoal(goal: SavingsGoal, operation?: "UPSERT" | "ARCHIVE"): Promise<SavingsGoal>;
+  archiveSavingsGoal(id: string, archivedAt?: string): Promise<void>;
+  listGoalAllocations(workspaceId: string, includeArchived?: boolean): Promise<readonly GoalAllocation[]>;
+
+  createDebtGoal(goal: DebtGoal): Promise<DebtGoal>;
+  getDebtGoal(id: string): Promise<DebtGoal | null>;
+  listDebtGoals(workspaceId: string, includeArchived?: boolean): Promise<readonly DebtGoal[]>;
+  updateDebtGoal(goal: DebtGoal, operation?: "UPSERT" | "ARCHIVE"): Promise<DebtGoal>;
+  archiveDebtGoal(id: string, archivedAt?: string): Promise<void>;
 
   createBackup(): Promise<BackupSnapshot>;
   validateBackup(snapshot: unknown): Promise<BackupSnapshot>;

@@ -16,6 +16,8 @@ UTC ISO 8601. IDs are locally generated UUID v4 strings.
 | journal_posting | entry, ledger account, debit/credit minor amount, original amount |
 | refund_relation | stable link from original expense transaction and split to refund transaction; exact original-currency allocated amount and selected `REFUND_DATE`/`ORIGINAL_DATE` attribution policy |
 | reconciliation_session | account and financial statement date; exact statement balance, ledger balance and their difference; included posted journal-entry IDs; `OPEN`/`RECONCILED` status; reopening preserves the snapshot and operation-log history |
+| savings_goal / goal_allocation | stable goal and allocation IDs; workspace and same-currency asset-account relationship; exact target and allocation amounts; target date, archive state, revisions, source and correlation metadata; allocation totals derive coverage but no copied balance is stored |
+| debt_goal | stable ID; workspace and same-currency liability-account relationship; captured starting normalized balance and exact target balance, target date, archive state, revisions, source and correlation metadata; progress derives from later ledger postings |
 | transfer | transfer transaction plus source/destination amounts and rate |
 | recurring_rule | recurrence, selected calendar components, end policy, next occurrence |
 | exchange_rate | base/quote, exact numerator/denominator, rate date/source |

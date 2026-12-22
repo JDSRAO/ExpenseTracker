@@ -45,6 +45,13 @@ session status and sync revision, retaining the snapshot and its operation histo
 never edits or deletes posted journals. An adjustment must be explicitly posted as a separate
 balanced journal batch.
 
+Schema version 8 adds `savings_goals`, `goal_allocations`, and `debt_goals`. Savings goals link to
+asset accounts and allocations are planning metadata with stable goal/allocation IDs; they never
+create journal postings or store a copied account balance. Debt goals link to liability accounts
+and persist starting normalized balances as metadata only. Goal and allocation updates, archive
+state, and operation-log rows commit atomically. Allocation increases are checked against a fresh
+ledger-derived account balance inside the write transaction.
+
 Financial operations insert a transaction and all its journals/postings inside one
 `withTransactionAsync` scope. Triggers reject posting updates/deletes after insertion. Corrections
 use additional rows. The database contains the complete migration history and never auto-resets.
