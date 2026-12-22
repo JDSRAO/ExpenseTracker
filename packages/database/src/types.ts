@@ -1,4 +1,4 @@
-import type { Account, Category, CreditCard, PaymentMode, Transaction, Workspace } from "@expense/domain";
+import type { Account, Category, CreditCard, PaymentMode, RefundRelation, Transaction, Workspace } from "@expense/domain";
 import type { AccountBalance, JournalBatch, JournalEntry } from "@expense/ledger";
 
 export type SqliteValue = string | number | null;
@@ -151,6 +151,7 @@ export interface BackupContents {
   readonly operationLog: readonly OperationRecord[];
   readonly importBatches?: readonly ImportBatchAudit[];
   readonly importRows?: readonly ImportRowAudit[];
+  readonly refundRelations?: readonly RefundRelation[];
 }
 
 export interface BackupSnapshot {
@@ -215,7 +216,12 @@ export interface ExpenseRepository {
   ): Promise<PaymentMode>;
   archivePaymentMode(id: string, archivedAt: string): Promise<void>;
 
-  postJournalBatch(batch: JournalBatch, transaction?: Transaction): Promise<PostJournalResult>;
+  postJournalBatch(
+    batch: JournalBatch,
+    transaction?: Transaction,
+    refundRelations?: readonly RefundRelation[],
+  ): Promise<PostJournalResult>;
+  listRefundRelations(originalTransactionId?: string): Promise<readonly RefundRelation[]>;
   commitImportBatch(request: ImportCommitRequest): Promise<ImportCommitResult>;
   commitImport(request: ImportCommitRequest): Promise<ImportCommitResult>;
   getImportBatch(batchId: string): Promise<ImportBatchAudit | null>;

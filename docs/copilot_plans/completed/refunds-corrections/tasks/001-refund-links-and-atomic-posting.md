@@ -1,6 +1,6 @@
 # Refund links and posting
 
-**Status:** pending
+**Status:** done
 
 **Plan:** [Refunds and corrections](../plan.md)
 

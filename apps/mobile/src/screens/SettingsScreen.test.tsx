@@ -1,0 +1,396 @@
+import React from "react";
+import TestRenderer, { act } from "react-test-renderer";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { BackupSnapshot } from "@expense/database";
+import { SettingsScreen } from "./SettingsScreen";
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const mocks = vi.hoisted(() => ({
+  alert: vi.fn(),
+  createBackup: vi.fn(),
+  validateBackup: vi.fn(),
+  restoreBackup: vi.fn(),
+  exportTransactionsCsv: vi.fn(),
+  reload: vi.fn(),
+  picker: vi.fn(),
+  shareAsync: vi.fn(),
+  fileCreate: vi.fn(),
+  fileWrite: vi.fn(),
+  fileText: vi.fn(),
+  fileDelete: vi.fn(),
+  share: vi.fn(),
+  navigate: vi.fn(),
+  setMode: vi.fn(),
+}));
+
+vi.mock("react-native", () => ({
+  Alert: { alert: mocks.alert },
+  Pressable: "Pressable",
+  ScrollView: "ScrollView",
+  Text: "Text",
+  View: "View",
+  Share: { share: mocks.share },
+}));
+
+vi.mock("@expense/ui", async () => {
+  const ReactModule = await import("react");
+  const Native = await import("react-native");
+  return {
+    AppText: ({
+      children,
+      ...props
+    }: {
+      children?: React.ReactNode;
+      accessibilityRole?: string;
+      variant?: string;
+      color?: string;
+    }) => ReactModule.createElement(Native.Text, props, children),
+    Button: ({
+      label,
+      onPress,
+      disabled,
+      busy,
+    }: {
+      label: string;
+      onPress: () => void;
+      disabled?: boolean;
+      busy?: boolean;
+    }) =>
+      ReactModule.createElement(
+        Native.Pressable,
+        {
+          accessibilityLabel: label,
+          disabled: disabled || busy,
+          onPress,
+        },
+        ReactModule.createElement(Native.Text, null, label),
+      ),
+    Card: ({ children }: { children?: React.ReactNode }) =>
+      ReactModule.createElement(Native.View, null, children),
+    Row: ({ children }: { children?: React.ReactNode }) =>
+      ReactModule.createElement(Native.View, null, children),
+    Screen: ({ children }: { children?: React.ReactNode }) =>
+      ReactModule.createElement(Native.View, null, children),
+    useTheme: () => ({
+      theme: {
+        mode: "light",
+        spacing: { lg: 20 },
+      },
+      setMode: mocks.setMode,
+    }),
+  };
+});
+
+vi.mock("@react-navigation/native", () => ({
+  useNavigation: () => ({ navigate: mocks.navigate }),
+}));
+
+vi.mock("expo-document-picker", () => ({
+  getDocumentAsync: mocks.picker,
+}));
+
+vi.mock("expo-file-system", () => ({
+  File: class {
+    public readonly uri: string;
+    public readonly exists = true;
+
+    public constructor(directory: unknown, name?: string) {
+      this.uri =
+        name === undefined
+          ? String(directory)
+          : `file://cache/${name}`;
+    }
+
+    public create(options: unknown): void {
+      mocks.fileCreate(options);
+    }
+
+    public write(contents: string): void {
+      mocks.fileWrite(contents);
+    }
+
+    public text(): Promise<string> {
+      return mocks.fileText();
+    }
+
+    public delete(): void {
+      mocks.fileDelete();
+    }
+  },
+  Paths: { cache: { uri: "file://cache" } },
+}));
+
+vi.mock("expo-sharing", () => ({
+  shareAsync: mocks.shareAsync,
+}));
+
+vi.mock("../components/WorkspaceHeader", async () => {
+  const ReactModule = await import("react");
+  const Native = await import("react-native");
+  return {
+    WorkspaceHeader: ({ title }: { title: string }) =>
+      ReactModule.createElement(Native.Text, null, title),
+  };
+});
+
+vi.mock("../data/sqliteRepository", () => ({
+  localOnlySyncAdapter: { id: "local-only", available: true },
+}));
+
+vi.mock("../state/FinanceProvider", () => ({
+  useFinance: () => ({
+    repository: {
+      createBackup: mocks.createBackup,
+      validateBackup: mocks.validateBackup,
+      restoreBackup: mocks.restoreBackup,
+      exportTransactionsCsv: mocks.exportTransactionsCsv,
+    },
+    workspaceId: "workspace-active",
+    reload: mocks.reload,
+  }),
+}));
+
+const snapshot = {
+  format: "expense-tracker-sqlite-snapshot",
+  formatVersion: 1,
+  schemaVersion: 4,
+  createdAt: "2026-12-20T12:00:00.000Z",
+  checksum: "0123456789abcdef",
+  contents: {
+    workspaces: [{ id: "workspace-backup", name: "Backup", reportingCurrency: "INR" }],
+    accounts: [{ id: "account-1" }, { id: "account-2" }],
+    creditCards: [],
+    categories: [],
+    paymentModes: [],
+    transactions: [{ id: "transaction-1" }, { id: "transaction-2" }],
+    journalBatches: [],
+    entries: [{ id: "entry-1" }],
+    operationLog: [],
+  },
+} as unknown as BackupSnapshot;
+
+let renderer: TestRenderer.ReactTestRenderer | undefined;
+
+function pressByLabel(
+  root: TestRenderer.ReactTestRenderer,
+  label: string,
+): void {
+  const control = root.root
+    .findAll((item) => String(item.type) === "Pressable")
+    .find((item) => item.props.accessibilityLabel === label);
+  if (!control) throw new Error(`Could not find control: ${label}`);
+  control.props.onPress();
+}
+
+function renderedText(root: TestRenderer.ReactTestRenderer): string {
+  const flatten = (value: unknown): string => {
+    if (Array.isArray(value)) return value.map(flatten).join("");
+    return value === null || value === undefined ? "" : String(value);
+  };
+  return root.root
+    .findAll((item) => String(item.type) === "Text")
+    .map((item) => flatten(item.props.children))
+    .join(" ");
+}
+
+async function openPreview(): Promise<void> {
+  mocks.picker.mockResolvedValue({
+    canceled: false,
+    assets: [{ name: "local-backup.json", uri: "file://picked/local-backup.json" }],
+  });
+  mocks.validateBackup.mockResolvedValue(snapshot);
+  await act(async () => {
+    if (!renderer) throw new Error("Settings screen was not mounted.");
+    pressByLabel(renderer, "Choose backup file");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.createBackup.mockResolvedValue(snapshot);
+  mocks.validateBackup.mockResolvedValue(snapshot);
+  mocks.restoreBackup.mockResolvedValue(undefined);
+  mocks.exportTransactionsCsv.mockResolvedValue("date,amount\n");
+  mocks.reload.mockResolvedValue(undefined);
+  mocks.picker.mockResolvedValue({ canceled: true, assets: [] });
+  mocks.shareAsync.mockResolvedValue(undefined);
+  mocks.fileCreate.mockReturnValue(undefined);
+  mocks.fileWrite.mockReturnValue(undefined);
+  mocks.fileText.mockResolvedValue(JSON.stringify(snapshot));
+  mocks.fileDelete.mockReturnValue(undefined);
+  mocks.share.mockResolvedValue({ action: "sharedAction" });
+});
+
+afterEach(() => {
+  if (renderer) {
+    act(() => renderer?.unmount());
+    renderer = undefined;
+  }
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("Settings backup and restore", () => {
+  it("creates an explicitly unencrypted JSON backup and opens the share sheet", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<SettingsScreen />);
+    });
+    expect(renderedText(renderer!)).toContain("Backups are unencrypted JSON files");
+
+    await act(async () => {
+      pressByLabel(renderer!, "Create and share unencrypted backup");
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(mocks.createBackup).toHaveBeenCalledOnce();
+    expect(mocks.fileCreate).toHaveBeenCalledWith({ overwrite: true });
+    expect(mocks.fileWrite).toHaveBeenCalledWith(
+      JSON.stringify(snapshot, null, 2),
+    );
+    expect(mocks.shareAsync).toHaveBeenCalledWith(
+      "file://cache/expense-tracker-backup-20261220T120000000Z.json",
+      expect.objectContaining({ mimeType: "application/json" }),
+    );
+    expect(mocks.fileDelete).toHaveBeenCalledOnce();
+    expect(renderedText(renderer!)).toContain(
+      "Confirm that you saved it to a secure location",
+    );
+  });
+
+  it("previews validated backup compatibility and requires confirmation before replacement", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<SettingsScreen />);
+    });
+    await openPreview();
+
+    const text = renderedText(renderer!);
+    expect(text).toContain("Compatibility checks passed");
+    expect(text).toContain("Schema version: 4");
+    expect(text).toContain("Transactions: 2");
+    expect(text).toContain("Warning: this is unencrypted");
+    expect(text).toContain("does not include complete CSV import audit history");
+    expect(mocks.restoreBackup).not.toHaveBeenCalled();
+
+    await act(async () => {
+      pressByLabel(renderer!, "Restore this backup");
+    });
+    expect(mocks.alert).toHaveBeenCalledWith(
+      "Replace all local data?",
+      expect.stringContaining("every workspace"),
+      expect.any(Array),
+      expect.objectContaining({ cancelable: true }),
+    );
+    const buttons = mocks.alert.mock.calls[0]?.[2] as
+      | readonly { text: string; onPress?: () => void }[]
+      | undefined;
+    await act(async () => {
+      buttons?.find((button) => button.text === "Cancel")?.onPress?.();
+    });
+    expect(mocks.restoreBackup).not.toHaveBeenCalled();
+    expect(renderedText(renderer!)).toContain("Backup preview");
+  });
+
+  it("restores only after destructive confirmation and reloads the workspace context", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<SettingsScreen />);
+    });
+    await openPreview();
+    await act(async () => {
+      pressByLabel(renderer!, "Restore this backup");
+    });
+
+    const buttons = mocks.alert.mock.calls[0]?.[2] as
+      | readonly { text: string; onPress?: () => void }[]
+      | undefined;
+    await act(async () => {
+      buttons
+        ?.find((button) => button.text === "Replace all local data")
+        ?.onPress?.();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(mocks.restoreBackup).toHaveBeenCalledWith(snapshot);
+    expect(mocks.reload).toHaveBeenCalledOnce();
+    expect(renderedText(renderer!)).toContain(
+      "Backup restored successfully. All local workspaces and data now match the selected backup.",
+    );
+  });
+
+  it("keeps the active data and offers recovery when validation or restore fails", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<SettingsScreen />);
+    });
+    mocks.picker.mockResolvedValue({
+      canceled: false,
+      assets: [{ name: "bad.json", uri: "file://picked/bad.json" }],
+    });
+    mocks.fileText.mockResolvedValueOnce(JSON.stringify(snapshot));
+    mocks.validateBackup.mockRejectedValue(new Error("Backup checksum does not match"));
+
+    await act(async () => {
+      pressByLabel(renderer!, "Choose backup file");
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(renderedText(renderer!)).toContain("Backup checksum does not match");
+    expect(renderedText(renderer!)).toContain(
+      "Choose another Expense Tracker backup file and try again",
+    );
+    expect(mocks.restoreBackup).not.toHaveBeenCalled();
+  });
+
+  it("leaves the preview available to retry after an atomic restore failure", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<SettingsScreen />);
+    });
+    await openPreview();
+    mocks.restoreBackup.mockRejectedValueOnce(new Error("SQLite write failed"));
+    await act(async () => {
+      pressByLabel(renderer!, "Restore this backup");
+    });
+    const buttons = mocks.alert.mock.calls[0]?.[2] as
+      | readonly { text: string; onPress?: () => void }[]
+      | undefined;
+    await act(async () => {
+      buttons
+        ?.find((button) => button.text === "Replace all local data")
+        ?.onPress?.();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(renderedText(renderer!)).toContain(
+      "The active database was not changed",
+    );
+    expect(renderedText(renderer!)).toContain("Backup preview");
+    expect(mocks.reload).not.toHaveBeenCalled();
+  });
+
+  it("reports a reload failure without claiming the restored database was unchanged", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<SettingsScreen />);
+    });
+    await openPreview();
+    mocks.reload.mockRejectedValueOnce(new Error("Workspace reload failed"));
+
+    await act(async () => {
+      pressByLabel(renderer!, "Restore this backup");
+    });
+    const buttons = mocks.alert.mock.calls[0]?.[2] as
+      | readonly { text: string; onPress?: () => void }[]
+      | undefined;
+    await act(async () => {
+      buttons
+        ?.find((button) => button.text === "Replace all local data")
+        ?.onPress?.();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(mocks.restoreBackup).toHaveBeenCalledWith(snapshot);
+    expect(renderedText(renderer!)).toContain(
+      "The backup was restored, but the app could not reload the active workspace",
+    );
+    expect(renderedText(renderer!)).not.toContain(
+      "The active database was not changed",
+    );
+  });
+});

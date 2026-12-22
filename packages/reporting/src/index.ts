@@ -3,6 +3,7 @@ import type {
   Budget,
   CreditCard,
   Money,
+  RefundRelation,
   Transaction,
 } from "@expense/domain";
 import {
@@ -49,6 +50,7 @@ export interface ReportingInput {
   readonly creditCards?: readonly CreditCard[];
   readonly paymentModes?: ReadonlyMap<string, string>;
   readonly refundOriginalDates?: ReadonlyMap<string, string>;
+  readonly refundRelations?: readonly RefundRelation[];
   readonly asOf: string;
   readonly generatedAt: string;
 }
@@ -79,7 +81,37 @@ function dateBounds(range: DateRange): { from?: string; through?: string } {
   return { from: range.from, through: range.through };
 }
 
-function applicableEntries(parameters: ReportParameters, input: ReportingInput): readonly JournalEntry[] {
+function effectiveRefundDate(entry: JournalEntry, input: ReportingInput): string {
+  const relations = input.refundRelations?.filter((relation) =>
+    relation.refundTransactionId === entry.transactionId,
+  ) ?? [];
+  if (relations.length > 0) {
+    if (relations.every((relation) => relation.refundPolicy === "ORIGINAL_DATE")) {
+      const originalId = relations[0]?.originalTransactionId;
+      const originalDate = input.transactions?.find((transaction) => transaction.id === originalId)?.financialDate;
+      if (originalDate !== undefined) return originalDate;
+    }
+    return entry.financialDate;
+  }
+  return input.refundOriginalDates?.get(entry.transactionId) ?? entry.financialDate;
+}
+
+function originalRefundDates(input: ReportingInput): ReadonlyMap<string, string> {
+  const dates = new Map(input.refundOriginalDates ?? []);
+  const transactions = new Map(input.transactions?.map((transaction) => [transaction.id, transaction]) ?? []);
+  for (const relation of input.refundRelations ?? []) {
+    if (relation.refundPolicy !== "ORIGINAL_DATE") continue;
+    const original = transactions.get(relation.originalTransactionId);
+    if (original !== undefined) dates.set(relation.refundTransactionId, original.financialDate);
+  }
+  return dates;
+}
+
+function applicableEntries(
+  parameters: ReportParameters,
+  input: ReportingInput,
+  attributeRefundDates = false,
+): readonly JournalEntry[] {
   const bounds = dateBounds(parameters.dateRange);
   const transactionTypes = parameters.transactionTypes === undefined
     ? undefined
@@ -93,8 +125,11 @@ function applicableEntries(parameters: ReportParameters, input: ReportingInput):
   return input.entries.filter((entry) => {
     if (entry.workspaceId !== parameters.workspaceId) return false;
     if (entry.reportingCurrency !== parameters.reportingCurrency) return false;
-    if (bounds.from !== undefined && entry.financialDate < bounds.from) return false;
-    if (bounds.through !== undefined && entry.financialDate > bounds.through) return false;
+    const effectiveDate = attributeRefundDates && entry.kind === "REFUND"
+      ? effectiveRefundDate(entry, input)
+      : entry.financialDate;
+    if (bounds.from !== undefined && effectiveDate < bounds.from) return false;
+    if (bounds.through !== undefined && effectiveDate > bounds.through) return false;
     if (transactionTypes !== undefined && !transactionTypes.has(entry.kind)) return false;
     if (accountIds !== undefined && !entry.postings.some((posting) => accountIds.has(posting.accountId))) return false;
     const hasCategoryPosting = entry.postings.some((posting) => {
@@ -182,9 +217,10 @@ function classificationMovements(
   classifications: ReadonlySet<Account["classification"]>,
   key: "account" | "month" | "year",
   expenseAsNegative = false,
+  attributeRefundDates = false,
 ): readonly Movement[] {
   const accountById = new Map(input.accounts.map((account) => [account.id, account]));
-  const entries = applicableEntries(parameters, input);
+  const entries = applicableEntries(parameters, input, attributeRefundDates);
   const movements: Movement[] = [];
   for (const entry of entries) {
     for (const posting of entry.postings) {
@@ -207,10 +243,13 @@ function classificationMovements(
       const side: 1 | -1 = expenseAsNegative && account.classification === "EXPENSE"
         ? (normalSide === 1 ? -1 : 1)
         : normalSide;
+      const financialDate = attributeRefundDates && entry.kind === "REFUND"
+        ? effectiveRefundDate(entry, input)
+        : entry.financialDate;
       const movementKey = key === "month"
-        ? entry.financialDate.slice(0, 7)
+        ? financialDate.slice(0, 7)
         : key === "year"
-          ? entry.financialDate.slice(0, 4)
+          ? financialDate.slice(0, 4)
           : account.id;
       movements.push({
         key: movementKey,
@@ -266,7 +305,14 @@ function flowReport(
   classification: "INCOME" | "EXPENSE",
 ): ExecutableReportEnvelope<Summary> {
   const rows = aggregate(
-    classificationMovements(parameters, input, new Set([classification]), "account"),
+    classificationMovements(
+      parameters,
+      input,
+      new Set([classification]),
+      "account",
+      false,
+      classification === "EXPENSE",
+    ),
     parameters.reportingCurrency,
   );
   return envelope(parameters, input, summaryFromRows(
@@ -416,6 +462,8 @@ export function generateCategoryReport(
       input,
       new Set<Account["classification"]>(["INCOME", "EXPENSE"]),
       "account",
+      false,
+      true,
     ),
     parameters.reportingCurrency,
   );
@@ -494,7 +542,7 @@ export function generateBudgetActualReport(
       budget,
       workspaceAccounts(parameters, input),
       applicableEntries(parameters, input),
-      { refundOriginalDates: input.refundOriginalDates ?? new Map<string, string>() },
+      { refundOriginalDates: originalRefundDates(input) },
     );
     return {
       key: budget.id,
@@ -680,6 +728,7 @@ export function generateMonthlyComparison(
       new Set<Account["classification"]>(["INCOME", "EXPENSE"]),
       "month",
       true,
+      true,
     ),
     parameters.reportingCurrency,
   );
@@ -697,6 +746,7 @@ export function generateYearlyComparison(
       input,
       new Set<Account["classification"]>(["INCOME", "EXPENSE"]),
       "year",
+      true,
       true,
     ),
     parameters.reportingCurrency,

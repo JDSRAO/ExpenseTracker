@@ -18,7 +18,7 @@ Detect/choose format, preview proposed mapping, allow edits, validate every row,
 Initial bank/format list is an open product decision; do not infer a region or institution. Acceptance: adapter cannot bypass generic validation or silently post rows.
 
 ## Tasks and dependencies
-1. [001 - Select formats and test contracts](tasks/001-format-selection-and-contract-tests.md) — depends on approved format list and guided CSV import; prerequisite task files: [001 - Import commit contract](../guided-csv-import/tasks/001-import-commit-contract.md), [002 - Guided mobile import](../guided-csv-import/tasks/002-guided-mobile-import.md).
+1. [001 - Select formats and test contracts](tasks/001-format-selection-and-contract-tests.md) — depends on approved format list and guided CSV import; prerequisite task files: [001 - Import commit contract](../../completed/guided-csv-import/tasks/001-import-commit-contract.md), [002 - Guided mobile import](../../completed/guided-csv-import/tasks/002-guided-mobile-import.md).
 2. [002 - Bank adapter implementation](tasks/002-adapter-implementation.md) — depends on [001 - Select formats and test contracts](tasks/001-format-selection-and-contract-tests.md); prerequisite task files: [001 - Select formats and test contracts](tasks/001-format-selection-and-contract-tests.md).
 
 

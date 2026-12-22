@@ -1,6 +1,6 @@
 # Backup file boundary
 
-**Status:** pending
+**Status:** done
 
 **Plan:** [Local backup and restore workflow](../plan.md)
 

@@ -1,6 +1,6 @@
 # Settings backup and restore
 
-**Status:** pending
+**Status:** done
 
 **Plan:** [Local backup and restore workflow](../plan.md)
 

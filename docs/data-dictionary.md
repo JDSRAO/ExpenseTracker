@@ -14,7 +14,7 @@ UTC ISO 8601. IDs are locally generated UUID v4 strings.
 | transaction_split | transaction, category, exact minor amount, original/converted amount |
 | journal_entry | immutable posted date, status, reverses/reversal relation, functional currency |
 | journal_posting | entry, ledger account, debit/credit minor amount, original amount |
-| refund_relation | original transaction/split, refund transaction, exact allocated amount |
+| refund_relation | stable link from original expense transaction and split to refund transaction; exact original-currency allocated amount and selected `REFUND_DATE`/`ORIGINAL_DATE` attribution policy |
 | transfer | transfer transaction plus source/destination amounts and rate |
 | recurring_rule | recurrence, selected calendar components, end policy, next occurrence |
 | exchange_rate | base/quote, exact numerator/denominator, rate date/source |

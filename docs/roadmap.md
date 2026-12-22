@@ -1,6 +1,6 @@
 # MVP roadmap and implementation status
 
-**Live status:** 7 completed / 18 planned
+**Live status:** 10 completed / 15 planned
 
 This is the canonical MVP roadmap and implementation-status index. Update it whenever a plan moves
 between `planned`, `in progress`, `completed`, or `archived`, and whenever an implemented feature
@@ -24,11 +24,11 @@ control.
 | Income, expense, transaction history | implemented | atomic double-entry mobile workflow |
 | Splits | implemented | executable ledger contract and mobile split workflow |
 | Transfers, fees, cross-currency preservation | implemented | atomic ledger batch and guided mobile workflow |
-| Refunds and corrections | stubbed | immutable ledger reversal contract; refund selection UI remains planned |
+| Refunds and corrections | implemented | linked partial/full split refunds; issuer credits post to the original card liability or deposits to the selected asset; original-period attribution is default with refund-date option; corrections currently support single-split transactions |
 | Card purchase/repayment | implemented | linked liability ledger, mobile purchase/repayment entry, history, outstanding, and available credit |
 | Account balances, dashboard, core reports | implemented | ledger-derived |
-| CSV import/export | stubbed | validated import engine and working mobile CSV export; guided native import UX remains planned |
-| Backup and restore | stubbed | checksummed, unencrypted repository snapshot; staged restore UI remains planned |
+| CSV import/export | implemented | guided local CSV import, durable row audit/retry, and mobile CSV export |
+| Backup and restore | implemented | unencrypted local JSON export/share and validated, confirmed atomic restore in Settings |
 | Themes/accessibility | implemented | mobile design system and semantic labels |
 | Future sync boundary | implemented | durable local queue and disabled no-network adapter |
 | Crash/retry/restore integrations | stubbed | deterministic database tests; device end-to-end tests remain planned |
@@ -54,8 +54,9 @@ controls and shared workspaces remain a separate product decision.
 ## Implemented feature summary
 
 - Exact-money, immutable, double-entry ledger primitives for income, expense,
-  transfer, fee, card purchase/repayment, refund, opening balance, reversal,
-  and correction operations.
+  transfer, fee, card purchase/repayment, linked partial/full purchase refunds,
+  opening balance, reversal, and correction operations. Refunds reduce expenses,
+  never income; corrections currently support single-split transactions.
 - Ledger-derived account balances and account activity, with SQLite
   repositories and numbered migrations.
 - Account, category, and payment-mode lifecycle screens and SQLite-backed data
@@ -65,42 +66,42 @@ controls and shared workspaces remain a separate product decision.
   transaction detail, dashboard summaries, and ledger-derived reports.
 - A durable, idempotent SQLite sync operation queue with a disabled network
   adapter. Cloud synchronization is not active.
-- CSV parsing/export, retry-safe import batch primitives, and backup snapshot
-  validation primitives. Guided mobile import and restore workflows remain
-  planned.
+- CSV parsing/export, retry-safe import batches, the guided local import
+  workflow, durable row audit, backup snapshot validation, and local Settings
+  backup export and restore with destructive confirmation.
 
 Package or screen implementations do not mark a broader MVP plan complete unless
 its plan document and archive status say so.
 
 ## Plan status
 
-| Phase | Plan | Status | Plan link |
-| --- | --- | --- | --- |
-| Foundation | Account management | Completed | [plan](copilot_plans/completed/account-management/plan.md) |
-| Foundation | Category management | Completed | [plan](copilot_plans/completed/category-management/plan.md) |
-| Foundation | Payment-mode management | Completed | [plan](copilot_plans/completed/payment-mode-management/plan.md) |
-| Foundation | Durable local sync queue | Completed | [plan](copilot_plans/completed/durable-local-sync-queue/plan.md) |
-| Foundation | Mobile E2E coverage | Planned | [plan](copilot_plans/new/mobile-e2e-coverage/plan.md) |
-| Foundation | Performance and scalability | Planned | [plan](copilot_plans/new/performance-scalability/plan.md) |
-| Core workflow | Split transactions | Completed | [plan](copilot_plans/completed/split-transactions/plan.md) |
-| Core workflow | Transfers, fees, and FX | Completed | [plan](copilot_plans/completed/transfers-fees-fx/plan.md) |
-| Core workflow | Basic card purchases and repayments | Completed | [plan](copilot_plans/completed/basic-card-purchase-repayment/plan.md) |
-| Core workflow | Guided CSV import | Planned | [plan](copilot_plans/new/guided-csv-import/plan.md) |
-| Core workflow | Local backup and restore | Planned | [plan](copilot_plans/new/backup-restore-workflow/plan.md) |
-| Ledger workflow | Refunds and corrections | Planned | [plan](copilot_plans/new/refunds-corrections/plan.md) |
-| Ledger workflow | Reconciliation | Planned | [plan](copilot_plans/new/reconciliation/plan.md) |
-| Ledger workflow | Recurring transactions | Planned | [plan](copilot_plans/new/recurring-transactions/plan.md) |
-| Ledger workflow | Budget workflows | Planned | [plan](copilot_plans/new/budget-workflows/plan.md) |
-| Ledger workflow | Credit-card statements and reminders | Planned | [plan](copilot_plans/new/credit-card-statements-reminders/plan.md) |
-| Reports and export | Advanced reports and dashboard | Planned | [plan](copilot_plans/new/advanced-reports-dashboard/plan.md) |
-| Reports and export | XLSX/PDF export | Planned | [plan](copilot_plans/new/xlsx-pdf-export/plan.md) |
-| Reports and export | Bank-specific import adapters | Planned | [plan](copilot_plans/new/bank-import-adapters/plan.md) |
-| Cloud and devices | Authentication | Planned | [plan](copilot_plans/new/authentication/plan.md) |
-| Cloud and devices | Cloud synchronization | Planned | [plan](copilot_plans/new/cloud-synchronization/plan.md) |
-| Cloud and devices | Conflict-resolution UX | Planned | [plan](copilot_plans/new/conflict-resolution-ux/plan.md) |
-| Cloud and devices | Multi-device deployment | Planned | [plan](copilot_plans/new/multi-device-deployment/plan.md) |
-| Cloud and devices | Encrypted remote backup | Planned | [plan](copilot_plans/new/encrypted-remote-backup/plan.md) |
-| Cloud and devices | Shared-workspaces decision | Planned | [plan](copilot_plans/new/shared-workspaces-decision/plan.md) |
+| Phase | Plan | Status | Prerequisites | Plan link |
+| --- | --- | --- | --- | --- |
+| Foundation | Account management | Completed | None | [plan](copilot_plans/completed/account-management/plan.md) |
+| Foundation | Category management | Completed | None | [plan](copilot_plans/completed/category-management/plan.md) |
+| Foundation | Payment-mode management | Completed | None | [plan](copilot_plans/completed/payment-mode-management/plan.md) |
+| Foundation | Durable local sync queue | Completed | None; retain the no-network adapter | [plan](copilot_plans/completed/durable-local-sync-queue/plan.md) |
+| Foundation | Mobile E2E coverage | Planned | Tooling decision; journeys follow implemented workflows | [plan](copilot_plans/new/mobile-e2e-coverage/plan.md) |
+| Foundation | Performance and scalability | Planned | Approved measurable workload targets | [plan](copilot_plans/new/performance-scalability/plan.md) |
+| Core workflow | Split transactions | Completed | [Category management](copilot_plans/completed/category-management/plan.md) | [plan](copilot_plans/completed/split-transactions/plan.md) |
+| Core workflow | Transfers, fees, and FX | Completed | [Account management](copilot_plans/completed/account-management/plan.md) | [plan](copilot_plans/completed/transfers-fees-fx/plan.md) |
+| Core workflow | Basic card purchases and repayments | Completed | [Account management](copilot_plans/completed/account-management/plan.md) | [plan](copilot_plans/completed/basic-card-purchase-repayment/plan.md) |
+| Core workflow | Guided CSV import | Completed | [Account management](copilot_plans/completed/account-management/plan.md), [Category management](copilot_plans/completed/category-management/plan.md); import commit contract | [plan](copilot_plans/completed/guided-csv-import/plan.md) |
+| Core workflow | Local backup and restore | Completed | None; extend coverage for each new durable entity | [plan](copilot_plans/completed/backup-restore-workflow/plan.md) |
+| Ledger workflow | Refunds and corrections | Completed | Transaction history; [Split transactions](copilot_plans/completed/split-transactions/plan.md) for split refunds | [plan](copilot_plans/completed/refunds-corrections/plan.md) |
+| Ledger workflow | Reconciliation | Planned | [Account management](copilot_plans/completed/account-management/plan.md); ledger-derived account activity | [plan](copilot_plans/new/reconciliation/plan.md) |
+| Ledger workflow | Recurring transactions | Planned | Approved recurrence behavior | [plan](copilot_plans/new/recurring-transactions/plan.md) |
+| Ledger workflow | Budget workflows | Planned | [Category management](copilot_plans/completed/category-management/plan.md), [Split transactions](copilot_plans/completed/split-transactions/plan.md), and [Refunds and corrections](copilot_plans/completed/refunds-corrections/plan.md) semantics | [plan](copilot_plans/new/budget-workflows/plan.md) |
+| Ledger workflow | Credit-card statements and reminders | Planned | [Basic card purchases and repayments](copilot_plans/completed/basic-card-purchase-repayment/plan.md); approved statement/reminder policy | [plan](copilot_plans/new/credit-card-statements-reminders/plan.md) |
+| Reports and export | Advanced reports and dashboard | Planned | Relevant ledger workflow plans; reporting service contracts | [plan](copilot_plans/new/advanced-reports-dashboard/plan.md) |
+| Reports and export | XLSX/PDF export | Planned | Stable report contract; offline-compatible library/format decision | [plan](copilot_plans/new/xlsx-pdf-export/plan.md) |
+| Reports and export | Bank-specific import adapters | Planned | [Guided CSV import](copilot_plans/completed/guided-csv-import/plan.md); approved format list | [plan](copilot_plans/new/bank-import-adapters/plan.md) |
+| Cloud and devices | Authentication | Planned | Approved identity provider and local-data ownership/recovery decision | [plan](copilot_plans/new/authentication/plan.md) |
+| Cloud and devices | Cloud synchronization | Planned | [Durable local sync queue](copilot_plans/completed/durable-local-sync-queue/plan.md); provider/protocol decision and conflict contract | [plan](copilot_plans/new/cloud-synchronization/plan.md) |
+| Cloud and devices | Conflict-resolution UX | Planned | [Cloud synchronization](copilot_plans/new/cloud-synchronization/plan.md); adapter responses | [plan](copilot_plans/new/conflict-resolution-ux/plan.md) |
+| Cloud and devices | Multi-device deployment | Planned | [Authentication](copilot_plans/new/authentication/plan.md), [Cloud synchronization](copilot_plans/new/cloud-synchronization/plan.md), and [Conflict-resolution UX](copilot_plans/new/conflict-resolution-ux/plan.md) | [plan](copilot_plans/new/multi-device-deployment/plan.md) |
+| Cloud and devices | Encrypted remote backup | Planned | [Local backup and restore](copilot_plans/completed/backup-restore-workflow/plan.md); threat model/key recovery and provider decisions | [plan](copilot_plans/new/encrypted-remote-backup/plan.md) |
+| Cloud and devices | Shared-workspaces decision | Planned | Product/security decision only | [plan](copilot_plans/new/shared-workspaces-decision/plan.md) |
 
 ## Recommended implementation order
 
@@ -110,20 +111,21 @@ Start the remaining independent work in parallel:
 
 1. Mobile E2E tooling and journey contract.
 2. Performance targets and workload decision.
-3. Core workflows that unblock the ledger: guided CSV import and local backup/restore.
+3. Keep local backup snapshots complete as durable entities are added; guided
+   CSV import and local backup/restore are complete.
 
 ### 2. Core transaction workflows
 
 - Split transactions and basic card accounting are implemented.
 - Guided CSV import depends on account/category mapping and an approved import
   commit contract.
-- Local backup/restore can proceed alongside these workflows, but must cover
-  every durable entity as schemas are added.
+- Local backup/restore is implemented; extend snapshot coverage whenever new
+  durable entities are added.
 
 ### 3. Ledger-dependent workflows
 
-- Refunds and corrections depend on transaction history; split refunds also
-  depend on split transactions.
+- Refunds and corrections are implemented: linked refunds can target original
+  splits; corrections currently support single-split transactions.
 - Reconciliation depends on accounts and ledger-derived account activity.
 - Recurring transactions depend on approved transaction types and missed-date
   policy.
@@ -165,8 +167,8 @@ privacy, and security decisions are approved:
 | Transfers, fees, and FX | Account management |
 | Basic card purchases and repayments | Account management |
 | Guided CSV import | Account/category mapping and import commit contract |
-| Local backup and restore | Coverage for all durable entities |
-| Refunds and corrections | Transaction history; splits for split refunds |
+| Local backup and restore | Completed; extend coverage for each new durable entity |
+| Refunds and corrections | Completed; transaction history and splits for split refunds |
 | Reconciliation | Accounts and ledger-derived account activity |
 | Recurring transactions | Approved recurrence behavior |
 | Budget workflows | Categories, split and refund semantics |

@@ -109,7 +109,8 @@ export function calculateBudgetActualForRange(
   entries: readonly JournalEntry[],
   from: string,
   through: string,
+  options: BudgetCalculationOptions = {},
 ): number {
   const rangeBudget = { ...budget, startsOn: from, endsOn: through };
-  return calculateBudget(rangeBudget, accounts, entries).actualMinor;
+  return calculateBudget(rangeBudget, accounts, entries, options).actualMinor;
 }

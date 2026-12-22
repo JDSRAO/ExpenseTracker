@@ -24,6 +24,24 @@ must link one liability account classified as `CREDIT_CARD`; the account's `cred
 card record remain bidirectionally consistent. Card balances and available credit are not stored;
 they derive from immutable journal postings.
 
+Schema version 5 adds `import_batches` and `import_rows` for durable CSV import audit and retry.
+Batch IDs and source-row IDs are stable keys; row records retain source fingerprints, validation
+results, outcomes, retry counts, errors, and ledger references. Workspace/fingerprint and
+batch/outcome indexes support duplicate checks and import summaries.
+
+Schema version 6 adds `refund_relations`, linking each posted purchase-refund transaction to its
+original transaction and split with an exact original-currency amount and attribution policy.
+Relations have stable IDs, workspace/original/refund indexes, and foreign keys to both transactions.
+Refund journals, relation rows, and their operation-log records are committed atomically. Cumulative
+refund limits are checked against persisted relations inside that same transaction. Correction
+reversal/replacement pairs continue to use immutable journal batches and are idempotent by batch key.
+
 Financial operations insert a transaction and all its journals/postings inside one
 `withTransactionAsync` scope. Triggers reject posting updates/deletes after insertion. Corrections
 use additional rows. The database contains the complete migration history and never auto-resets.
+
+Backup snapshot format version 1 is separate from `PRAGMA user_version`. Restores accept positive
+snapshot schema versions no newer than the initialized database and reject unsupported formats or
+versions. Snapshot records and journal invariants are checked before replacement; replacement runs
+in a single transaction and is committed only after SQLite integrity and foreign-key checks pass.
+The restore path does not change schema migrations or the active schema version.

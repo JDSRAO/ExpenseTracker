@@ -1,6 +1,6 @@
 # Refunds and corrections
 
-**Status:** planned
+**Status:** completed
 
 ## Goal and user value
 Let users correct or refund posted transactions while preserving traceable, immutable accounting history.

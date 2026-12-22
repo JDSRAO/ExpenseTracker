@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Account, Budget, DurableRecord, Money } from "@expense/domain";
+import type { Account, Budget, DurableRecord, Money, Transaction } from "@expense/domain";
 import { convertMoneyExact, parseExactExchangeRate, ValidationError } from "@expense/validation";
 import {
   buildCorrectionBatch,
@@ -11,6 +11,7 @@ import {
   buildIncomeEntry,
   buildOpeningBalanceEntry,
   buildRefundEntry,
+  buildRefundRelations,
   buildReversalEntry,
   buildTransferBatch,
   activeOpeningBalanceEntries,
@@ -364,6 +365,70 @@ describe("account movements", () => {
 });
 
 describe("refunds, opening balances, corrections and reports", () => {
+  it("allocates cumulative refunds to original splits and rejects split-level over-refunds", () => {
+    const original: Transaction = {
+      ...record(),
+      id: uuid(),
+      type: "EXPENSE",
+      financialDate: date,
+      description: "Split purchase",
+      amount: usd(1000),
+      accountId: cash.id,
+      splits: [
+        { ...record(), categoryId: food.id, categoryType: "EXPENSE", amount: usd(600) },
+        { ...record(), categoryId: fees.id, categoryType: "EXPENSE", amount: usd(400) },
+      ],
+      journalEntryIds: [],
+      idempotencyKey: "split-purchase",
+    };
+    const firstRefund: Transaction = {
+      ...record(),
+      id: uuid(),
+      type: "REFUND",
+      financialDate: date,
+      description: "Partial refund",
+      amount: usd(200),
+      accountId: cash.id,
+      refundedTransactionId: original.id,
+      splits: [{ ...record(), categoryId: food.id, categoryType: "EXPENSE", amount: usd(200) }],
+      journalEntryIds: [],
+      idempotencyKey: "first-refund",
+    };
+    const firstRelations = buildRefundRelations(
+      context(14000),
+      original,
+      firstRefund,
+      [{ originalSplitId: original.splits[0]!.id, amount: usd(200) }],
+      "ORIGINAL_DATE",
+    );
+    expect(firstRelations).toHaveLength(1);
+    expect(firstRelations[0]).toMatchObject({
+      originalTransactionId: original.id,
+      refundTransactionId: firstRefund.id,
+      originalSplitId: original.splits[0]!.id,
+      amount: usd(200),
+      refundPolicy: "ORIGINAL_DATE",
+    });
+    expect(firstRelations[0]?.sync.dependsOnChangeIds).toContain(original.sync.changeId);
+
+    const secondRefund: Transaction = {
+      ...firstRefund,
+      ...record(),
+      id: uuid(),
+      amount: usd(450),
+      splits: [{ ...record(), categoryId: food.id, categoryType: "EXPENSE", amount: usd(450) }],
+      idempotencyKey: "second-refund",
+    };
+    expect(() => buildRefundRelations(
+      context(15000),
+      original,
+      secondRefund,
+      [{ originalSplitId: original.splits[0]!.id, amount: usd(450) }],
+      "REFUND_DATE",
+      firstRelations,
+    )).toThrow(/remaining refundable amount/);
+  });
+
   it("refunds reverse expense effects, never inflate income, and cap partial refunds", () => {
     const purchase = buildExpenseEntry(context(), accounts, {
       ...common(uuid()),

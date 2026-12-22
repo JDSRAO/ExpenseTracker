@@ -4,11 +4,13 @@ import type {
   Category,
   Money,
   PaymentMode,
+  RefundRelation,
   Transaction,
   Workspace,
 } from "@expense/domain";
 import {
   SqliteExpenseRepository,
+  type BackupSnapshot,
   type ExpenseRepository,
   type SqliteDatabase,
   type SqliteRow,
@@ -31,12 +33,14 @@ import {
 } from "@expense/import-export";
 import {
   activeOpeningBalanceEntries,
-  buildCorrectionBatch,
   buildCreditCardPurchase,
+  buildCorrectionBatch,
   buildCreditCardRepayment,
   buildExpenseEntry,
   buildIncomeEntry,
   buildOpeningBalanceEntry,
+  buildRefundEntry,
+  buildRefundRelations,
   buildTransferBatch,
   calculateAccountBalance,
   type JournalBatch,
@@ -62,7 +66,7 @@ import {
 } from "@expense/validation";
 import * as Crypto from "expo-crypto";
 import type { SQLiteDatabase } from "expo-sqlite";
-import { formatMoney } from "./money";
+import { formatMoney, formatMoneyInput, parseExactMoney } from "./money";
 import { validateAccountDetails } from "./accounts";
 import { queryTransactions } from "./query";
 import { ALL_TRANSACTIONS_QUERY } from "./types";
@@ -71,7 +75,9 @@ import type {
   AccountActivityView,
   BudgetView,
   CategoryView,
+  CorrectTransactionInput,
   DashboardView,
+  EntryOption,
   EntryOptions,
   FinanceRepository,
   NewAccountInput,
@@ -79,7 +85,11 @@ import type {
   NewPaymentModeInput,
   NewTransactionInput,
   PaymentModeView,
+  PostRefundInput,
   ReportView,
+  RefundDestinationView,
+  RefundPolicy,
+  TransactionDetailView,
   SetOpeningBalanceInput,
   TransactionFilterOptions,
   TransactionView,
@@ -294,6 +304,18 @@ export class SqliteFinanceRepository implements FinanceRepository {
     if (this.repository === undefined)
       throw new Error("Local database is unavailable.");
     return this.repository;
+  }
+
+  async createBackup(): Promise<BackupSnapshot> {
+    return (await this.expenseRepository()).createBackup();
+  }
+
+  async validateBackup(snapshot: unknown): Promise<BackupSnapshot> {
+    return (await this.expenseRepository()).validateBackup(snapshot);
+  }
+
+  async restoreBackup(snapshot: unknown): Promise<void> {
+    await (await this.expenseRepository()).restoreBackup(snapshot);
   }
 
   async workspaces(): Promise<readonly WorkspaceView[]> {
@@ -533,24 +555,723 @@ export class SqliteFinanceRepository implements FinanceRepository {
   async transaction(
     workspaceId: string,
     id: string,
-  ): Promise<TransactionView | null> {
+  ): Promise<TransactionDetailView | null> {
     const repository = await this.expenseRepository();
     const transaction = await repository.getTransaction(id);
     if (transaction === null || transaction.workspaceId !== workspaceId)
       return null;
-    const [accounts, entries, categories, paymentModes] = await Promise.all([
-      repository.listAccounts(workspaceId, true),
-      repository.getJournalEntries(workspaceId),
-      repository.listCategories(workspaceId, true),
-      repository.listPaymentModes(workspaceId, true),
+    const [persisted, refundRelations] = await Promise.all([
+      this.persistedTransactions(workspaceId),
+      repository.listRefundRelations(),
     ]);
-    return this.transactionView(
+    return this.transactionDetailView(
       transaction,
-      accounts,
-      entries,
-      categories,
-      paymentModes,
+      persisted,
+      refundRelations,
     );
+  }
+
+  private transactionDetailView(
+    transaction: Transaction,
+    persisted: Awaited<ReturnType<SqliteFinanceRepository["persistedTransactions"]>>,
+    allRefundRelations: readonly RefundRelation[],
+  ): TransactionDetailView {
+    const view = this.transactionView(
+      transaction,
+      persisted.accounts,
+      persisted.entries,
+      persisted.categories,
+      persisted.paymentModes,
+    );
+    const originalRelations = allRefundRelations.filter(
+      (relation) => relation.originalTransactionId === transaction.id,
+    );
+    const refundedBySplit = new Map<string, bigint>();
+    let refundedTotal = 0n;
+    for (const relation of originalRelations) {
+      const amount = BigInt(relation.amount.amountMinor);
+      refundedTotal += amount;
+      refundedBySplit.set(
+        relation.originalSplitId,
+        (refundedBySplit.get(relation.originalSplitId) ?? 0n) + amount,
+      );
+    }
+
+    const refundAllocations = transaction.type === "EXPENSE"
+      ? transaction.splits
+          .filter((split) => split.categoryType === "EXPENSE")
+          .map((split) => {
+            const alreadyRefunded = refundedBySplit.get(split.id) ?? 0n;
+            const remaining = BigInt(split.amount.amountMinor) - alreadyRefunded;
+            const categoryName =
+              persisted.categories.find((category) => category.id === split.categoryId)?.name ??
+              "Unavailable category";
+            return {
+              originalSplitId: split.id,
+              categoryId: split.categoryId,
+              categoryName,
+              originalAmountMinor: split.amount.amountMinor,
+              originalAmountLabel: formatMoney(
+                split.amount.amountMinor,
+                split.amount.currency,
+                split.amount.scale,
+              ),
+              refundedToDateMinor: Number(alreadyRefunded),
+              refundedToDateLabel: formatMoney(
+                Number(alreadyRefunded),
+                split.amount.currency,
+                split.amount.scale,
+              ),
+              remainingMinor: Number(remaining),
+              remainingLabel: formatMoney(
+                Number(remaining),
+                split.amount.currency,
+                split.amount.scale,
+              ),
+            };
+          })
+      : [];
+    const hasCorrection = persisted.entries.some(
+      (entry) =>
+        entry.transactionId === transaction.id &&
+        (entry.kind === "CORRECTION" || entry.kind === "REVERSAL"),
+    );
+    const hasRefunds = originalRelations.length > 0;
+    const originalAccount = persisted.accounts.find(
+      (account) => account.id === transaction.accountId,
+    );
+    const isCardPurchase =
+      persisted.entries.some(
+        (entry) =>
+          entry.transactionId === transaction.id &&
+          entry.kind === "CARD_PURCHASE",
+      ) ||
+      (originalAccount?.classification === "LIABILITY" &&
+        originalAccount.type === "CREDIT_CARD");
+    const refundDestinations: RefundDestinationView[] = persisted.accounts
+      .filter(
+        (account) =>
+          account.active &&
+          account.archivedAt === undefined &&
+          account.currency === transaction.amount.currency &&
+          (account.classification === "ASSET" ||
+            (isCardPurchase &&
+              account.id === transaction.accountId &&
+              account.classification === "LIABILITY" &&
+              account.type === "CREDIT_CARD")),
+      )
+      .map((account) => ({
+        id: account.id,
+        name:
+          account.classification === "ASSET"
+            ? `${account.name} — bank/cash deposit`
+            : `${account.name} — issuer credit`,
+        currency: account.currency,
+        scale: account.scale,
+        classification: account.classification,
+        accountType: account.type as NonNullable<EntryOption["accountType"]>,
+        destinationType:
+          account.classification === "ASSET" ? "asset-deposit" : "card-credit",
+      }));
+
+    const refundTotalsByTransaction = new Map<string, bigint>();
+    const refundPolicies = new Map<string, RefundPolicy>();
+    for (const relation of originalRelations) {
+      refundTotalsByTransaction.set(
+        relation.refundTransactionId,
+        (refundTotalsByTransaction.get(relation.refundTransactionId) ?? 0n) +
+          BigInt(relation.amount.amountMinor),
+      );
+      refundPolicies.set(relation.refundTransactionId, relation.refundPolicy);
+    }
+    const relatedRefunds = [...refundTotalsByTransaction].flatMap(
+      ([refundId, amount]) => {
+        const refund = persisted.transactions.find((item) => item.id === refundId);
+        if (refund === undefined) return [];
+        const destination = persisted.accounts.find(
+          (account) => account.id === refund.accountId,
+        );
+        const relationPolicy = refundPolicies.get(refundId) ?? "ORIGINAL_DATE";
+        return [{
+          id: refund.id,
+          financialDate: refund.financialDate,
+          amountLabel: formatMoney(
+            Number(amount),
+            refund.amount.currency,
+            refund.amount.scale,
+          ),
+          destinationLabel: destination?.name ?? "Unavailable destination",
+          policyLabel:
+            relationPolicy === "ORIGINAL_DATE"
+              ? "Attributed to original transaction date"
+              : "Attributed to refund date",
+        }];
+      },
+    );
+    const originalTransaction =
+      transaction.refundedTransactionId === undefined
+        ? undefined
+        : persisted.transactions.find(
+            (item) => item.id === transaction.refundedTransactionId,
+          );
+    const relatedEntries = persisted.entries
+      .filter((entry) => entry.transactionId === transaction.id)
+      .sort((left, right) => left.postedAt.localeCompare(right.postedAt));
+    const journalHistory = relatedEntries.map((entry) => {
+      const originalEntryId =
+        entry.kind === "REVERSAL"
+          ? entry.reversesJournalEntryId
+          : entry.kind === "CORRECTION"
+            ? entry.correctsJournalEntryId
+            : undefined;
+      const originalEntry = relatedEntries.find(
+        (candidate) => candidate.id === originalEntryId,
+      );
+      const relationshipLabel =
+        entry.kind === "REVERSAL"
+          ? `Reversal of ${originalEntry?.kind.toLowerCase() ?? "posted"} entry`
+          : entry.kind === "CORRECTION"
+            ? `Replacement for ${originalEntry?.kind.toLowerCase() ?? "posted"} entry`
+            : "Original posted entry";
+      const memo = entry.postings
+        .map((posting) => {
+          const accountName =
+            persisted.accounts.find((account) => account.id === posting.accountId)
+              ?.name ?? "Unavailable account";
+          const memo = posting.memo ? `${posting.memo} — ` : "";
+          return `${memo}${posting.side.toLowerCase()} ${accountName}: ${formatMoney(
+            posting.accountAmount.amountMinor,
+            posting.accountAmount.currency,
+            posting.accountAmount.scale,
+          )}`;
+        })
+        .join(" · ");
+      return {
+        id: entry.id,
+        kind: entry.kind,
+        financialDate: entry.financialDate,
+        relationshipLabel,
+        memo,
+      };
+    });
+
+    const correctionCategoryType =
+      transaction.type === "INCOME" ? "INCOME" : "EXPENSE";
+    const correctionCategories = persisted.categories
+      .filter(
+        (category) =>
+          category.active &&
+          category.archivedAt === undefined &&
+          category.type === correctionCategoryType,
+      )
+      .map(({ id, name }) => ({ id, name }));
+    const correctionAccounts = persisted.accounts
+      .filter(
+        (account) =>
+          account.active &&
+          account.archivedAt === undefined &&
+          account.currency === transaction.amount.currency &&
+          (transaction.type === "INCOME"
+            ? account.classification === "ASSET"
+            : account.classification === "ASSET" ||
+              (account.classification === "LIABILITY" &&
+                account.type === "CREDIT_CARD")),
+      )
+      .map((account) => ({
+        id: account.id,
+        name:
+          account.classification === "ASSET"
+            ? `${account.name} — asset`
+            : `${account.name} — card liability`,
+        currency: account.currency,
+        scale: account.scale,
+        classification: account.classification,
+        accountType: account.type as NonNullable<EntryOption["accountType"]>,
+      }));
+    const eligibleJournalEntries = relatedEntries.filter((entry) =>
+      transaction.type === "INCOME"
+        ? entry.kind === "INCOME"
+        : entry.kind === "EXPENSE" || entry.kind === "CARD_PURCHASE",
+    );
+    let correctionUnavailableReason = "";
+    if (transaction.type !== "INCOME" && transaction.type !== "EXPENSE") {
+      correctionUnavailableReason =
+        "This correction flow supports posted income and expense transactions only.";
+    } else if (transaction.splits.length !== 1) {
+      correctionUnavailableReason =
+        "This correction flow currently supports transactions with one category split.";
+    } else if (hasRefunds) {
+      correctionUnavailableReason =
+        "This transaction has refunds. Correcting it could change their original allocation.";
+    } else if (hasCorrection) {
+      correctionUnavailableReason =
+        "A posted entry can be corrected only once. Its reversal and replacement remain in history.";
+    } else if (eligibleJournalEntries.length !== 1) {
+      correctionUnavailableReason =
+        "The original posted journal entry is unavailable for correction.";
+    } else if (
+      correctionCategories.length === 0 ||
+      correctionAccounts.length === 0
+    ) {
+      correctionUnavailableReason =
+        "No active compatible category or account is available for a replacement.";
+    }
+
+    const relatedOriginal =
+      originalTransaction === undefined
+        ? undefined
+        : {
+            id: originalTransaction.id,
+            description: originalTransaction.description,
+            amountLabel: formatMoney(
+              originalTransaction.amount.amountMinor,
+              originalTransaction.amount.currency,
+              originalTransaction.amount.scale,
+            ),
+          };
+    const refundedMinor = Number(refundedTotal);
+    const remainingRefundableMinor =
+      transaction.type === "EXPENSE"
+        ? Number(BigInt(transaction.amount.amountMinor) - refundedTotal)
+        : 0;
+    const refundUnavailableReason =
+      transaction.type !== "EXPENSE"
+        ? "Only posted purchase expenses can be refunded here."
+        : hasCorrection
+          ? "This transaction has a correction, so refunding its original allocation is unavailable."
+          : remainingRefundableMinor <= 0
+            ? "This purchase has been fully refunded."
+            : refundDestinations.length === 0
+              ? "No active same-currency destination is available. Add or restore an asset account and try again."
+              : "";
+
+    return {
+      ...view,
+      originalType: view.type,
+      amountMinor: transaction.amount.amountMinor,
+      currency: transaction.amount.currency,
+      scale: transaction.amount.scale,
+      amountInput: formatMoneyInput(
+        transaction.amount.amountMinor,
+        transaction.amount.scale,
+      ),
+      refundedToDateMinor: refundedMinor,
+      refundedToDateLabel: formatMoney(
+        refundedMinor,
+        transaction.amount.currency,
+        transaction.amount.scale,
+      ),
+      remainingRefundableMinor,
+      remainingRefundableLabel: formatMoney(
+        remainingRefundableMinor,
+        transaction.amount.currency,
+        transaction.amount.scale,
+      ),
+      refundAllocations,
+      refundDestinations,
+      canRefund:
+        refundUnavailableReason.length === 0 &&
+        refundAllocations.some((allocation) => allocation.remainingMinor > 0),
+      refundUnavailableReason,
+      relatedRefunds,
+      ...(relatedOriginal === undefined ? {} : { refundOf: relatedOriginal }),
+      canCorrect: correctionUnavailableReason.length === 0,
+      correctionUnavailableReason,
+      correctionAmountInput: formatMoneyInput(
+        transaction.amount.amountMinor,
+        transaction.amount.scale,
+      ),
+      correctionCategoryId: correctionCategories.some(
+        (category) => category.id === transaction.splits[0]?.categoryId,
+      )
+        ? transaction.splits[0]?.categoryId ?? ""
+        : correctionCategories[0]?.id ?? "",
+      correctionAccountId: correctionAccounts.some(
+        (account) => account.id === transaction.accountId,
+      )
+        ? transaction.accountId ?? ""
+        : correctionAccounts[0]?.id ?? "",
+      correctionCategories,
+      correctionAccounts,
+      journalHistory,
+    };
+  }
+
+  async postRefund(input: PostRefundInput): Promise<void> {
+    const repository = await this.expenseRepository();
+    const original = await repository.getTransaction(input.originalTransactionId);
+    if (
+      original === null ||
+      original.workspaceId !== this.selectedWorkspaceId ||
+      original.type !== "EXPENSE"
+    ) {
+      throw new Error("This purchase is no longer available for a refund. Refresh and try again.");
+    }
+    assertFinancialDate(input.financialDate);
+    if (input.refundPolicy !== "ORIGINAL_DATE" && input.refundPolicy !== "REFUND_DATE") {
+      throw new Error("Choose a supported refund reporting policy.");
+    }
+    const split = original.splits.find(
+      (candidate) => candidate.id === input.originalSplitId,
+    );
+    if (split === undefined || split.categoryType !== "EXPENSE") {
+      throw new Error("Choose an eligible original expense category.");
+    }
+    const amount = parseExactMoney(
+      input.amount,
+      original.amount.currency,
+      original.amount.scale,
+    );
+    const [accounts, categories, entries, relations] = await Promise.all([
+      repository.listAccounts(original.workspaceId),
+      repository.listCategories(original.workspaceId, true),
+      repository.getJournalEntries(original.workspaceId),
+      repository.listRefundRelations(original.id),
+    ]);
+    const idempotencyKey = [
+      "refund",
+      original.workspaceId,
+      original.id,
+      split.id,
+      input.destinationAccountId,
+      amount.amountMinor,
+      input.financialDate,
+      input.refundPolicy,
+    ].join(":");
+    const refundId = stableUuid(idempotencyKey);
+    const existing = await repository.getTransaction(refundId);
+    if (existing !== null) {
+      const existingRelations = relations.filter(
+        (relation) => relation.refundTransactionId === refundId,
+      );
+      if (
+        existing.type === "REFUND" &&
+        existing.refundedTransactionId === original.id &&
+        existing.accountId === input.destinationAccountId &&
+        existing.amount.amountMinor === amount.amountMinor &&
+        existing.financialDate === input.financialDate &&
+        existingRelations.length === 1 &&
+        existingRelations[0]?.originalSplitId === split.id &&
+        existingRelations[0]?.refundPolicy === input.refundPolicy
+      ) {
+        return;
+      }
+      throw new Error("A conflicting refund already exists. Refresh transaction history before retrying.");
+    }
+    const category = categories.find(
+      (candidate) =>
+        candidate.id === split.categoryId &&
+        candidate.type === "EXPENSE",
+    );
+    if (
+      entries.some(
+        (entry) =>
+          entry.transactionId === original.id &&
+          (entry.kind === "CORRECTION" || entry.kind === "REVERSAL"),
+      )
+    ) {
+      throw new Error(
+        "This transaction has been corrected. Its original allocation cannot be refunded.",
+      );
+    }
+    const alreadyRefundedForSplit = relations
+      .filter((relation) => relation.originalSplitId === split.id)
+      .reduce((sum, relation) => sum + BigInt(relation.amount.amountMinor), 0n);
+    const remainingForSplit =
+      BigInt(split.amount.amountMinor) - alreadyRefundedForSplit;
+    if (BigInt(amount.amountMinor) > remainingForSplit) {
+      const remainingLabel = formatMoney(
+        Number(remainingForSplit),
+        split.amount.currency,
+        split.amount.scale,
+      );
+      throw new Error(
+        `Refund exceeds the remaining amount for ${category?.name ?? "this category"} (${remainingLabel}). Reduce the amount or choose another eligible split.`,
+      );
+    }
+    const originalAccount = accounts.find(
+      (account) => account.id === original.accountId,
+    );
+    const isCardPurchase =
+      entries.some(
+        (entry) =>
+          entry.transactionId === original.id &&
+          entry.kind === "CARD_PURCHASE",
+      ) ||
+      (originalAccount?.classification === "LIABILITY" &&
+        originalAccount.type === "CREDIT_CARD");
+    const destination = accounts.find(
+      (account) => account.id === input.destinationAccountId,
+    );
+    if (
+      destination === undefined ||
+      !destination.active ||
+      destination.currency !== original.amount.currency ||
+      (destination.classification !== "ASSET" &&
+        !(
+          isCardPurchase &&
+          destination.id === original.accountId &&
+          destination.classification === "LIABILITY" &&
+          destination.type === "CREDIT_CARD"
+        ))
+    ) {
+      throw new Error(
+        "Choose an active same-currency asset account, or the original card liability for an issuer credit.",
+      );
+    }
+    if (category === undefined) {
+      throw new Error(
+        "The original expense category is unavailable. Restore it or review this transaction before refunding.",
+      );
+    }
+    const workspace = await repository.getWorkspace(original.workspaceId);
+    if (workspace === null) throw new Error("The transaction workspace is unavailable.");
+
+    const timestamp = new Date().toISOString();
+    let generatedId = 0;
+    const context: LedgerBuildContext = {
+      workspaceId: original.workspaceId,
+      reportingCurrency: workspace.reportingCurrency,
+      financialDate: input.financialDate,
+      postedAt: timestamp,
+      clientId: this.clientId,
+      source: "mobile-refund",
+      correlationId: refundId,
+      id: () => stableUuid(`${idempotencyKey}:record:${generatedId++}`),
+    };
+    const refundAmount: Money = {
+      amountMinor: amount.amountMinor,
+      currency: amount.currency,
+      scale: amount.scale,
+    };
+    const refundEntry = buildRefundEntry(context, accounts, {
+      transactionId: refundId,
+      memo: `Refund: ${original.description}`,
+      receivingAccountId: destination.id,
+      originalTransactionAmount: original.amount,
+      previouslyRefundedMinor: Number(
+        relations.reduce(
+          (sum, relation) => sum + BigInt(relation.amount.amountMinor),
+          0n,
+        ),
+      ),
+      allocations: [{
+        categoryAccountId: category.id,
+        amount: refundAmount,
+        memo: `Refund: ${category.name}`,
+      }],
+      rates: {},
+      originalKind: "EXPENSE",
+    });
+    const refundSplitId = stableUuid(`${idempotencyKey}:split`);
+    const refundTransaction: Transaction = {
+      ...durable(
+        original.workspaceId,
+        refundId,
+        timestamp,
+        this.clientId,
+        "mobile-refund",
+        refundId,
+      ),
+      type: "REFUND",
+      financialDate: input.financialDate,
+      description: `Refund: ${original.description}`,
+      amount: refundAmount,
+      accountId: destination.id,
+      splits: [{
+        ...durable(
+          original.workspaceId,
+          refundSplitId,
+          timestamp,
+          this.clientId,
+          "mobile-refund",
+          refundId,
+        ),
+        categoryId: split.categoryId,
+        categoryType: "EXPENSE",
+        amount: refundAmount,
+      }],
+      journalEntryIds: [refundEntry.id],
+      idempotencyKey,
+      refundedTransactionId: original.id,
+    };
+    const refundRelations = buildRefundRelations(
+      context,
+      original,
+      refundTransaction,
+      [{ originalSplitId: split.id, amount: refundAmount }],
+      input.refundPolicy,
+      relations,
+    );
+    const batchId = stableUuid(`${idempotencyKey}:batch`);
+    const batch: JournalBatch = {
+      ...durable(
+        original.workspaceId,
+        batchId,
+        timestamp,
+        this.clientId,
+        "mobile-refund",
+        refundId,
+      ),
+      transactionId: refundId,
+      entries: [refundEntry],
+      idempotencyKey,
+    };
+    await repository.postJournalBatch(batch, refundTransaction, refundRelations);
+  }
+
+  async correctTransaction(input: CorrectTransactionInput): Promise<void> {
+    const repository = await this.expenseRepository();
+    const original = await repository.getTransaction(input.transactionId);
+    if (
+      original === null ||
+      original.workspaceId !== this.selectedWorkspaceId ||
+      (original.type !== "INCOME" && original.type !== "EXPENSE")
+    ) {
+      throw new Error("This transaction is not available for correction.");
+    }
+    assertFinancialDate(input.financialDate);
+    if (original.splits.length !== 1) {
+      throw new Error(
+        "This correction flow currently supports transactions with one category split.",
+      );
+    }
+    const amount = parseExactMoney(
+      input.amount,
+      original.amount.currency,
+      original.amount.scale,
+    );
+    const description = input.description.trim();
+    if (!description) throw new Error("Description is required for the replacement.");
+    const [accounts, categories, entries, relations, workspace] = await Promise.all([
+      repository.listAccounts(original.workspaceId),
+      repository.listCategories(original.workspaceId),
+      repository.getJournalEntries(original.workspaceId),
+      repository.listRefundRelations(original.id),
+      repository.getWorkspace(original.workspaceId),
+    ]);
+    if (relations.length > 0) {
+      throw new Error(
+        "This transaction has refunds. Correcting it could change their original allocation.",
+      );
+    }
+    if (workspace === null) throw new Error("The transaction workspace is unavailable.");
+    const category = categories.find(
+      (candidate) =>
+        candidate.id === input.categoryId &&
+        candidate.active &&
+        candidate.archivedAt === undefined &&
+        candidate.type === (original.type === "INCOME" ? "INCOME" : "EXPENSE"),
+    );
+    if (category === undefined) {
+      throw new Error("Choose an active category with the transaction's original type.");
+    }
+    const account = accounts.find((candidate) => candidate.id === input.accountId);
+    if (
+      account === undefined ||
+      !account.active ||
+      account.currency !== original.amount.currency ||
+      (original.type === "INCOME"
+        ? account.classification !== "ASSET"
+        : account.classification !== "ASSET" &&
+          !(
+            account.classification === "LIABILITY" &&
+            account.type === "CREDIT_CARD"
+          ))
+    ) {
+      throw new Error("Choose an active compatible account for the replacement.");
+    }
+    const originalEntry = entries.find(
+      (entry) =>
+        entry.transactionId === original.id &&
+        (original.type === "INCOME"
+          ? entry.kind === "INCOME"
+          : entry.kind === "EXPENSE" || entry.kind === "CARD_PURCHASE"),
+    );
+    if (originalEntry === undefined) {
+      throw new Error("The original posted journal entry is unavailable for correction.");
+    }
+
+    const correctionKey = [
+      "correction",
+      original.workspaceId,
+      original.id,
+      originalEntry.id,
+      input.financialDate,
+      amount.amountMinor,
+      category.id,
+      account.id,
+      description,
+    ].join(":");
+    let generatedId = 0;
+    const timestamp = new Date().toISOString();
+    const context: LedgerBuildContext = {
+      workspaceId: original.workspaceId,
+      reportingCurrency: workspace.reportingCurrency,
+      financialDate: input.financialDate,
+      postedAt: timestamp,
+      clientId: this.clientId,
+      source: "mobile-transaction-correction",
+      correlationId: original.id,
+      id: () => stableUuid(`${correctionKey}:record:${generatedId++}`),
+    };
+    const replacementAmount: Money = {
+      amountMinor: amount.amountMinor,
+      currency: amount.currency,
+      scale: amount.scale,
+    };
+    const replacement =
+      original.type === "INCOME"
+        ? buildIncomeEntry(context, accounts, {
+            transactionId: original.id,
+            memo: description,
+            receivingAccountId: account.id,
+            amount: replacementAmount,
+            allocations: [{
+              categoryAccountId: category.id,
+              amount: replacementAmount,
+            }],
+            rates: {},
+          })
+        : account.classification === "LIABILITY"
+          ? buildCreditCardPurchase(context, accounts, {
+              transactionId: original.id,
+              memo: description,
+              cardLiabilityAccountId: account.id,
+              expenseAllocations: [{
+                categoryAccountId: category.id,
+                amount: replacementAmount,
+              }],
+              rates: {},
+            })
+          : buildExpenseEntry(context, accounts, {
+              transactionId: original.id,
+              memo: description,
+              payingAccountId: account.id,
+              amount: replacementAmount,
+              allocations: [{
+                categoryAccountId: category.id,
+                amount: replacementAmount,
+              }],
+              rates: {},
+            });
+    const batch = buildCorrectionBatch(context, accounts, originalEntry, replacement);
+    const existingBatch = await repository.getJournalBatch(batch.id);
+    if (existingBatch !== null) {
+      if (existingBatch.idempotencyKey === batch.idempotencyKey) return;
+      throw new Error("A conflicting correction already exists. Refresh transaction history before retrying.");
+    }
+    const hasBeenCorrected = entries.some(
+      (entry) =>
+        entry.kind === "REVERSAL" &&
+        entry.reversesJournalEntryId === originalEntry.id,
+    );
+    if (hasBeenCorrected) {
+      throw new Error(
+        "A posted entry can be corrected only once. Its reversal and replacement remain in history.",
+      );
+    }
+    await repository.postJournalBatch(batch);
   }
 
   async addTransaction(input: NewTransactionInput): Promise<TransactionView> {
@@ -1049,11 +1770,15 @@ export class SqliteFinanceRepository implements FinanceRepository {
     input: ReportingInput;
   }> {
     const repository = await this.expenseRepository();
-    const [workspace, persisted] = await Promise.all([
+    const [workspace, persisted, refundRelations] = await Promise.all([
       repository.getWorkspace(workspaceId),
       this.persistedTransactions(workspaceId),
+      repository.listRefundRelations(),
     ]);
     if (workspace === null) throw new Error("Workspace could not be found.");
+    const workspaceTransactionIds = new Set(
+      persisted.transactions.map((transaction) => transaction.id),
+    );
     const now = new Date();
     return {
       workspace,
@@ -1061,6 +1786,11 @@ export class SqliteFinanceRepository implements FinanceRepository {
         entries: persisted.entries,
         accounts: persisted.accounts,
         transactions: persisted.transactions,
+        refundRelations: refundRelations.filter(
+          (relation) =>
+            workspaceTransactionIds.has(relation.originalTransactionId) &&
+            workspaceTransactionIds.has(relation.refundTransactionId),
+        ),
         asOf: now.toISOString().slice(0, 10),
         generatedAt: now.toISOString(),
       },

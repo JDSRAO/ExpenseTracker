@@ -48,3 +48,7 @@ income and cannot exceed the remaining refundable original-currency amount.
 Budgets sum only expense-category postings, including splits and refund corrections. Transfers and
 card repayments are excluded. Card outstanding and available credit derive from the linked
 liability account and never from a copied balance.
+
+For purchase refunds, the user explicitly selects the actual destination. A refund credited by the
+issuer posts to the card liability and may create a negative liability balance after repayment; a
+merchant return to bank/cash posts to that selected asset. The destination is never inferred.

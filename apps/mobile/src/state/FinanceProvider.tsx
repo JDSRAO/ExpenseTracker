@@ -22,6 +22,7 @@ type FinanceContextValue = {
   createWorkspace: (name: string) => Promise<void>;
   refreshToken: number;
   refresh: () => void;
+  reload: () => Promise<void>;
 };
 
 const FinanceContext = createContext<FinanceContextValue | null>(null);
@@ -45,8 +46,14 @@ export function FinanceProvider({
         repository.workspaces(),
         repository.activeWorkspaceId(),
       ]);
+      const selectedWorkspace =
+        available.find((workspace) => workspace.id === selected) ??
+        available[0];
+      if (selectedWorkspace !== undefined && selectedWorkspace.id !== selected) {
+        await repository.selectWorkspace(selectedWorkspace.id);
+      }
       setWorkspaces(available);
-      setWorkspaceId(selected);
+      setWorkspaceId(selectedWorkspace?.id ?? "");
     } catch (cause) {
       setError(
         cause instanceof Error
@@ -65,6 +72,33 @@ export function FinanceProvider({
   const retry = useCallback(() => {
     void load();
   }, [load]);
+
+  const reload = useCallback(async () => {
+    setError("");
+    try {
+      await repository.initialize();
+      const [available, selected] = await Promise.all([
+        repository.workspaces(),
+        repository.activeWorkspaceId(),
+      ]);
+      const selectedWorkspace =
+        available.find((workspace) => workspace.id === selected) ??
+        available[0];
+      if (selectedWorkspace !== undefined && selectedWorkspace.id !== selected) {
+        await repository.selectWorkspace(selectedWorkspace.id);
+      }
+      setWorkspaces(available);
+      setWorkspaceId(selectedWorkspace?.id ?? "");
+      setRefreshToken((token) => token + 1);
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "The restored local workspace could not be loaded. Try again.",
+      );
+      throw cause;
+    }
+  }, []);
 
   const selectWorkspace = useCallback(async (id: string) => {
     await repository.selectWorkspace(id);
@@ -97,12 +131,14 @@ export function FinanceProvider({
       createWorkspace,
       refreshToken,
       refresh: () => setRefreshToken((token) => token + 1),
+      reload,
     }),
     [
       createWorkspace,
       error,
       loading,
       refreshToken,
+      reload,
       retry,
       selectWorkspace,
       workspace,

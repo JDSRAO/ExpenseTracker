@@ -5,6 +5,7 @@ import type {
   CreditCard,
   DurableRecord,
   Money,
+  RefundRelation,
   Transaction,
 } from "@expense/domain";
 import type { JournalEntry } from "@expense/ledger";
@@ -152,6 +153,85 @@ const input: ReportingInput = {
 };
 
 describe("ledger-derived reporting", () => {
+  it("attributes linked refunds to the original period by default and honors refund-date policy", () => {
+    const original = transactions[0]!;
+    const originalFoodSplit = original.splits[0]!;
+    const refundTransactionId = "20000000-0000-4000-8000-000000000003";
+    const refund = entry("REFUND", "2026-02-10", refundTransactionId, [
+      posting(accounts[0]!, "DEBIT", 300),
+      posting(accounts[1]!, "CREDIT", 300),
+    ]);
+    const refundTransaction: Transaction = {
+      ...record(),
+      id: refundTransactionId,
+      type: "REFUND",
+      financialDate: "2026-02-10",
+      description: "Partial refund",
+      amount: usd(300),
+      accountId: accounts[0]!.id,
+      refundedTransactionId: original.id,
+      splits: [{
+        ...record(),
+        categoryId: accounts[1]!.id,
+        categoryType: "EXPENSE",
+        amount: usd(300),
+      }],
+      journalEntryIds: [refund.id],
+      idempotencyKey: "refund:report",
+    };
+    const relation: RefundRelation = {
+      ...record(),
+      originalTransactionId: original.id,
+      refundTransactionId,
+      originalSplitId: originalFoodSplit.id,
+      amount: usd(300),
+      refundPolicy: "ORIGINAL_DATE",
+    };
+    const inputWithRefund: ReportingInput = {
+      ...input,
+      entries: [...input.entries, refund],
+      transactions: [...transactions, refundTransaction],
+      refundRelations: [relation],
+    };
+    const january = generateExpenseReport({
+      ...parameters,
+      dateRange: { preset: "CUSTOM", from: "2026-01-01", through: "2026-01-31" },
+    }, inputWithRefund);
+    expect(january.summary["expenses"]).toEqual(usd(950));
+    const februaryOriginalDate = generateExpenseReport({
+      ...parameters,
+      dateRange: { preset: "CUSTOM", from: "2026-02-01", through: "2026-02-28" },
+    }, inputWithRefund);
+    expect(februaryOriginalDate.summary["expenses"]).toEqual(usd(0));
+    const refundDate = generateExpenseReport({
+      ...parameters,
+      dateRange: { preset: "CUSTOM", from: "2026-02-01", through: "2026-02-28" },
+    }, {
+      ...inputWithRefund,
+      refundRelations: [{ ...relation, refundPolicy: "REFUND_DATE" }],
+    });
+    expect(refundDate.summary["expenses"]).toEqual(usd(-300));
+
+    const budget: Budget = {
+      ...record(),
+      name: "Food budget",
+      categoryId: accounts[1]!.id,
+      amount: usd(1000),
+      periodType: "MONTHLY",
+      startsOn: "2026-01-01",
+      endsOn: "2026-01-31",
+      rollover: false,
+      warningBasisPoints: 8000,
+      active: true,
+      refundPolicy: "ORIGINAL_DATE",
+    };
+    const budgetReport = generateBudgetActualReport(parameters, {
+      ...inputWithRefund,
+      budgets: [budget],
+    });
+    expect(budgetReport.rows[0]?.amount.converted).toEqual(usd(500));
+  });
+
   it("matches split transaction facts with posted category postings", () => {
     const splitTransaction = transactions.find(
       (item) => item.id === expenseTransactionId,

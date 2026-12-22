@@ -3,12 +3,16 @@ import type {
   DurableRecord,
   ExactExchangeRate,
   Money,
+  RefundRelation,
   SyncMetadata,
+  Transaction,
 } from "@expense/domain";
 import {
   assertAccount,
   assertFinancialDate,
   assertMoney,
+  assertRefundRelation,
+  assertTransaction,
   assertUuid,
   convertMoneyExact,
   currencyScale,
@@ -90,6 +94,128 @@ export interface RefundInput extends CommonEntryInput {
   readonly allocations: readonly CategoryAllocation[];
   readonly rates: PostingRate;
   readonly originalKind?: "EXPENSE" | "INCOME";
+}
+
+export interface RefundRelationAllocation {
+  readonly originalSplitId: string;
+  readonly amount: Money;
+}
+
+export function buildRefundRelations(
+  context: LedgerBuildContext,
+  original: Transaction,
+  refund: Transaction,
+  allocations: readonly RefundRelationAllocation[],
+  refundPolicy: RefundRelation["refundPolicy"],
+  previouslyRefunded: readonly RefundRelation[] = [],
+): readonly RefundRelation[] {
+  validateContext(context);
+  assertTransaction(original);
+  assertTransaction(refund);
+  if (original.workspaceId !== context.workspaceId || refund.workspaceId !== context.workspaceId) {
+    fail("Refund relations must belong to the build workspace");
+  }
+  if (original.type !== "EXPENSE" || refund.type !== "REFUND") {
+    fail("Purchase refunds must link an expense transaction to a refund transaction");
+  }
+  if (refund.refundedTransactionId !== original.id) {
+    fail("Refund transaction must identify its original transaction");
+  }
+  if (refundPolicy !== "REFUND_DATE" && refundPolicy !== "ORIGINAL_DATE") {
+    fail("Refund policy must be REFUND_DATE or ORIGINAL_DATE");
+  }
+  if (original.splits.length === 0 || allocations.length === 0) {
+    fail("Refund relations require original expense splits and at least one allocation");
+  }
+  const originalSplits = new Map(original.splits.map((split) => [split.id, split]));
+  if (originalSplits.size !== original.splits.length) {
+    fail("Original transaction split IDs must be unique");
+  }
+  const newBySplit = new Map<string, bigint>();
+  const newByCategory = new Map<string, bigint>();
+  for (const allocation of allocations) {
+    assertUuid(allocation.originalSplitId, "originalSplitId");
+    assertMoney(allocation.amount, "refund allocation");
+    if (allocation.amount.amountMinor <= 0 || allocation.amount.currency !== original.amount.currency) {
+      fail("Refund allocations must be positive and use the original transaction currency");
+    }
+    const split = originalSplits.get(allocation.originalSplitId);
+    if (split === undefined || split.categoryType !== "EXPENSE") {
+      fail("Refund allocation must reference an expense split of the original transaction");
+    }
+    newBySplit.set(
+      split.id,
+      (newBySplit.get(split.id) ?? 0n) + BigInt(allocation.amount.amountMinor),
+    );
+    newByCategory.set(
+      split.categoryId,
+      (newByCategory.get(split.categoryId) ?? 0n) + BigInt(allocation.amount.amountMinor),
+    );
+  }
+  const priorBySplit = new Map<string, bigint>();
+  for (const relation of previouslyRefunded) {
+    assertRefundRelation(relation);
+    const split = originalSplits.get(relation.originalSplitId);
+    if (
+      relation.originalTransactionId !== original.id ||
+      relation.refundTransactionId === refund.id ||
+      split === undefined ||
+      relation.amount.currency !== split.amount.currency
+    ) {
+      fail("Prior refund relation belongs to another original transaction");
+    }
+    priorBySplit.set(
+      relation.originalSplitId,
+      (priorBySplit.get(relation.originalSplitId) ?? 0n) + BigInt(relation.amount.amountMinor),
+    );
+  }
+  for (const [splitId, newAmount] of newBySplit) {
+    const split = originalSplits.get(splitId)!;
+    if (
+      BigInt(split.amount.amountMinor) <
+      newAmount + (priorBySplit.get(splitId) ?? 0n)
+    ) {
+      fail("Refund exceeds the remaining refundable amount for an original split");
+    }
+  }
+  const categoryTotals = new Map<string, bigint>();
+  for (const split of refund.splits) {
+    if (split.categoryType !== "EXPENSE") fail("Purchase refund splits must use expense categories");
+    categoryTotals.set(
+      split.categoryId,
+      (categoryTotals.get(split.categoryId) ?? 0n) + BigInt(split.amount.amountMinor),
+    );
+  }
+  if (
+    categoryTotals.size !== newByCategory.size ||
+    [...newByCategory].some(([categoryId, amount]) => categoryTotals.get(categoryId) !== amount)
+  ) {
+    fail("Refund relation allocations must match the refund transaction's expense splits");
+  }
+  const ids = contextIds(context);
+  const dependencies = [...new Set([
+    ...original.sync.dependsOnChangeIds,
+    original.sync.changeId,
+    ...refund.sync.dependsOnChangeIds,
+    refund.sync.changeId,
+  ])];
+  return Object.freeze([...newBySplit].map(([originalSplitId, amountMinor]) => {
+    const base = durable(context, ids(), ids());
+    const relation: RefundRelation = Object.freeze({
+      ...base,
+      originalTransactionId: original.id,
+      refundTransactionId: refund.id,
+      originalSplitId,
+      amount: Object.freeze(money(Number(amountMinor), original.amount.currency)),
+      refundPolicy,
+      sync: Object.freeze({
+        ...base.sync,
+        dependsOnChangeIds: Object.freeze([...dependencies]),
+      }),
+    });
+    assertRefundRelation(relation);
+    return relation;
+  }));
 }
 
 export interface RepaymentInput extends CommonEntryInput {

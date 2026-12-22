@@ -8,7 +8,8 @@ The importer works locally and is resumable by stable `batchId + sourceRowId`.
    mode names are display labels and are not inferred.
 3. Configure date format, decimal/grouping separators, and positive/negative convention.
 4. Validate every row. Missing account, currency, or incompatible signs are errors, never inferred.
-5. Fingerprint source values and detect candidates already posted.
+5. Fingerprint source values and detect candidates already posted, including repeated rows in the
+   selected file.
 6. Confirm valid rows; skipped and invalid rows remain visible in the import audit.
 7. Post each batch atomically, or commit idempotent chunks with the same batch ID.
 
@@ -22,8 +23,10 @@ fixed. Import commits are bounded to at most 100 source rows per call.
 The mobile guided import is a local wizard reached from Settings. It selects a device CSV, shows
 the detected preview and explicit column mappings, and requires the user to confirm date format,
 decimal and sign conventions, currency, account, category, and optional payment mode. It lists
-valid, rejected and duplicate candidates before posting and preserves row-level outcomes in the
-completion summary. A failed or interrupted batch may be retried with the same stable batch identity.
+valid, rejected, and within-file duplicate candidates before posting. Matches against prior imports
+are detected during commit and shown in the completion summary; the user can choose to skip matches
+or import them as new. Row-level outcomes remain in the audit. A failed batch may be retried with
+the same stable batch identity.
 
 `ImportAdapter` is the bank-format extension point. It may only propose mappings; the caller still
 confirms missing business fields. Native bank adapters and PDF/OFX/QIF are Phase 2/3 items.

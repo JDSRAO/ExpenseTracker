@@ -1,6 +1,6 @@
 # Local backup and restore workflow
 
-**Status:** planned
+**Status:** completed
 
 ## Goal and user value
 Let users export a local backup and restore only a fully validated snapshot without risking current data.
@@ -9,7 +9,7 @@ Let users export a local backup and restore only a fully validated snapshot with
 Include local file handling, backup labeling, compatibility/warning preview, confirmation, staging, and recovery. Keep backups clearly labeled unencrypted. Exclude remote/encrypted backup.
 
 ## Current behavior and architecture
-Database repository exposes `createBackup`, `validateBackup`, and `restoreBackup`; tests cover invalid restore. `SettingsScreen.tsx` says backup/restore UI is not exposed. Reuse staging restore and checksum validation.
+The database repository exposes `createBackup`, `validateBackup`, and `restoreBackup`. Settings provides local JSON backup export/share and file restore with compatibility preview and destructive confirmation. Restore validates before replacing data and performs replacement in one SQLite transaction so a failed restore preserves the active dataset.
 
 ## Flow, invariants, and risks
 Export confirms destination and unencrypted status. Restore selects file, validates format/schema/checksum/references, previews warnings, confirms replacement, then reports success/failure. Invalid input must not alter active data. Accessibility and cancellation are required.

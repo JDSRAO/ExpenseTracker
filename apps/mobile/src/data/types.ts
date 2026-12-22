@@ -12,7 +12,7 @@ import type {
   ImportAuditContext,
   ImportDuplicateDecision,
 } from "@expense/import-export";
-import type { ImportCommitResult } from "@expense/database";
+import type { BackupSnapshot, ImportCommitResult } from "@expense/database";
 
 export type TransactionType =
   | "expense"
@@ -46,6 +46,66 @@ export type TransactionView = {
   destinationAccount?: string;
   destinationAmountLabel?: string;
   feeAmountLabel?: string;
+};
+
+export type RefundPolicy = "ORIGINAL_DATE" | "REFUND_DATE";
+
+export type RefundAllocationView = {
+  originalSplitId: string;
+  categoryId: string;
+  categoryName: string;
+  originalAmountMinor: number;
+  originalAmountLabel: string;
+  refundedToDateMinor: number;
+  refundedToDateLabel: string;
+  remainingMinor: number;
+  remainingLabel: string;
+};
+
+export type RefundDestinationView = EntryOption & {
+  destinationType: "asset-deposit" | "card-credit";
+};
+
+export type RelatedRefundView = {
+  id: string;
+  financialDate: string;
+  amountLabel: string;
+  destinationLabel: string;
+  policyLabel: string;
+};
+
+export type JournalHistoryView = {
+  id: string;
+  kind: JournalEntry["kind"];
+  financialDate: string;
+  relationshipLabel: string;
+  memo: string;
+};
+
+export type TransactionDetailView = TransactionView & {
+  originalType: TransactionType;
+  amountMinor: number;
+  currency: string;
+  scale: number;
+  amountInput: string;
+  refundedToDateMinor: number;
+  refundedToDateLabel: string;
+  remainingRefundableMinor: number;
+  remainingRefundableLabel: string;
+  refundAllocations: readonly RefundAllocationView[];
+  refundDestinations: readonly RefundDestinationView[];
+  canRefund: boolean;
+  refundUnavailableReason: string;
+  relatedRefunds: readonly RelatedRefundView[];
+  refundOf?: { id: string; description: string; amountLabel: string };
+  canCorrect: boolean;
+  correctionUnavailableReason: string;
+  correctionAmountInput: string;
+  correctionCategoryId: string;
+  correctionAccountId: string;
+  correctionCategories: readonly EntryOption[];
+  correctionAccounts: readonly EntryOption[];
+  journalHistory: readonly JournalHistoryView[];
 };
 
 export type DashboardView = {
@@ -258,6 +318,24 @@ export type NewTransactionInput = {
   fxGainAccountId?: string;
 };
 
+export type PostRefundInput = {
+  readonly originalTransactionId: string;
+  readonly originalSplitId: string;
+  readonly destinationAccountId: string;
+  readonly amount: string;
+  readonly financialDate: string;
+  readonly refundPolicy: RefundPolicy;
+};
+
+export type CorrectTransactionInput = {
+  readonly transactionId: string;
+  readonly amount: string;
+  readonly categoryId: string;
+  readonly accountId: string;
+  readonly description: string;
+  readonly financialDate: string;
+};
+
 export type EntryOption = {
   id: string;
   name: string;
@@ -284,6 +362,9 @@ export type TransactionFilterOptions = {
 
 export type FinanceRepository = {
   initialize(): Promise<void>;
+  createBackup(): Promise<BackupSnapshot>;
+  validateBackup(snapshot: unknown): Promise<BackupSnapshot>;
+  restoreBackup(snapshot: unknown): Promise<void>;
   workspaces(): Promise<readonly WorkspaceView[]>;
   activeWorkspaceId(): Promise<string>;
   selectWorkspace(id: string): Promise<void>;
@@ -297,8 +378,10 @@ export type FinanceRepository = {
     workspaceId: string,
     query: TransactionQuery,
   ): Promise<readonly TransactionView[]>;
-  transaction(workspaceId: string, id: string): Promise<TransactionView | null>;
+  transaction(workspaceId: string, id: string): Promise<TransactionDetailView | null>;
   addTransaction(input: NewTransactionInput): Promise<TransactionView>;
+  postRefund(input: PostRefundInput): Promise<void>;
+  correctTransaction(input: CorrectTransactionInput): Promise<void>;
   budgets(workspaceId: string): Promise<readonly BudgetView[]>;
   accounts(workspaceId: string): Promise<readonly AccountView[]>;
   accountActivity(accountId: string): Promise<readonly AccountActivityView[]>;

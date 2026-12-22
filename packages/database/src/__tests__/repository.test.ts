@@ -2,18 +2,24 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Transaction } from "@expense/domain";
 import {
+  buildCorrectionBatch,
   buildCreditCardPurchase,
   buildCreditCardRepayment,
   buildExpenseEntry,
+  buildRefundEntry,
+  buildRefundRelations,
   buildTransferBatch,
   calculateCashFlow,
 } from "@expense/ledger";
 import type { JournalBatch } from "@expense/ledger";
 import {
   BackupValidationError,
+  canonicalJson,
   createSqliteRepository,
+  ConflictError,
   IdempotencyConflictError,
   StorageError,
+  snapshotChecksum,
   type SqliteDatabase,
   type SqliteRunResult,
   type SqliteRow,
@@ -173,6 +179,108 @@ function journalFixture(
   return { transaction, batch };
 }
 
+function ledgerContext(workspaceId: string, financialDate: string, seed: number) {
+  let value = seed;
+  return {
+    workspaceId,
+    reportingCurrency: "INR",
+    financialDate,
+    postedAt: NOW,
+    clientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    source: "refund-test",
+    id: () => `70000000-0000-4000-8000-${(++value).toString().padStart(12, "0")}`,
+  };
+}
+
+function durableTestRecord(workspaceId: string, id: string, changeId: string) {
+  return {
+    id,
+    workspaceId,
+    createdAt: NOW,
+    updatedAt: NOW,
+    schemaVersion: 1,
+    source: "refund-test",
+    sync: {
+      revision: 0,
+      originClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      updatedByClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      changeId,
+      status: "local-only" as const,
+      dependsOnChangeIds: [],
+    },
+  };
+}
+
+function refundFixture(
+  original: Transaction,
+  categoryId: string,
+  destinationAccountId: string,
+  amountMinor: number,
+  suffix: string,
+  previouslyRefundedMinor = 0,
+  refundPolicy: "REFUND_DATE" | "ORIGINAL_DATE" = "ORIGINAL_DATE",
+) {
+  const transactionId = `80000000-0000-4000-8000-${suffix.padStart(12, "0")}`;
+  const splitId = `81000000-0000-4000-8000-${suffix.padStart(12, "0")}`;
+  const entryContext = ledgerContext(original.workspaceId, "2026-01-03", 810000);
+  const entry = buildRefundEntry(entryContext, [{
+    ...durableTestRecord(original.workspaceId, destinationAccountId, "82000000-0000-4000-8000-000000000001"),
+    name: "destination",
+    type: "CASH",
+    classification: "ASSET",
+    currency: "INR",
+    scale: 2,
+    active: true,
+  }, {
+    ...durableTestRecord(original.workspaceId, categoryId, "82000000-0000-4000-8000-000000000002"),
+    name: "expense",
+    type: "EXPENSE",
+    classification: "EXPENSE",
+    currency: "INR",
+    scale: 2,
+    active: true,
+  }], {
+    transactionId,
+    memo: "Purchase refund",
+    receivingAccountId: destinationAccountId,
+    originalTransactionAmount: original.amount,
+    previouslyRefundedMinor,
+    allocations: [{ categoryAccountId: categoryId, amount: { amountMinor, currency: "INR", scale: 2 } }],
+    rates: {},
+  });
+  const transaction: Transaction = {
+    ...durableTestRecord(original.workspaceId, transactionId, `83000000-0000-4000-8000-${suffix.padStart(12, "0")}`),
+    type: "REFUND",
+    financialDate: "2026-01-03",
+    description: "Purchase refund",
+    amount: { amountMinor, currency: "INR", scale: 2 },
+    accountId: destinationAccountId,
+    splits: [{
+      ...durableTestRecord(original.workspaceId, splitId, `84000000-0000-4000-8000-${suffix.padStart(12, "0")}`),
+      categoryId,
+      categoryType: "EXPENSE",
+      amount: { amountMinor, currency: "INR", scale: 2 },
+    }],
+    journalEntryIds: [entry.id],
+    idempotencyKey: `transaction:refund:${suffix}`,
+    refundedTransactionId: original.id,
+  };
+  const relations = buildRefundRelations(
+    ledgerContext(original.workspaceId, "2026-01-03", 850000),
+    original,
+    transaction,
+    [{ originalSplitId: original.splits[0]!.id, amount: transaction.amount }],
+    refundPolicy,
+  );
+  const batch: JournalBatch = {
+    ...durableTestRecord(original.workspaceId, `86000000-0000-4000-8000-${suffix.padStart(12, "0")}`, `87000000-0000-4000-8000-${suffix.padStart(12, "0")}`),
+    transactionId,
+    entries: [entry],
+    idempotencyKey: `journal:refund:${suffix}`,
+  };
+  return { transaction, batch, relations };
+}
+
 function categoryRecord(
   id: string,
   workspaceId: string,
@@ -206,7 +314,7 @@ function categoryRecord(
 describe("SqliteExpenseRepository", () => {
   it("migrates once and seeds exact ledger accounts, categories and payment modes", async () => {
     const data = await fixture();
-    expect(await data.repository.getSchemaVersion()).toBe(5);
+    expect(await data.repository.getSchemaVersion()).toBe(6);
     expect(data.workspace.reportingCurrency).toBe("INR");
     expect(data.cashAccount.currency).toBe("INR");
     expect(data.categories).toHaveLength(10);
@@ -220,7 +328,25 @@ describe("SqliteExpenseRepository", () => {
       expect(ledgerAccount?.currency).toBe("INR");
     }
     await data.repository.initialize();
-    expect(await data.repository.getSchemaVersion()).toBe(5);
+    expect(await data.repository.getSchemaVersion()).toBe(6);
+  });
+
+  it("adds refund relation schema without changing existing transactions", async () => {
+    const data = await fixture();
+    const expense = data.categories.find((category) => category.type === "EXPENSE")!;
+    const original = journalFixture(data.workspace.id, data.accounts, data.cashAccount.id, expense.id);
+    await data.repository.postJournalBatch(original.batch, original.transaction);
+    data.sqlite.native.exec("DROP TABLE refund_relations; DELETE FROM schema_migrations WHERE version = 6; PRAGMA user_version = 5;");
+
+    const upgraded = createSqliteRepository(data.sqlite, {
+      id: ids(),
+      now: () => NOW,
+      clientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    });
+    await upgraded.initialize();
+    expect(await upgraded.getSchemaVersion()).toBe(6);
+    expect(await upgraded.getTransaction(original.transaction.id)).toEqual(original.transaction);
+    expect(await upgraded.listTransactions(data.workspace.id)).toEqual([original.transaction]);
   });
 
   it("commits import audit rows atomically and retries without double posting", async () => {
@@ -349,6 +475,143 @@ describe("SqliteExpenseRepository", () => {
     });
     await expect(data.repository.postJournalBatch({ ...batch, entries: [] }, transaction))
       .rejects.toBeInstanceOf(IdempotencyConflictError);
+  });
+
+  it("persists split refund relations atomically, enforces cumulative limits, and is idempotent", async () => {
+    const data = await fixture();
+    const expense = data.categories.find((category) => category.type === "EXPENSE")!;
+    const original = journalFixture(data.workspace.id, data.accounts, data.cashAccount.id, expense.id);
+    await data.repository.postJournalBatch(original.batch, original.transaction);
+    const refund = refundFixture(
+      original.transaction,
+      expense.id,
+      data.cashAccount.id,
+      8000,
+      "000000000101",
+    );
+
+    await expect(data.repository.postJournalBatch(
+      refund.batch,
+      refund.transaction,
+      refund.relations,
+    )).resolves.toMatchObject({ posted: true, duplicate: false });
+    expect(await data.repository.listRefundRelations(original.transaction.id)).toEqual(refund.relations);
+    const relationOperation = (await data.repository.listOperationLog(data.workspace.id))
+      .find((operation) => operation.entityId === refund.relations[0]!.id);
+    expect(relationOperation).toMatchObject({
+      entityType: "refund_relation",
+      operation: "POST",
+      payload: canonicalJson(refund.relations[0]),
+      dependencyIds: expect.arrayContaining([
+        original.transaction.sync.changeId,
+        refund.transaction.sync.changeId,
+      ]),
+    });
+    await expect(data.repository.postJournalBatch(
+      refund.batch,
+      refund.transaction,
+      refund.relations,
+    )).resolves.toMatchObject({ posted: false, duplicate: true });
+    const backup = await data.repository.createBackup();
+    expect(backup.contents.refundRelations).toEqual(refund.relations);
+    const restored = open();
+    await restored.repository.initialize();
+    await restored.repository.restoreBackup(backup);
+    expect(await restored.repository.listRefundRelations(original.transaction.id)).toEqual(refund.relations);
+    expect((await restored.repository.createBackup()).checksum).toBe(backup.checksum);
+
+    const overRefund = refundFixture(
+      original.transaction,
+      expense.id,
+      data.cashAccount.id,
+      5000,
+      "000000000102",
+    );
+    await expect(data.repository.postJournalBatch(
+      overRefund.batch,
+      overRefund.transaction,
+      overRefund.relations,
+    )).rejects.toBeInstanceOf(ConflictError);
+    expect(await data.repository.getTransaction(overRefund.transaction.id)).toBeNull();
+    expect(await data.repository.getJournalBatch(overRefund.batch.id)).toBeNull();
+    expect(await data.repository.listRefundRelations(original.transaction.id)).toEqual(refund.relations);
+
+    const rolledBack = refundFixture(
+      original.transaction,
+      expense.id,
+      data.cashAccount.id,
+      1000,
+      "000000000103",
+    );
+    data.sqlite.failBefore = (sql) => sql.includes("INSERT INTO operation_log");
+    await expect(data.repository.postJournalBatch(
+      rolledBack.batch,
+      rolledBack.transaction,
+      rolledBack.relations,
+    )).rejects.toBeInstanceOf(StorageError);
+    data.sqlite.failBefore = undefined;
+    expect(await data.repository.getTransaction(rolledBack.transaction.id)).toBeNull();
+    expect(await data.repository.getJournalBatch(rolledBack.batch.id)).toBeNull();
+    expect(await data.repository.listRefundRelations(original.transaction.id)).toEqual(refund.relations);
+    expect(await data.repository.getJournalEntries(data.workspace.id)).toHaveLength(2);
+  });
+
+  it("posts correction reversal and replacement together without changing prior journal rows", async () => {
+    const data = await fixture();
+    const expense = data.categories.find((category) => category.type === "EXPENSE")!;
+    const original = journalFixture(data.workspace.id, data.accounts, data.cashAccount.id, expense.id);
+    await data.repository.postJournalBatch(original.batch, original.transaction);
+    const replacement = buildExpenseEntry(
+      ledgerContext(data.workspace.id, "2026-01-03", 880000),
+      data.accounts,
+      {
+        transactionId: original.transaction.id,
+        memo: "Corrected lunch",
+        payingAccountId: data.cashAccount.id,
+        allocations: [{ categoryAccountId: expense.id, amount: { amountMinor: 10000, currency: "INR", scale: 2 } }],
+        rates: {},
+      },
+    );
+    const correction = buildCorrectionBatch(
+      ledgerContext(data.workspace.id, "2026-01-03", 890000),
+      data.accounts,
+      original.batch.entries[0]!,
+      replacement,
+    );
+    const originalStored = await data.repository.getJournalEntries(data.workspace.id);
+    await expect(data.repository.postJournalBatch(correction)).resolves.toMatchObject({
+      posted: true,
+      duplicate: false,
+    });
+    expect(await data.repository.getJournalEntries(data.workspace.id)).toEqual([
+      ...originalStored,
+      ...correction.entries,
+    ]);
+    expect(await data.repository.getJournalBatch(correction.id)).toEqual(correction);
+    await expect(data.repository.postJournalBatch(correction)).resolves.toMatchObject({
+      duplicate: true,
+    });
+
+    const secondReplacement = buildExpenseEntry(
+      ledgerContext(data.workspace.id, "2026-01-04", 900000),
+      data.accounts,
+      {
+        transactionId: original.transaction.id,
+        memo: "Another correction",
+        payingAccountId: data.cashAccount.id,
+        allocations: [{ categoryAccountId: expense.id, amount: { amountMinor: 9000, currency: "INR", scale: 2 } }],
+        rates: {},
+      },
+    );
+    const secondCorrection = buildCorrectionBatch(
+      ledgerContext(data.workspace.id, "2026-01-04", 910000),
+      data.accounts,
+      original.batch.entries[0]!,
+      secondReplacement,
+    );
+    await expect(data.repository.postJournalBatch(secondCorrection)).rejects.toBeInstanceOf(ConflictError);
+    expect(await data.repository.getJournalBatch(secondCorrection.id)).toBeNull();
+    expect(await data.repository.getJournalEntries(data.workspace.id)).toHaveLength(3);
   });
 
   it("links credit cards and posts purchase and repayments with derived balances", async () => {
@@ -995,18 +1258,205 @@ describe("SqliteExpenseRepository", () => {
 
   it("validates a staged backup before any restore write", async () => {
     const data = await fixture();
+    const expense = data.categories.find((category) => category.name === "Food & dining")!;
+    const { transaction, batch } = journalFixture(
+      data.workspace.id,
+      data.accounts,
+      data.cashAccount.id,
+      expense.id,
+    );
+    await data.repository.postJournalBatch(batch, transaction);
+    await data.repository.commitImportBatch({
+      batchId: "backup-import-batch",
+      workspaceId: data.workspace.id,
+      source: "csv",
+      mappings: [],
+      rows: [{
+        sourceRowNumber: 2,
+        sourceRowId: "backup-import-batch:row:2",
+        outcome: "rejected",
+        issues: [{ code: "INVALID_AMOUNT", message: "Invalid amount", severity: "error" }],
+      }],
+    });
     const backup = await data.repository.createBackup();
     expect(backup.contents.operationLog.length).toBeGreaterThan(0);
     const corrupt = { ...backup, checksum: "not-the-checksum" };
     await expect(data.repository.restoreBackup(corrupt)).rejects.toBeInstanceOf(BackupValidationError);
     expect((await data.repository.listWorkspaces(true))).toHaveLength(1);
+    await expect(data.repository.restoreBackup({
+      ...backup,
+      schemaVersion: backup.schemaVersion + 1,
+    })).rejects.toBeInstanceOf(BackupValidationError);
 
     const second = open();
     await second.repository.initialize();
     await second.repository.restoreBackup(backup);
     expect((await second.repository.listWorkspaces(true))).toHaveLength(1);
+    expect(await second.repository.getTransaction(transaction.id)).toEqual(transaction);
+    expect(await second.repository.getJournalBatch(batch.id)).toEqual(batch);
+    expect(await second.repository.getImportBatch("backup-import-batch"))
+      .toMatchObject({ id: "backup-import-batch", status: "committed" });
+    expect(await second.repository.listImportRows("backup-import-batch"))
+      .toMatchObject([expect.objectContaining({ sourceRowId: "backup-import-batch:row:2" })]);
     expect((await second.repository.listOperationLog(backup.contents.workspaces[0]!.id)).length)
       .toBe(backup.contents.operationLog.length);
+    expect((await second.repository.createBackup()).checksum).toBe(backup.checksum);
+  });
+
+  it("rejects malformed or referentially invalid snapshots before replacing data", async () => {
+    const data = await fixture();
+    const otherWorkspace = await data.repository.createWorkspace({
+      name: "Other",
+      reportingCurrency: "INR",
+    });
+    const expense = data.categories.find((category) => category.name === "Food & dining")!;
+    const firstJournal = journalFixture(
+      data.workspace.id,
+      data.accounts,
+      data.cashAccount.id,
+      expense.id,
+      data.paymentModes[0]!.id,
+    );
+    await data.repository.postJournalBatch(firstJournal.batch, firstJournal.transaction);
+    await data.repository.commitImportBatch({
+      batchId: "other-backup-import-batch",
+      workspaceId: otherWorkspace.workspace.id,
+      source: "csv",
+      mappings: [],
+      rows: [{
+        sourceRowNumber: 2,
+        sourceRowId: "other-backup-import-batch:row:2",
+        outcome: "rejected",
+        issues: [{ code: "INVALID_AMOUNT", message: "Invalid amount", severity: "error" }],
+      }],
+    });
+    const baseline = await data.repository.createBackup();
+
+    const crossWorkspacePaymentModeContents = {
+      ...baseline.contents,
+      transactions: baseline.contents.transactions.map((transaction) =>
+        transaction.id === firstJournal.transaction.id
+          ? { ...transaction, paymentModeId: otherWorkspace.paymentModes[0]!.id }
+          : transaction,
+      ),
+    };
+    const crossWorkspacePaymentMode = {
+      ...baseline,
+      contents: crossWorkspacePaymentModeContents,
+      checksum: snapshotChecksum(crossWorkspacePaymentModeContents),
+    };
+    await expect(data.repository.validateBackup(crossWorkspacePaymentMode))
+      .rejects.toBeInstanceOf(BackupValidationError);
+
+    const crossWorkspaceImportContents = {
+      ...baseline.contents,
+      importRows: baseline.contents.importRows!.map((row) =>
+        row.sourceRowId === "other-backup-import-batch:row:2"
+          ? {
+            ...row,
+            journalBatchId: firstJournal.batch.id,
+            transactionId: firstJournal.transaction.id,
+          }
+          : row,
+      ),
+    };
+    const crossWorkspaceImport = {
+      ...baseline,
+      contents: crossWorkspaceImportContents,
+      checksum: snapshotChecksum(crossWorkspaceImportContents),
+    };
+    await expect(data.repository.validateBackup(crossWorkspaceImport))
+      .rejects.toBeInstanceOf(BackupValidationError);
+
+    const malformedContents = {
+      ...baseline.contents,
+      accounts: [...baseline.contents.accounts, null],
+    };
+    const malformed = {
+      ...baseline,
+      contents: malformedContents,
+      checksum: snapshotChecksum(malformedContents),
+    };
+    await expect(data.repository.validateBackup(malformed)).rejects.toBeInstanceOf(BackupValidationError);
+
+    const brokenContents = {
+      ...baseline.contents,
+      accounts: baseline.contents.accounts.map((account) => ({
+        ...account,
+        workspaceId: "99999999-9999-4999-8999-999999999999",
+      })),
+    };
+    const brokenReference = {
+      ...baseline,
+      contents: brokenContents,
+      checksum: snapshotChecksum(brokenContents),
+    };
+    await expect(data.repository.restoreBackup(brokenReference)).rejects.toBeInstanceOf(BackupValidationError);
+    expect((await data.repository.createBackup()).checksum).toBe(baseline.checksum);
+  });
+
+  it("rejects unbalanced journal data even when the snapshot checksum is valid", async () => {
+    const data = await fixture();
+    const expense = data.categories.find((category) => category.name === "Food & dining")!;
+    const { transaction, batch } = journalFixture(
+      data.workspace.id,
+      data.accounts,
+      data.cashAccount.id,
+      expense.id,
+    );
+    await data.repository.postJournalBatch(batch, transaction);
+    const baseline = await data.repository.createBackup();
+    const changedBatches = baseline.contents.journalBatches.map((journalBatch) => ({
+      ...journalBatch,
+      entries: journalBatch.entries.map((entry) => ({
+        ...entry,
+        postings: entry.postings.map((posting, index) => index === 0
+          ? {
+            ...posting,
+            reportingAmount: {
+              ...posting.reportingAmount,
+              amountMinor: posting.reportingAmount.amountMinor + 1,
+            },
+          }
+          : posting),
+      })),
+    }));
+    const changedContents = {
+      ...baseline.contents,
+      journalBatches: changedBatches,
+      entries: changedBatches.flatMap((journalBatch) => journalBatch.entries),
+    };
+    const unbalanced = {
+      ...baseline,
+      contents: changedContents,
+      checksum: snapshotChecksum(changedContents),
+    };
+
+    await expect(data.repository.restoreBackup(unbalanced)).rejects.toBeInstanceOf(BackupValidationError);
+    expect((await data.repository.createBackup()).checksum).toBe(baseline.checksum);
+  });
+
+  it("rolls back a failed restore after it has started replacing rows", async () => {
+    const data = await fixture();
+    const baseline = await data.repository.createBackup();
+    const replacement = open();
+    await replacement.repository.initialize();
+    await replacement.repository.createWorkspace({
+      name: "Replacement",
+      reportingCurrency: "USD",
+    });
+    const replacementBackup = await replacement.repository.createBackup();
+
+    data.sqlite.failBefore = (sql) => sql.includes("INSERT INTO workspaces");
+    await expect(data.repository.restoreBackup(replacementBackup))
+      .rejects.toMatchObject({ code: "RESTORE_FAILED" });
+    data.sqlite.failBefore = undefined;
+
+    expect((await data.repository.createBackup()).checksum).toBe(baseline.checksum);
+    expect(await data.repository.listWorkspaces(true)).toEqual(baseline.contents.workspaces);
+
+    await data.repository.restoreBackup(replacementBackup);
+    expect(await data.repository.listWorkspaces(true)).toEqual(replacementBackup.contents.workspaces);
   });
 
   it("creates a payment mode", async () => {
@@ -1204,7 +1654,7 @@ describe("SqliteExpenseRepository", () => {
 
     const columns = await data.sqlite.getAllAsync<{ name: string }>("PRAGMA table_info(payment_modes)");
     expect(columns.map((column) => column.name)).not.toContain("code");
-    expect(await data.repository.getSchemaVersion()).toBe(5);
+    expect(await data.repository.getSchemaVersion()).toBe(6);
 
     const row = await data.sqlite.getFirstAsync<{
       id: string;

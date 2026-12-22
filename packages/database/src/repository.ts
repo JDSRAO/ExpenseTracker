@@ -1,11 +1,23 @@
-import type { Account, Category, CreditCard, PaymentMode, SyncMetadata, Transaction, Workspace } from "@expense/domain";
+import type {
+  Account,
+  Category,
+  CreditCard,
+  PaymentMode,
+  RefundRelation,
+  SyncMetadata,
+  Transaction,
+  Workspace,
+} from "@expense/domain";
 import {
   assertAccount,
+  assertCategory,
   assertCreditCard,
   assertDurableRecord,
   assertFinancialDate,
+  assertRefundRelation,
   assertTransaction,
   assertUuid,
+  assertUtcTimestamp,
   assertWorkspace,
   currencyScale,
 } from "@expense/validation";
@@ -145,6 +157,7 @@ export class SqliteExpenseRepository implements ExpenseRepository {
     revision: number,
     dependencyIds: readonly string[],
     createdAt: string,
+    payload?: string,
   ): OperationRecord {
     return {
       id: this.id(),
@@ -154,7 +167,7 @@ export class SqliteExpenseRepository implements ExpenseRepository {
       operation,
       revision,
       dependencyIds,
-      payload: canonicalJson({ entityType, entityId, revision }),
+      payload: payload ?? canonicalJson({ entityType, entityId, revision }),
       createdAt,
     };
   }
@@ -166,6 +179,7 @@ export class SqliteExpenseRepository implements ExpenseRepository {
     entityId: string,
     revision: number,
     dependencyIds: readonly string[] = [],
+    payload?: string,
   ): Promise<void> {
     const record = this.operation(
       workspaceId,
@@ -175,6 +189,7 @@ export class SqliteExpenseRepository implements ExpenseRepository {
       revision,
       dependencyIds,
       this.now(),
+      payload,
     );
     await this.database.runAsync(
       `INSERT INTO operation_log
@@ -983,7 +998,11 @@ export class SqliteExpenseRepository implements ExpenseRepository {
     });
   }
 
-  public async postJournalBatch(batch: JournalBatch, transaction?: Transaction): Promise<PostJournalResult> {
+  public async postJournalBatch(
+    batch: JournalBatch,
+    transaction?: Transaction,
+    refundRelations: readonly RefundRelation[] = [],
+  ): Promise<PostJournalResult> {
     await this.ready();
     const existing = await this.getJournalBatch(batch.id);
     if (existing !== null || (await this.getJournalBatchByKey(batch.idempotencyKey)) !== null) {
@@ -996,6 +1015,14 @@ export class SqliteExpenseRepository implements ExpenseRepository {
         if (storedTransaction === null || canonicalJson(storedTransaction) !== canonicalJson(transaction)) {
           throw new IdempotencyConflictError();
         }
+      }
+      const storedRelations = await this.listRefundRelations(undefined);
+      const relationsForRefund = storedRelations
+        .filter((relation) => relation.refundTransactionId === batch.transactionId)
+        .sort((left, right) => left.id.localeCompare(right.id));
+      const expectedRelations = [...refundRelations].sort((left, right) => left.id.localeCompare(right.id));
+      if (canonicalJson(relationsForRefund) !== canonicalJson(expectedRelations)) {
+        throw new IdempotencyConflictError("Refund relation data differs from the previously posted batch");
       }
       return { posted: false, duplicate: true, batchId: existingKey.id };
     }
@@ -1101,10 +1128,22 @@ export class SqliteExpenseRepository implements ExpenseRepository {
         }
       }
     }
+    if (transaction?.type === "REFUND" || refundRelations.length > 0) {
+      if (transaction === undefined) {
+        throw new ConflictError("Refund relations require their refund transaction");
+      }
+      if (transaction.type !== "REFUND" || refundRelations.length === 0) {
+        throw new ConflictError("Every purchase refund must include durable split relations");
+      }
+    }
     try {
       await this.database.withTransactionAsync(async () => {
         const accounts = await this.listAccounts(batch.workspaceId, true);
         assertJournalBatch(batch, new Map(accounts.map((account) => [account.id, account])));
+        if (transaction?.type === "REFUND") {
+          await this.validateRefundPosting(transaction, batch, refundRelations);
+        }
+        await this.validateCorrectionBatch(batch);
         if (transaction !== undefined) {
           await this.database.runAsync(
           `INSERT INTO transactions (id, workspace_id, idempotency_key, financial_date, payload)
@@ -1158,6 +1197,35 @@ export class SqliteExpenseRepository implements ExpenseRepository {
             );
           }
         }
+        for (const relation of refundRelations) {
+          await this.database.runAsync(
+            `INSERT INTO refund_relations
+             (id, workspace_id, original_transaction_id, refund_transaction_id, original_split_id,
+              amount_minor, currency, refund_policy, created_at, payload)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              relation.id,
+              relation.workspaceId,
+              relation.originalTransactionId,
+              relation.refundTransactionId,
+              relation.originalSplitId,
+              relation.amount.amountMinor,
+              relation.amount.currency,
+              relation.refundPolicy,
+              relation.createdAt,
+              serializeRecord(relation),
+            ],
+          );
+          await this.logOperation(
+            "POST",
+            relation.workspaceId,
+            "refund_relation",
+            relation.id,
+            relation.sync.revision,
+            relation.sync.dependsOnChangeIds,
+            canonicalJson(relation),
+          );
+        }
         await this.logOperation(
           "POST",
           batch.workspaceId,
@@ -1169,9 +1237,208 @@ export class SqliteExpenseRepository implements ExpenseRepository {
       });
     } catch (error) {
       if (error instanceof DatabaseError) throw error;
+      const committedBatch = await this.getJournalBatchByKey(batch.idempotencyKey);
+      if (committedBatch !== null && canonicalJson(committedBatch) === canonicalJson(batch)) {
+        const storedTransaction = transaction === undefined ? undefined : await this.getTransaction(transaction.id);
+        const storedRelations = (await this.listRefundRelations())
+          .filter((relation) => relation.refundTransactionId === batch.transactionId)
+          .sort((left, right) => left.id.localeCompare(right.id));
+        const expectedRelations = [...refundRelations].sort((left, right) => left.id.localeCompare(right.id));
+        if (
+          (transaction === undefined || canonicalJson(storedTransaction) === canonicalJson(transaction)) &&
+          canonicalJson(storedRelations) === canonicalJson(expectedRelations)
+        ) {
+          return { posted: false, duplicate: true, batchId: committedBatch.id };
+        }
+      }
       throw new StorageError("The journal batch could not be posted", { cause: error });
     }
     return { posted: true, duplicate: false, batchId: batch.id };
+  }
+
+  private async validateRefundPosting(
+    refund: Transaction,
+    batch: JournalBatch,
+    relations: readonly RefundRelation[],
+  ): Promise<void> {
+    if (
+      refund.refundedTransactionId === undefined ||
+      refund.accountId === undefined ||
+      relations.length === 0 ||
+      batch.entries.some((entry) => entry.kind !== "REFUND")
+    ) {
+      throw new ConflictError("A purchase refund requires an original transaction, destination account, and refund journal");
+    }
+    const original = await this.getTransaction(refund.refundedTransactionId);
+    if (
+      original === null ||
+      original.type !== "EXPENSE" ||
+      original.workspaceId !== refund.workspaceId ||
+      original.amount.currency !== refund.amount.currency
+    ) {
+      throw new ConflictError("Refund original transaction is unavailable or incompatible");
+    }
+    const originalSplits = new Map(original.splits.map((split) => [split.id, split]));
+    if (originalSplits.size !== original.splits.length) {
+      throw new ConflictError("Original transaction split IDs must be unique");
+    }
+    if (new Set(refund.splits.map((split) => split.id)).size !== refund.splits.length) {
+      throw new ConflictError("Refund transaction split IDs must be unique");
+    }
+    const relationTotals = new Map<string, bigint>();
+    const categoryTotals = new Map<string, bigint>();
+    const relationIds = new Set<string>();
+    const relatedSplitIds = new Set<string>();
+    const policies = new Set<string>();
+    let total = 0n;
+    for (const relation of relations) {
+      assertRefundRelation(relation);
+      if (
+        relationIds.has(relation.id) ||
+        relatedSplitIds.has(relation.originalSplitId) ||
+        relation.workspaceId !== refund.workspaceId ||
+        relation.originalTransactionId !== original.id ||
+        relation.refundTransactionId !== refund.id ||
+        relation.amount.currency !== original.amount.currency
+      ) {
+        throw new ConflictError("Refund relation identity or original-currency amount is invalid");
+      }
+      relationIds.add(relation.id);
+      relatedSplitIds.add(relation.originalSplitId);
+      policies.add(relation.refundPolicy);
+      const split = originalSplits.get(relation.originalSplitId);
+      if (split === undefined || split.categoryType !== "EXPENSE") {
+        throw new ConflictError("Refund relation references a missing or non-expense original split");
+      }
+      const amount = BigInt(relation.amount.amountMinor);
+      total += amount;
+      relationTotals.set(relation.originalSplitId, (relationTotals.get(relation.originalSplitId) ?? 0n) + amount);
+      categoryTotals.set(split.categoryId, (categoryTotals.get(split.categoryId) ?? 0n) + amount);
+    }
+    if (policies.size !== 1 || total !== BigInt(refund.amount.amountMinor)) {
+      throw new ConflictError("Refund relations must share one attribution policy and equal the refund amount");
+    }
+    const refundCategoryTotals = new Map<string, bigint>();
+    for (const split of refund.splits) {
+      if (split.categoryType !== "EXPENSE") throw new ConflictError("Purchase refund splits must be expenses");
+      refundCategoryTotals.set(
+        split.categoryId,
+        (refundCategoryTotals.get(split.categoryId) ?? 0n) + BigInt(split.amount.amountMinor),
+      );
+    }
+    if (
+      categoryTotals.size !== refundCategoryTotals.size ||
+      [...categoryTotals].some(([id, amount]) => refundCategoryTotals.get(id) !== amount)
+    ) {
+      throw new ConflictError("Refund relations must agree with the refund transaction's category splits");
+    }
+    for (const [splitId, currentAmount] of relationTotals) {
+      const split = originalSplits.get(splitId)!;
+      const priorRows = await this.database.getAllAsync(
+        `SELECT amount_minor, currency FROM refund_relations
+         WHERE workspace_id = ? AND original_transaction_id = ? AND original_split_id = ?`,
+        [refund.workspaceId, original.id, splitId],
+      );
+      let previouslyRefunded = 0n;
+      for (const row of priorRows) {
+        if (String(row["currency"]) !== split.amount.currency) {
+          throw new ConflictError("Stored refund relation currency does not match the original split");
+        }
+        const amount = Number(row["amount_minor"]);
+        if (!Number.isSafeInteger(amount) || amount <= 0) {
+          throw new ConflictError("Stored refund relation amount is invalid");
+        }
+        previouslyRefunded += BigInt(amount);
+      }
+      if (previouslyRefunded + currentAmount > BigInt(split.amount.amountMinor)) {
+        throw new ConflictError("Refund exceeds the remaining refundable original split amount");
+      }
+    }
+    const accounts = new Map((await this.listAccounts(refund.workspaceId, true)).map((account) => [account.id, account]));
+    const destination = accounts.get(refund.accountId);
+    if (
+      destination === undefined ||
+      (destination.classification !== "ASSET" && destination.classification !== "LIABILITY")
+    ) {
+      throw new ConflictError("Refund destination must be the explicitly selected asset or liability account");
+    }
+    const destinationPostings = batch.entries.flatMap((entry) =>
+      entry.postings.filter((posting) => posting.accountId === destination.id && posting.side === "DEBIT"),
+    );
+    const destinationTotal = destinationPostings.reduce((sum, posting) => {
+      if (posting.originalAmount.currency !== refund.amount.currency) {
+        throw new ConflictError("Refund destination posting must use the original currency");
+      }
+      return sum + BigInt(posting.originalAmount.amountMinor);
+    }, 0n);
+    if (destinationTotal !== BigInt(refund.amount.amountMinor)) {
+      throw new ConflictError("Refund journal must post the full amount to the explicitly selected destination");
+    }
+    for (const [categoryId, amount] of categoryTotals) {
+      const credited = batch.entries.flatMap((entry) => entry.postings)
+        .filter((posting) => posting.accountId === categoryId && posting.side === "CREDIT")
+        .reduce((sum, posting) => {
+          if (posting.originalAmount.currency !== refund.amount.currency) {
+            throw new ConflictError("Refund category posting must use the original currency");
+          }
+          return sum + BigInt(posting.originalAmount.amountMinor);
+        }, 0n);
+      if (credited !== amount) {
+        throw new ConflictError("Refund journal category postings must match original split allocations");
+      }
+    }
+  }
+
+  private async validateCorrectionBatch(batch: JournalBatch): Promise<void> {
+    const reversals = batch.entries.filter((entry) => entry.kind === "REVERSAL");
+    const corrections = batch.entries.filter((entry) => entry.kind === "CORRECTION");
+    if (corrections.length === 0) {
+      if (reversals.length > 0 && batch.entries.length !== reversals.length) {
+        throw new ConflictError("A journal batch cannot mix reversals with unrelated entries");
+      }
+      return;
+    }
+    if (
+      reversals.length !== 1 ||
+      corrections.length !== 1 ||
+      batch.entries.length !== 2 ||
+      reversals[0]?.reversesJournalEntryId === undefined ||
+      corrections[0]?.correctsJournalEntryId !== reversals[0].reversesJournalEntryId
+    ) {
+      throw new ConflictError("A correction batch must contain one linked reversal and one replacement");
+    }
+    const originalId = reversals[0].reversesJournalEntryId;
+    const original = await this.database.getFirstAsync(
+      "SELECT transaction_id FROM journal_entries WHERE id = ? AND workspace_id = ?",
+      [originalId, batch.workspaceId],
+    );
+    if (original === null || String(original["transaction_id"]) !== batch.transactionId) {
+      throw new ConflictError("Correction batch must reference a posted entry in its transaction");
+    }
+    const priorReversal = await this.database.getFirstAsync(
+      `SELECT id FROM journal_entries
+       WHERE workspace_id = ? AND json_extract(payload, '$.reversesJournalEntryId') = ?
+       LIMIT 1`,
+      [batch.workspaceId, originalId],
+    );
+    if (priorReversal !== null) {
+      throw new ConflictError("A posted journal entry can be corrected only once");
+    }
+  }
+
+  public async listRefundRelations(originalTransactionId?: string): Promise<readonly RefundRelation[]> {
+    await this.ready();
+    const values: SqliteValue[] = [];
+    const where = originalTransactionId === undefined ? "" : " WHERE original_transaction_id = ?";
+    if (originalTransactionId !== undefined) {
+      assertUuid(originalTransactionId, "originalTransactionId");
+      values.push(originalTransactionId);
+    }
+    const rows = await this.database.getAllAsync(
+      `SELECT payload FROM refund_relations${where} ORDER BY created_at, id`,
+      values,
+    );
+    return rows.map((row) => parseRecord<RefundRelation>(row, "refund_relations") as RefundRelation);
   }
 
   private async getJournalBatchByKey(key: string): Promise<JournalBatch | null> {
@@ -1346,6 +1613,7 @@ export class SqliteExpenseRepository implements ExpenseRepository {
       operationLog: operationRows.flat(),
       importBatches: importBatches.filter((batch): batch is ImportBatchAudit => batch !== null),
       importRows: importRows.flat(),
+      refundRelations: await this.listRefundRelations(),
     };
   }
 
@@ -1378,8 +1646,20 @@ export class SqliteExpenseRepository implements ExpenseRepository {
     if (snapshot["format"] !== "expense-tracker-sqlite-snapshot" || snapshot["formatVersion"] !== 1) {
       throw new BackupValidationError("Backup format is not supported");
     }
-    if (!Number.isSafeInteger(snapshot["schemaVersion"]) || Number(snapshot["schemaVersion"]) > await this.getSchemaVersion()) {
-      throw new BackupValidationError("Backup schema is newer than this database");
+    const supportedSchemaVersion = await this.getSchemaVersion();
+    if (
+      !Number.isSafeInteger(snapshot["schemaVersion"]) ||
+      Number(snapshot["schemaVersion"]) < 1 ||
+      Number(snapshot["schemaVersion"]) > supportedSchemaVersion
+    ) {
+      throw new BackupValidationError("Backup schema version is not supported by this database");
+    }
+    try {
+      assertUtcTimestamp(snapshot["createdAt"], "backup.createdAt");
+    } catch (error) {
+      throw new BackupValidationError(
+        `Backup creation timestamp is invalid: ${error instanceof Error ? error.message : "invalid timestamp"}`,
+      );
     }
     if (!this.isRecord(snapshot["contents"])) throw new BackupValidationError("Backup contents are missing");
     const contents = snapshot["contents"];
@@ -1397,50 +1677,328 @@ export class SqliteExpenseRepository implements ExpenseRepository {
     if (names.some((name) => !Array.isArray(contents[name]))) {
       throw new BackupValidationError("Backup content collections are missing");
     }
-    if (snapshotChecksum(contents) !== snapshot["checksum"]) {
+    if (
+      (contents["importBatches"] !== undefined && !Array.isArray(contents["importBatches"])) ||
+      (contents["importRows"] !== undefined && !Array.isArray(contents["importRows"])) ||
+      (contents["refundRelations"] !== undefined && !Array.isArray(contents["refundRelations"]))
+    ) {
+      throw new BackupValidationError("Backup import or refund relation collections are invalid");
+    }
+    if (typeof snapshot["checksum"] !== "string" || !/^[0-9a-f]{16}$/.test(snapshot["checksum"])) {
+      throw new BackupValidationError("Backup checksum is invalid");
+    }
+    let calculatedChecksum: string;
+    try {
+      calculatedChecksum = snapshotChecksum(contents);
+    } catch {
+      throw new BackupValidationError("Backup contents cannot be checksummed");
+    }
+    if (calculatedChecksum !== snapshot["checksum"]) {
       throw new BackupValidationError("Backup checksum does not match");
     }
     const value = snapshot as unknown as BackupSnapshot;
-    for (const workspace of value.contents.workspaces) assertWorkspace(workspace);
-    const accountMap = new Map<string, Account>();
-    for (const account of value.contents.accounts) {
-      assertAccount(account);
-      if (accountMap.has(account.id)) throw new BackupValidationError(`Duplicate account ${account.id}`);
-      accountMap.set(account.id, account);
-    }
-    for (const card of value.contents.creditCards) {
-      assertCreditCard(card);
-      const account = accountMap.get(card.linkedLiabilityAccountId);
+    try {
+      assertUtcTimestamp(value.createdAt, "backup.createdAt");
+      const workspaceMap = new Map<string, Workspace>();
+      for (const workspace of value.contents.workspaces) {
+        assertWorkspace(workspace);
+        if (workspaceMap.has(workspace.id)) throw new Error(`Duplicate workspace ${workspace.id}`);
+        workspaceMap.set(workspace.id, workspace);
+      }
+
+      const accountMap = new Map<string, Account>();
+      for (const account of value.contents.accounts) {
+        assertAccount(account);
+        if (accountMap.has(account.id)) throw new Error(`Duplicate account ${account.id}`);
+        if (!workspaceMap.has(account.workspaceId)) throw new Error(`Account ${account.id} has no workspace`);
+        accountMap.set(account.id, account);
+      }
+
+      const creditCardMap = new Map<string, CreditCard>();
+      for (const card of value.contents.creditCards) {
+        assertCreditCard(card);
+        if (creditCardMap.has(card.id)) throw new Error(`Duplicate credit card ${card.id}`);
+        const account = accountMap.get(card.linkedLiabilityAccountId);
+        if (
+          account === undefined ||
+          account.workspaceId !== card.workspaceId ||
+          !workspaceMap.has(card.workspaceId) ||
+          account.classification !== "LIABILITY" ||
+          account.type !== "CREDIT_CARD" ||
+          account.currency !== card.currency ||
+          account.creditCardId !== card.id
+        ) {
+          throw new Error(`Credit card ${card.id} has an invalid liability relationship`);
+        }
+        creditCardMap.set(card.id, card);
+      }
+      for (const account of accountMap.values()) {
+        if (account.creditCardId !== undefined) {
+          const card = creditCardMap.get(account.creditCardId);
+          if (card === undefined || card.linkedLiabilityAccountId !== account.id) {
+            throw new Error(`Account ${account.id} has an invalid credit card relationship`);
+          }
+        }
+      }
+
+      const categoryMap = new Map<string, Category>();
+      for (const category of value.contents.categories) {
+        assertCategory(category);
+        if (categoryMap.has(category.id)) throw new Error(`Duplicate category ${category.id}`);
+        if (!workspaceMap.has(category.workspaceId)) throw new Error(`Category ${category.id} has no workspace`);
+        categoryMap.set(category.id, category);
+      }
+      for (const category of categoryMap.values()) {
+        const visited = new Set([category.id]);
+        let parentId = category.parentId;
+        while (parentId !== undefined) {
+          const parent = categoryMap.get(parentId);
+          if (
+            parent === undefined ||
+            parent.workspaceId !== category.workspaceId ||
+            parent.type !== category.type
+          ) {
+            throw new Error(`Category ${category.id} has an invalid parent relationship`);
+          }
+          if (visited.has(parent.id)) throw new Error(`Category ${category.id} has a parent cycle`);
+          visited.add(parent.id);
+          parentId = parent.parentId;
+        }
+      }
+
+      const paymentModeMap = new Map<string, PaymentMode>();
+      for (const paymentMode of value.contents.paymentModes) {
+        assertDurableRecord(paymentMode);
+        if (paymentModeMap.has(paymentMode.id)) throw new Error(`Duplicate payment mode ${paymentMode.id}`);
+        if (!workspaceMap.has(paymentMode.workspaceId)) throw new Error(`Payment mode ${paymentMode.id} has no workspace`);
+        if (typeof paymentMode.name !== "string" || !paymentMode.name.trim() || typeof paymentMode.active !== "boolean") {
+          throw new Error(`Payment mode ${paymentMode.id} is invalid`);
+        }
+        paymentModeMap.set(paymentMode.id, paymentMode);
+      }
+
+      const transactionMap = new Map<string, Transaction>();
+      for (const transaction of value.contents.transactions) {
+        assertTransaction(transaction);
+        if (transactionMap.has(transaction.id)) throw new Error(`Duplicate transaction ${transaction.id}`);
+        if (!workspaceMap.has(transaction.workspaceId)) throw new Error(`Transaction ${transaction.id} has no workspace`);
+        for (const accountId of [transaction.accountId, transaction.destinationAccountId]) {
+          if (accountId !== undefined && accountMap.get(accountId)?.workspaceId !== transaction.workspaceId) {
+            throw new Error(`Transaction ${transaction.id} references an invalid account`);
+          }
+        }
+        if (
+          transaction.paymentModeId !== undefined &&
+          paymentModeMap.get(transaction.paymentModeId)?.workspaceId !== transaction.workspaceId
+        ) {
+          throw new Error(`Transaction ${transaction.id} references a missing or cross-workspace payment mode`);
+        }
+        for (const split of transaction.splits) {
+          const category = categoryMap.get(split.categoryId);
+          if (
+            category === undefined ||
+            category.workspaceId !== transaction.workspaceId ||
+            category.type !== split.categoryType
+          ) {
+            throw new Error(`Transaction ${transaction.id} references an invalid category`);
+          }
+        }
+        transactionMap.set(transaction.id, transaction);
+      }
+
+      const journalBatchMap = new Map<string, JournalBatch>();
+      const entryIds = new Set<string>();
+      for (const batch of value.contents.journalBatches) {
+        assertJournalBatch(batch, accountMap);
+        if (journalBatchMap.has(batch.id)) throw new Error(`Duplicate journal batch ${batch.id}`);
+        if (!workspaceMap.has(batch.workspaceId)) throw new Error(`Journal batch ${batch.id} has no workspace`);
+        const transaction = transactionMap.get(batch.transactionId);
+        if (transaction !== undefined && transaction.workspaceId !== batch.workspaceId) {
+          throw new Error(`Journal batch ${batch.id} references a transaction in another workspace`);
+        }
+        journalBatchMap.set(batch.id, batch);
+        for (const entry of batch.entries) {
+          if (entryIds.has(entry.id)) throw new Error(`Duplicate journal entry ${entry.id}`);
+          entryIds.add(entry.id);
+        }
+      }
+      const batchedEntries = new Map(
+        value.contents.journalBatches.flatMap((batch) => batch.entries.map((entry) => [entry.id, canonicalJson(entry)] as const)),
+      );
       if (
-        account === undefined ||
-        account.workspaceId !== card.workspaceId ||
-        account.classification !== "LIABILITY" ||
-        account.type !== "CREDIT_CARD" ||
-        account.currency !== card.currency ||
-        account.creditCardId !== card.id
+        value.contents.entries.length !== batchedEntries.size ||
+        value.contents.entries.some((entry) => batchedEntries.get(entry.id) !== canonicalJson(entry))
       ) {
-        throw new BackupValidationError(`Credit card ${card.id} has an invalid liability relationship`);
+        throw new Error("Backup contains a journal entry outside a journal batch");
       }
-    }
-    for (const category of value.contents.categories) assertDurableRecord(category);
-    for (const paymentMode of value.contents.paymentModes) assertDurableRecord(paymentMode);
-    for (const transaction of value.contents.transactions) assertTransaction(transaction);
-    for (const batch of value.contents.journalBatches) assertJournalBatch(batch, accountMap);
-    const entryIds = new Set<string>();
-    for (const batch of value.contents.journalBatches) {
-      for (const entry of batch.entries) {
-        if (entryIds.has(entry.id)) throw new BackupValidationError(`Duplicate journal entry ${entry.id}`);
-        entryIds.add(entry.id);
+
+      const operationIds = new Set<string>();
+      for (const operation of value.contents.operationLog) {
+        assertUuid(operation.id, "operation.id");
+        assertUuid(operation.workspaceId, "operation.workspaceId");
+        assertUuid(operation.entityId, "operation.entityId");
+        assertUtcTimestamp(operation.createdAt, "operation.createdAt");
+        if (operationIds.has(operation.id)) throw new Error(`Duplicate operation ${operation.id}`);
+        if (!workspaceMap.has(operation.workspaceId)) throw new Error(`Operation ${operation.id} has no workspace`);
+        if (
+          typeof operation.entityType !== "string" ||
+          !operation.entityType.trim() ||
+          !["UPSERT", "ARCHIVE", "POST", "RESTORE"].includes(operation.operation) ||
+          !Number.isSafeInteger(operation.revision) ||
+          operation.revision < 0 ||
+          !Array.isArray(operation.dependencyIds) ||
+          typeof operation.payload !== "string"
+        ) {
+          throw new Error(`Operation ${operation.id} is invalid`);
+        }
+        for (const dependencyId of operation.dependencyIds) assertUuid(dependencyId, "operation dependency");
+        operationIds.add(operation.id);
       }
-    }
-    const batchedEntries = new Map(
-      value.contents.journalBatches.flatMap((batch) => batch.entries.map((entry) => [entry.id, canonicalJson(entry)] as const)),
-    );
-    if (
-      value.contents.entries.length !== batchedEntries.size ||
-      value.contents.entries.some((entry) => batchedEntries.get(entry.id) !== canonicalJson(entry))
-    ) {
-      throw new BackupValidationError("Backup contains a journal entry outside a journal batch");
+
+      const refundRelationIds = new Set<string>();
+      const refundRelationKeys = new Set<string>();
+      const refundedBySplit = new Map<string, bigint>();
+      const refundAmounts = new Map<string, bigint>();
+      const refundPolicies = new Map<string, string>();
+      const refundCategories = new Map<string, Map<string, bigint>>();
+      for (const relation of value.contents.refundRelations ?? []) {
+        assertRefundRelation(relation);
+        const original = transactionMap.get(relation.originalTransactionId);
+        const refund = transactionMap.get(relation.refundTransactionId);
+        if (
+          refundRelationIds.has(relation.id) ||
+          original === undefined ||
+          refund === undefined ||
+          original.type !== "EXPENSE" ||
+          refund.type !== "REFUND" ||
+          refund.workspaceId !== relation.workspaceId ||
+          original.workspaceId !== relation.workspaceId ||
+          refund.refundedTransactionId !== original.id ||
+          original.amount.currency !== relation.amount.currency
+        ) {
+          throw new Error(`Refund relation ${relation.id} has an invalid transaction relationship`);
+        }
+        const relationKey = `${relation.workspaceId}:${relation.refundTransactionId}:${relation.originalSplitId}`;
+        if (refundRelationKeys.has(relationKey)) {
+          throw new Error(`Refund transaction ${refund.id} repeats an original split relation`);
+        }
+        const split = original.splits.find((candidate) => candidate.id === relation.originalSplitId);
+        if (split === undefined || split.categoryType !== "EXPENSE") {
+          throw new Error(`Refund relation ${relation.id} references an invalid original split`);
+        }
+        if (
+          refundPolicies.has(refund.id) &&
+          refundPolicies.get(refund.id) !== relation.refundPolicy
+        ) {
+          throw new Error(`Refund ${refund.id} uses inconsistent attribution policies`);
+        }
+        refundPolicies.set(refund.id, relation.refundPolicy);
+        const splitKey = `${original.id}:${split.id}`;
+        refundedBySplit.set(
+          splitKey,
+          (refundedBySplit.get(splitKey) ?? 0n) + BigInt(relation.amount.amountMinor),
+        );
+        refundAmounts.set(
+          refund.id,
+          (refundAmounts.get(refund.id) ?? 0n) + BigInt(relation.amount.amountMinor),
+        );
+        const byCategory = refundCategories.get(refund.id) ?? new Map<string, bigint>();
+        byCategory.set(
+          split.categoryId,
+          (byCategory.get(split.categoryId) ?? 0n) + BigInt(relation.amount.amountMinor),
+        );
+        refundCategories.set(refund.id, byCategory);
+        refundRelationIds.add(relation.id);
+        refundRelationKeys.add(relationKey);
+      }
+      for (const relation of value.contents.refundRelations ?? []) {
+        const original = transactionMap.get(relation.originalTransactionId)!;
+        const split = original.splits.find((candidate) => candidate.id === relation.originalSplitId)!;
+        if (refundedBySplit.get(`${original.id}:${split.id}`)! > BigInt(split.amount.amountMinor)) {
+          throw new Error(`Refund relations exceed original split ${split.id}`);
+        }
+      }
+      for (const [refundId, amount] of refundAmounts) {
+        const refund = transactionMap.get(refundId)!;
+        if (amount !== BigInt(refund.amount.amountMinor)) {
+          throw new Error(`Refund relations do not equal refund transaction ${refundId}`);
+        }
+        const expected = new Map<string, bigint>();
+        for (const split of refund.splits) {
+          expected.set(
+            split.categoryId,
+            (expected.get(split.categoryId) ?? 0n) + BigInt(split.amount.amountMinor),
+          );
+        }
+        const linked = refundCategories.get(refundId)!;
+        if (
+          expected.size !== linked.size ||
+          [...expected].some(([categoryId, value]) => linked.get(categoryId) !== value)
+        ) {
+          throw new Error(`Refund relations do not match refund transaction ${refundId} splits`);
+        }
+      }
+
+      const importBatchMap = new Map<string, ImportBatchAudit>();
+      for (const batch of value.contents.importBatches ?? []) {
+        assertUuid(batch.workspaceId, "import batch workspaceId");
+        assertUtcTimestamp(batch.createdAt, "import batch createdAt");
+        assertUtcTimestamp(batch.updatedAt, "import batch updatedAt");
+        if (
+          typeof batch.id !== "string" ||
+          !batch.id.trim() ||
+          importBatchMap.has(batch.id) ||
+          !workspaceMap.has(batch.workspaceId) ||
+          typeof batch.source !== "string" ||
+          !["pending", "committed", "failed"].includes(batch.status) ||
+          !Array.isArray(batch.mappings) ||
+          !Number.isSafeInteger(batch.retryCount) ||
+          batch.retryCount < 0
+        ) {
+          throw new Error(`Import batch ${batch.id} is invalid`);
+        }
+        importBatchMap.set(batch.id, batch);
+      }
+      const importRowIds = new Set<string>();
+      for (const row of value.contents.importRows ?? []) {
+        assertUuid(row.workspaceId, "import row workspaceId");
+        assertUtcTimestamp(row.createdAt, "import row createdAt");
+        assertUtcTimestamp(row.updatedAt, "import row updatedAt");
+        if (
+          typeof row.sourceRowId !== "string" ||
+          !row.sourceRowId.trim() ||
+          typeof row.batchId !== "string" ||
+          !row.batchId.trim() ||
+          importRowIds.has(row.sourceRowId) ||
+          !workspaceMap.has(row.workspaceId) ||
+          importBatchMap.get(row.batchId)?.workspaceId !== row.workspaceId ||
+          !Number.isSafeInteger(row.sourceRowNumber) ||
+          row.sourceRowNumber < 1 ||
+          !Number.isSafeInteger(row.attemptCount) ||
+          row.attemptCount < 0 ||
+          !["pending", "imported", "rejected", "duplicate", "skipped", "failed"].includes(row.outcome)
+        ) {
+          throw new Error(`Import row ${row.sourceRowId} is invalid`);
+        }
+        if (
+          row.journalBatchId !== undefined &&
+          journalBatchMap.get(row.journalBatchId)?.workspaceId !== row.workspaceId
+        ) {
+          throw new Error(`Import row ${row.sourceRowId} references a missing or cross-workspace journal batch`);
+        }
+        if (
+          row.transactionId !== undefined &&
+          transactionMap.get(row.transactionId)?.workspaceId !== row.workspaceId
+        ) {
+          throw new Error(`Import row ${row.sourceRowId} references a missing or cross-workspace transaction`);
+        }
+        importRowIds.add(row.sourceRowId);
+      }
+    } catch (error) {
+      if (error instanceof BackupValidationError) throw error;
+      throw new BackupValidationError(
+        `Backup contents are invalid: ${error instanceof Error ? error.message : "validation failed"}`,
+      );
     }
     return value;
   }
@@ -1454,6 +2012,7 @@ export class SqliteExpenseRepository implements ExpenseRepository {
         for (const table of [
           "import_rows",
           "import_batches",
+          "refund_relations",
           "journal_postings",
           "journal_entries",
           "journal_batches",
@@ -1476,6 +2035,26 @@ export class SqliteExpenseRepository implements ExpenseRepository {
           await this.database.runAsync(
             "INSERT INTO transactions (id, workspace_id, idempotency_key, financial_date, payload) VALUES (?, ?, ?, ?, ?)",
             [transaction.id, transaction.workspaceId, transaction.idempotencyKey, transaction.financialDate, serializeRecord(transaction)],
+          );
+        }
+        for (const relation of staged.contents.refundRelations ?? []) {
+          await this.database.runAsync(
+            `INSERT INTO refund_relations
+             (id, workspace_id, original_transaction_id, refund_transaction_id, original_split_id,
+              amount_minor, currency, refund_policy, created_at, payload)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              relation.id,
+              relation.workspaceId,
+              relation.originalTransactionId,
+              relation.refundTransactionId,
+              relation.originalSplitId,
+              relation.amount.amountMinor,
+              relation.amount.currency,
+              relation.refundPolicy,
+              relation.createdAt,
+              serializeRecord(relation),
+            ],
           );
         }
         for (const batch of staged.contents.journalBatches) {
@@ -1554,7 +2133,11 @@ export class SqliteExpenseRepository implements ExpenseRepository {
         }
         const integrity = await this.database.getFirstAsync("PRAGMA integrity_check");
         if (integrity === null || integrity["integrity_check"] !== "ok") {
-          throw new DatabaseError("Restored staging database failed its integrity check", "RESTORE_FAILED");
+          throw new DatabaseError("Restored database failed its integrity check", "RESTORE_FAILED");
+        }
+        const foreignKeyViolations = await this.database.getAllAsync("PRAGMA foreign_key_check");
+        if (foreignKeyViolations.length > 0) {
+          throw new DatabaseError("Restored database failed its foreign key check", "RESTORE_FAILED");
         }
         await enforceImmutableLedger(this.database);
       } catch (error) {

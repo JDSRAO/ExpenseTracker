@@ -1,0 +1,423 @@
+import React from "react";
+import TestRenderer, { act } from "react-test-renderer";
+import type { TextInputProps } from "react-native";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { TransactionDetailView } from "../data/types";
+import { TransactionDetailScreen } from "./TransactionDetailScreen";
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const mocks = vi.hoisted(() => ({
+  repository: {
+    transaction: vi.fn(),
+    postRefund: vi.fn(),
+    correctTransaction: vi.fn(),
+  },
+  refresh: vi.fn(),
+  detail: null as TransactionDetailView | null,
+}));
+
+vi.mock("react-native", () => ({
+  ActivityIndicator: "ActivityIndicator",
+  Pressable: "Pressable",
+  ScrollView: "ScrollView",
+  Text: "Text",
+  TextInput: "TextInput",
+  View: "View",
+}));
+
+vi.mock("../state/FinanceProvider", () => ({
+  useFinance: () => ({
+    repository: mocks.repository,
+    workspaceId: "workspace-1",
+    refreshToken: 0,
+    refresh: mocks.refresh,
+  }),
+}));
+
+vi.mock("../hooks/useRepositoryData", () => ({
+  useRepositoryData: () => ({
+    data: mocks.detail,
+    loading: false,
+    error: "",
+    retry: vi.fn(),
+  }),
+}));
+
+vi.mock("@expense/ui", async () => {
+  const ReactModule = await import("react");
+  const Native = await import("react-native");
+  return {
+    AppText: ({
+      children,
+      accessibilityRole,
+    }: {
+      children?: React.ReactNode;
+      accessibilityRole?: string;
+    }) =>
+      ReactModule.createElement(
+        Native.Text,
+        { accessibilityRole },
+        children,
+      ),
+    Button: ({
+      label,
+      onPress,
+      disabled,
+      busy,
+      accessibilityLabel,
+    }: {
+      label: string;
+      onPress: () => void;
+      disabled?: boolean;
+      busy?: boolean;
+      accessibilityLabel?: string;
+    }) =>
+      ReactModule.createElement(
+        Native.Pressable,
+        {
+          accessibilityLabel: accessibilityLabel ?? label,
+          accessibilityRole: "button",
+          disabled: disabled || busy,
+          onPress,
+        },
+        ReactModule.createElement(Native.Text, null, label),
+      ),
+    Card: ({
+      children,
+      accessibilityLabel,
+    }: {
+      children?: React.ReactNode;
+      accessibilityLabel?: string;
+    }) =>
+      ReactModule.createElement(
+        Native.View,
+        { accessibilityLabel },
+        children,
+      ),
+    DropdownField: ({
+      label,
+      options,
+      onSelect,
+    }: {
+      label: string;
+      options: readonly { id: string; name: string }[];
+      onSelect: (id: string) => void;
+    }) =>
+      ReactModule.createElement(
+        Native.View,
+        null,
+        ReactModule.createElement(Native.Text, null, label),
+        ...options.map((option) =>
+          ReactModule.createElement(
+            Native.Pressable,
+            {
+              key: option.id,
+              accessibilityLabel: `Choose ${label}: ${option.name}`,
+              onPress: () => onSelect(option.id),
+            },
+            ReactModule.createElement(Native.Text, null, option.name),
+          ),
+        ),
+      ),
+    EmptyState: ({
+      title,
+      description,
+    }: {
+      title: string;
+      description: string;
+    }) =>
+      ReactModule.createElement(
+        Native.View,
+        null,
+        ReactModule.createElement(Native.Text, null, title),
+        ReactModule.createElement(Native.Text, null, description),
+      ),
+    Field: ({
+      label,
+      ...props
+    }: TextInputProps & { label: string }) =>
+      ReactModule.createElement(Native.TextInput, {
+        ...props,
+        accessibilityLabel: label,
+      }),
+    Row: ({ children }: { children?: React.ReactNode }) =>
+      ReactModule.createElement(Native.View, null, children),
+    Screen: ({ children }: { children?: React.ReactNode }) =>
+      ReactModule.createElement(Native.View, null, children),
+    useTheme: () => ({
+      theme: {
+        spacing: { md: 12 },
+        colors: { primary: "#176B45", danger: "#B42318" },
+      },
+    }),
+  };
+});
+
+function detailFixture(): TransactionDetailView {
+  return {
+    id: "transaction-1",
+    workspaceId: "workspace-1",
+    date: "2026-12-19",
+    merchant: "Market",
+    note: "",
+    category: "Food",
+    categoryIds: ["category-food"],
+    account: "Card",
+    accountIds: ["card-1"],
+    paymentMode: "Card",
+    type: "expense",
+    originalType: "expense",
+    amountLabel: "₹100.00",
+    amountMinor: 10000,
+    currency: "INR",
+    scale: 2,
+    amountInput: "100.00",
+    direction: "out",
+    status: "posted",
+    refundedToDateMinor: 0,
+    refundedToDateLabel: "₹0.00",
+    remainingRefundableMinor: 10000,
+    remainingRefundableLabel: "₹100.00",
+    refundAllocations: [
+      {
+        originalSplitId: "split-food",
+        categoryId: "category-food",
+        categoryName: "Food",
+        originalAmountMinor: 10000,
+        originalAmountLabel: "₹100.00",
+        refundedToDateMinor: 0,
+        refundedToDateLabel: "₹0.00",
+        remainingMinor: 10000,
+        remainingLabel: "₹100.00",
+      },
+    ],
+    refundDestinations: [
+      {
+        id: "bank-1",
+        name: "Bank — bank/cash deposit",
+        currency: "INR",
+        scale: 2,
+        classification: "ASSET",
+        accountType: "CURRENT",
+        destinationType: "asset-deposit",
+      },
+      {
+        id: "card-1",
+        name: "Card — issuer credit",
+        currency: "INR",
+        scale: 2,
+        classification: "LIABILITY",
+        accountType: "CREDIT_CARD",
+        destinationType: "card-credit",
+      },
+    ],
+    canRefund: true,
+    refundUnavailableReason: "",
+    relatedRefunds: [],
+    canCorrect: true,
+    correctionUnavailableReason: "",
+    correctionAmountInput: "100.00",
+    correctionCategoryId: "category-food",
+    correctionAccountId: "card-1",
+    correctionCategories: [{ id: "category-food", name: "Food" }],
+    correctionAccounts: [{ id: "card-1", name: "Card — card liability" }],
+    journalHistory: [],
+  };
+}
+
+function renderScreen(): TestRenderer.ReactTestRenderer {
+  return TestRenderer.create(
+    <TransactionDetailScreen
+      route={{ params: { transactionId: "transaction-1" } } as never}
+      navigation={{ goBack: vi.fn() } as never}
+    />,
+  );
+}
+
+function pressByLabel(
+  root: TestRenderer.ReactTestRenderer,
+  label: string,
+): void {
+  const item = root.root.findAll(
+    (node) => node.props.accessibilityLabel === label,
+  )[0];
+  if (!item) throw new Error(`Could not find accessible control "${label}".`);
+  act(() => item.props.onPress?.());
+}
+
+function setField(
+  root: TestRenderer.ReactTestRenderer,
+  label: string,
+  value: string,
+): void {
+  const input = root.root.findAll(
+    (node) => node.props.accessibilityLabel === label,
+  )[0];
+  if (!input) throw new Error(`Could not find accessible field "${label}".`);
+  act(() => input.props.onChangeText?.(value));
+}
+
+function textContent(root: TestRenderer.ReactTestRenderer): string {
+  return root.root
+    .findAll((node) => String(node.type) === "Text")
+    .flatMap((node) => node.children)
+    .filter((child): child is string => typeof child === "string")
+    .join(" ");
+}
+
+beforeEach(() => {
+  mocks.detail = detailFixture();
+  mocks.repository.transaction.mockReset();
+  mocks.repository.postRefund.mockReset();
+  mocks.repository.correctTransaction.mockReset();
+  mocks.refresh.mockReset();
+  mocks.repository.postRefund.mockResolvedValue(undefined);
+  mocks.repository.correctTransaction.mockResolvedValue(undefined);
+});
+
+afterEach(() => {
+  vi.clearAllMocks();
+});
+
+describe("TransactionDetailScreen refunds", () => {
+  it.each([
+    ["partial refund", "25.00"],
+    ["full remaining refund", "100.00"],
+  ])("posts an accessible %s to the explicitly selected destination", async (_label, amount) => {
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = renderScreen();
+    });
+    const root = renderer;
+
+    expect(root.root.findAll(
+      (node) => node.props.accessibilityLabel === "Start a refund for Market",
+    ).length).toBeGreaterThan(0);
+    pressByLabel(root, "Start a refund for Market");
+    setField(root, "Refund amount in INR", amount);
+    pressByLabel(root, "Choose Where did the refund actually land?: Bank — bank/cash deposit");
+    pressByLabel(root, "Review refund");
+
+    expect(textContent(root)).toContain("Confirm refund");
+    expect(textContent(root)).toContain("expense reduction, not income");
+    pressByLabel(root, "Confirm and post refund");
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(mocks.repository.postRefund).toHaveBeenCalledWith({
+      originalTransactionId: "transaction-1",
+      originalSplitId: "split-food",
+      destinationAccountId: "bank-1",
+      amount,
+      financialDate: expect.any(String),
+      refundPolicy: "ORIGINAL_DATE",
+    });
+    expect(mocks.refresh).toHaveBeenCalledOnce();
+    expect(textContent(root)).toContain("not recorded as income");
+  });
+
+  it("keeps an over-limit refund draft available so the user can recover", async () => {
+    mocks.repository.postRefund
+      .mockRejectedValueOnce(
+        new Error(
+          "Refund exceeds the remaining amount for Food (₹100.00). Reduce the amount or choose another eligible split.",
+        ),
+      )
+      .mockResolvedValueOnce(undefined);
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = renderScreen();
+    });
+    const root = renderer;
+    pressByLabel(root, "Start a refund for Market");
+    setField(root, "Refund amount in INR", "125.00");
+    pressByLabel(root, "Choose Where did the refund actually land?: Bank — bank/cash deposit");
+    pressByLabel(root, "Review refund");
+    pressByLabel(root, "Confirm and post refund");
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(textContent(root)).toContain("Refund exceeds the remaining amount");
+    const input = root.root.find(
+      (node) => node.props.accessibilityLabel === "Refund amount in INR",
+    );
+    expect(input.props.value).toBe("125.00");
+
+    setField(root, "Refund amount in INR", "100.00");
+    pressByLabel(root, "Review refund");
+    pressByLabel(root, "Confirm and post refund");
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(mocks.repository.postRefund).toHaveBeenCalledTimes(2);
+    expect(mocks.repository.postRefund.mock.calls[1]?.[0]).toMatchObject({
+      amount: "100.00",
+      originalSplitId: "split-food",
+      destinationAccountId: "bank-1",
+    });
+    expect(mocks.refresh).toHaveBeenCalledOnce();
+  });
+
+  it("requires explicit issuer-credit selection for a card refund destination", async () => {
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = renderScreen();
+    });
+    const root = renderer;
+    pressByLabel(root, "Start a refund for Market");
+    setField(root, "Refund amount in INR", "10.00");
+    const reviewButton = root.root.findAll(
+      (node) => node.props.accessibilityLabel === "Review refund",
+    )[0];
+    expect(reviewButton?.props.disabled).toBe(true);
+
+    pressByLabel(root, "Choose Where did the refund actually land?: Card — issuer credit");
+    pressByLabel(root, "Review refund");
+    pressByLabel(root, "Confirm and post refund");
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(mocks.repository.postRefund).toHaveBeenCalledWith(
+      expect.objectContaining({ destinationAccountId: "card-1" }),
+    );
+  });
+
+  it("confirms correction as an append-only reversal and replacement", async () => {
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = renderScreen();
+    });
+    const root = renderer;
+    pressByLabel(root, "Correct Market with a reversal and replacement");
+    setField(root, "Replacement amount in INR", "120.00");
+    setField(root, "Replacement description", "Market adjustment");
+    pressByLabel(root, "Review correction");
+
+    expect(textContent(root)).toContain("Prior journal entries remain unchanged");
+    pressByLabel(root, "Confirm and post correction");
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(mocks.repository.correctTransaction).toHaveBeenCalledWith({
+      transactionId: "transaction-1",
+      amount: "120.00",
+      categoryId: "category-food",
+      accountId: "card-1",
+      description: "Market adjustment",
+      financialDate: "2026-12-19",
+    });
+    expect(textContent(root)).toContain("original entry remains in history");
+    expect(mocks.refresh).toHaveBeenCalledOnce();
+  });
+});

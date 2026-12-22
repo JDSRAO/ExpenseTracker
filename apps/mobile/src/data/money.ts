@@ -49,3 +49,15 @@ export function formatMoney(
   };
   return `${negative ? "−" : ""}${symbols[currency] ?? `${currency} `}${rendered}`;
 }
+
+export function formatMoneyInput(amountMinor: number, scale: number): string {
+  if (!Number.isSafeInteger(amountMinor) || amountMinor < 0) {
+    throw new Error("Amount must be a non-negative safe integer.");
+  }
+  if (!Number.isSafeInteger(scale) || scale < 0 || scale > 9) {
+    throw new Error("Currency scale is invalid.");
+  }
+  const digits = BigInt(amountMinor).toString().padStart(scale + 1, "0");
+  if (scale === 0) return digits;
+  return `${digits.slice(0, -scale)}.${digits.slice(-scale)}`;
+}

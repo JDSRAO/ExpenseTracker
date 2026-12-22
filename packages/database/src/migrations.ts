@@ -236,6 +236,32 @@ CREATE INDEX import_rows_workspace_fingerprint_idx ON import_rows(workspace_id, 
 CREATE INDEX import_rows_outcome_idx ON import_rows(batch_id, outcome);
 `,
   },
+  {
+    version: 6,
+    name: "add-refund-relations",
+    sql: `
+CREATE TABLE refund_relations (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  original_transaction_id TEXT NOT NULL,
+  refund_transaction_id TEXT NOT NULL,
+  original_split_id TEXT NOT NULL,
+  amount_minor INTEGER NOT NULL CHECK (amount_minor > 0),
+  currency TEXT NOT NULL,
+  refund_policy TEXT NOT NULL CHECK (refund_policy IN ('REFUND_DATE', 'ORIGINAL_DATE')),
+  created_at TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id),
+  FOREIGN KEY (original_transaction_id) REFERENCES transactions(id),
+  FOREIGN KEY (refund_transaction_id) REFERENCES transactions(id),
+  UNIQUE(workspace_id, refund_transaction_id, original_split_id)
+);
+CREATE INDEX refund_relations_original_idx
+  ON refund_relations(workspace_id, original_transaction_id, original_split_id);
+CREATE INDEX refund_relations_refund_idx
+  ON refund_relations(workspace_id, refund_transaction_id);
+`,
+  },
 ] as const;
 export const CURRENT_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]?.version ?? 0;
 

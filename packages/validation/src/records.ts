@@ -3,6 +3,7 @@ import type {
   Category,
   CreditCard,
   DurableRecord,
+  RefundRelation,
   Transaction,
   Workspace,
 } from "@expense/domain";
@@ -147,6 +148,7 @@ export function assertTransaction(transaction: Transaction): void {
       fail("split currency must match transaction currency");
     }
   }
+
   if (transaction.splits.length > 0 && splitTotal !== BigInt(transaction.amount.amountMinor)) {
     fail("split amounts must equal transaction amount");
   }
@@ -164,5 +166,17 @@ export function assertTransaction(transaction: Transaction): void {
         fail(`all splits must be ${expectedCategoryType}`);
       }
     }
+  }
+}
+
+export function assertRefundRelation(relation: RefundRelation): void {
+  assertDurableRecord(relation);
+  assertUuid(relation.originalTransactionId, "originalTransactionId");
+  assertUuid(relation.refundTransactionId, "refundTransactionId");
+  assertUuid(relation.originalSplitId, "originalSplitId");
+  assertMoney(relation.amount, "refund amount");
+  if (relation.amount.amountMinor <= 0) fail("refund relation amount must be positive");
+  if (relation.refundPolicy !== "REFUND_DATE" && relation.refundPolicy !== "ORIGINAL_DATE") {
+    fail("refund policy must be REFUND_DATE or ORIGINAL_DATE");
   }
 }
