@@ -1,6 +1,6 @@
 # MVP roadmap and implementation status
 
-**Live status:** 10 completed / 15 planned
+**Live status:** 11 completed / 19 planned
 
 This is the canonical MVP roadmap and implementation-status index. Update it whenever a plan moves
 between `planned`, `in progress`, `completed`, or `archived`, and whenever an implemented feature
@@ -38,12 +38,17 @@ control.
 | Surface | Status |
 | --- | --- |
 | Full card statements, interest/fees UI, reminders | planned |
-| Reconciliation workflow | planned |
+| Reconciliation workflow | implemented |
 | Recurring rule generation and missed-date UX | planned |
 | Budget rollout and management workflow | stubbed; contract and calculations only |
 | Advanced reports and richer dashboard | planned |
 | XLSX/PDF export | planned |
 | Bank-specific import adapters | planned |
+| Repeat past transaction | planned |
+| Saved CSV import profiles | planned |
+| Transaction receipt attachments | planned |
+| On-device privacy controls | planned |
+| Savings allocations and debt goals | planned |
 
 ### Phase 3
 
@@ -58,7 +63,8 @@ controls and shared workspaces remain a separate product decision.
   opening balance, reversal, and correction operations. Refunds reduce expenses,
   never income; corrections currently support single-split transactions.
 - Ledger-derived account balances and account activity, with SQLite
-  repositories and numbered migrations.
+  repositories and numbered migrations; durable reconciliation sessions and
+  workflow.
 - Account, category, and payment-mode lifecycle screens and SQLite-backed data
   flows.
 - Account transfers, fees, and FX persistence and mobile entry support.
@@ -89,13 +95,18 @@ its plan document and archive status say so.
 | Core workflow | Guided CSV import | Completed | [Account management](copilot_plans/completed/account-management/plan.md), [Category management](copilot_plans/completed/category-management/plan.md); import commit contract | [plan](copilot_plans/completed/guided-csv-import/plan.md) |
 | Core workflow | Local backup and restore | Completed | None; extend coverage for each new durable entity | [plan](copilot_plans/completed/backup-restore-workflow/plan.md) |
 | Ledger workflow | Refunds and corrections | Completed | Transaction history; [Split transactions](copilot_plans/completed/split-transactions/plan.md) for split refunds | [plan](copilot_plans/completed/refunds-corrections/plan.md) |
-| Ledger workflow | Reconciliation | Planned | [Account management](copilot_plans/completed/account-management/plan.md); ledger-derived account activity | [plan](copilot_plans/new/reconciliation/plan.md) |
+| Ledger workflow | Reconciliation | Completed | [Account management](copilot_plans/completed/account-management/plan.md); ledger-derived account activity | [plan](copilot_plans/completed/reconciliation/plan.md) |
 | Ledger workflow | Recurring transactions | Planned | Approved recurrence behavior | [plan](copilot_plans/new/recurring-transactions/plan.md) |
 | Ledger workflow | Budget workflows | Planned | [Category management](copilot_plans/completed/category-management/plan.md), [Split transactions](copilot_plans/completed/split-transactions/plan.md), and [Refunds and corrections](copilot_plans/completed/refunds-corrections/plan.md) semantics | [plan](copilot_plans/new/budget-workflows/plan.md) |
 | Ledger workflow | Credit-card statements and reminders | Planned | [Basic card purchases and repayments](copilot_plans/completed/basic-card-purchase-repayment/plan.md); approved statement/reminder policy | [plan](copilot_plans/new/credit-card-statements-reminders/plan.md) |
 | Reports and export | Advanced reports and dashboard | Planned | Relevant ledger workflow plans; reporting service contracts | [plan](copilot_plans/new/advanced-reports-dashboard/plan.md) |
 | Reports and export | XLSX/PDF export | Planned | Stable report contract; offline-compatible library/format decision | [plan](copilot_plans/new/xlsx-pdf-export/plan.md) |
 | Reports and export | Bank-specific import adapters | Planned | [Guided CSV import](copilot_plans/completed/guided-csv-import/plan.md); approved format list | [plan](copilot_plans/new/bank-import-adapters/plan.md) |
+| Core workflow | Repeat past transactions | Planned | Existing income/expense detail and Fast Entry; no schema change | [plan](copilot_plans/new/repeat-transactions/plan.md) |
+| Core workflow | Saved CSV import profiles | Planned | [Guided CSV import](copilot_plans/completed/guided-csv-import/plan.md); extend local backup coverage | [plan](copilot_plans/new/csv-import-profiles/plan.md) |
+| Core workflow | Transaction receipt attachments | Planned | Existing transaction detail; extend [local backup and restore](copilot_plans/completed/backup-restore-workflow/plan.md) for media | [plan](copilot_plans/new/transaction-receipts/plan.md) |
+| Cloud and devices | On-device privacy controls | Planned | Platform authentication and lifecycle decision; independent of cloud authentication | [plan](copilot_plans/new/local-privacy-controls/plan.md) |
+| Ledger workflow | Savings allocations and debt goals | Planned | [Account management](copilot_plans/completed/account-management/plan.md), [basic card purchases and repayments](copilot_plans/completed/basic-card-purchase-repayment/plan.md); extend backup coverage | [plan](copilot_plans/new/savings-debt-goals/plan.md) |
 | Cloud and devices | Authentication | Planned | Approved identity provider and local-data ownership/recovery decision | [plan](copilot_plans/new/authentication/plan.md) |
 | Cloud and devices | Cloud synchronization | Planned | [Durable local sync queue](copilot_plans/completed/durable-local-sync-queue/plan.md); provider/protocol decision and conflict contract | [plan](copilot_plans/new/cloud-synchronization/plan.md) |
 | Cloud and devices | Conflict-resolution UX | Planned | [Cloud synchronization](copilot_plans/new/cloud-synchronization/plan.md); adapter responses | [plan](copilot_plans/new/conflict-resolution-ux/plan.md) |
@@ -126,7 +137,7 @@ Start the remaining independent work in parallel:
 
 - Refunds and corrections are implemented: linked refunds can target original
   splits; corrections currently support single-split transactions.
-- Reconciliation depends on accounts and ledger-derived account activity.
+- Reconciliation is implemented on accounts and ledger-derived account activity.
 - Recurring transactions depend on approved transaction types and missed-date
   policy.
 - Budget workflows depend on categories, splits, and refund semantics.
@@ -141,7 +152,18 @@ Start the remaining independent work in parallel:
   library/format decision.
 - Bank-specific imports depend on guided CSV import and an approved format list.
 
-### 5. Optional cloud and multi-device features
+### 5. Additional local enhancements
+
+- Repeat past income/expense transactions and on-device privacy controls can be
+  implemented independently of new durable entities.
+- Saved import profiles, savings/debt goals, and receipt attachments each extend
+  durable storage and backup/restore. Serialize their database migration and
+  backup-contract work rather than implementing those plans in parallel.
+- Serialize new database migrations and backup-contract changes to avoid
+  competing edits to shared schema and recovery surfaces. These enhancements do
+  not require cloud sync or authentication.
+
+### 6. Optional cloud and multi-device features
 
 Do not begin live cloud implementation until the required product, provider,
 privacy, and security decisions are approved:
@@ -176,6 +198,11 @@ privacy, and security decisions are approved:
 | Advanced reports and dashboard | Relevant ledger workflows and report contracts |
 | XLSX/PDF export | Stable report contract and format decision |
 | Bank-specific import adapters | Guided CSV import and approved formats |
+| Repeat past transactions | Existing transaction detail and Fast Entry; no new plan prerequisite |
+| Saved CSV import profiles | Guided CSV import; extend backup/restore for the new durable profile |
+| Transaction receipt attachments | Transaction detail; extend backup/restore to include validated media files |
+| On-device privacy controls | Approved platform authentication/lifecycle behavior; no cloud authentication dependency |
+| Savings allocations and debt goals | Accounts and ledger-derived balances; extend backup/restore; budget workflows are not a prerequisite |
 | Authentication | Approved identity and local-data ownership decision |
 | Cloud synchronization | Durable queue, provider/protocol decision, conflict contract |
 | Conflict-resolution UX | Sync contract and adapter responses |
