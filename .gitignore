@@ -23,6 +23,7 @@ pnpm-debug.log*
 *.temp
 .tmp/
 *-test-output.txt
+*test-output.txt
 *-test-result*.txt
 *-final.txt
 
