@@ -48,6 +48,7 @@ export interface JournalEntry extends DurableRecord {
     | "CARD_INTEREST"
     | "CARD_FEE"
     | "OPENING_BALANCE"
+    | "ADJUSTMENT"
     | "REVERSAL"
     | "CORRECTION";
   readonly reversesJournalEntryId?: string;

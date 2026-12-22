@@ -15,6 +15,7 @@ valid account classifications, and its reporting-currency debits equal credits.
 | Card interest/fee | expense category | card liability | expense |
 | Opening balance | asset or liability normal side (flipped for a negative signed balance) | opening-equity | none |
 | Purchase refund | original cash/liability posting | expense category | negative expense; never income |
+| Reconciliation adjustment | selected account and explicitly selected offset account | balanced debit and credit | separate posted adjustment journal; never edits a prior posting |
 
 ## Posting sign convention
 

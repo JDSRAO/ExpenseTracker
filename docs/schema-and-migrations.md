@@ -36,6 +36,15 @@ Refund journals, relation rows, and their operation-log records are committed at
 refund limits are checked against persisted relations inside that same transaction. Correction
 reversal/replacement pairs continue to use immutable journal batches and are idempotent by batch key.
 
+Schema version 7 adds `reconciliation_sessions` for durable account statement snapshots. Each
+session stores its workspace/account, local statement date, exact statement and ledger balances,
+derived difference, included posted journal-entry IDs, status, and UTC creation/update timestamps.
+The account/workspace foreign keys and account/date index support history lookup. Session creation
+and status changes are committed with their operation-log records; reopening changes only the
+session status and sync revision, retaining the snapshot and its operation history. Reconciliation
+never edits or deletes posted journals. An adjustment must be explicitly posted as a separate
+balanced journal batch.
+
 Financial operations insert a transaction and all its journals/postings inside one
 `withTransactionAsync` scope. Triggers reject posting updates/deletes after insertion. Corrections
 use additional rows. The database contains the complete migration history and never auto-resets.

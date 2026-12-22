@@ -1,6 +1,6 @@
 # Complete and archive plan
 
-**Status:** pending
+**Status:** done
 **Plan:** [Reconciliation](../plan.md)
 
 ## Goal and scope

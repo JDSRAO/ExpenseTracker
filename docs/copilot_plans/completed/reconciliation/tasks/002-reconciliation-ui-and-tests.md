@@ -1,6 +1,6 @@
 # Reconciliation UI
 
-**Status:** pending
+**Status:** done
 
 **Plan:** [Account reconciliation](../plan.md)
 

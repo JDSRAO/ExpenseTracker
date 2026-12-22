@@ -28,6 +28,10 @@ vi.mock("react-native", () => ({
   View: "View",
 }));
 
+vi.mock("@react-navigation/native", () => ({
+  useNavigation: () => ({ navigate: vi.fn() }),
+}));
+
 vi.mock("../state/FinanceProvider", () => ({
   useFinance: () => ({
     repository: mocks.repository,

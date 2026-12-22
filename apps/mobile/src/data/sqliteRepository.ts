@@ -4,6 +4,7 @@ import type {
   Category,
   Money,
   PaymentMode,
+  Reconciliation,
   RefundRelation,
   Transaction,
   Workspace,
@@ -19,6 +20,7 @@ import {
   type ImportCommitRequest,
   type ImportCommitResult,
   type ImportCommitRow,
+  type NewReconciliation,
 } from "@expense/database";
 import {
   createImportCommitRequest,
@@ -33,6 +35,7 @@ import {
 } from "@expense/import-export";
 import {
   activeOpeningBalanceEntries,
+  buildReconciliationAdjustment,
   buildCreditCardPurchase,
   buildCorrectionBatch,
   buildCreditCardRepayment,
@@ -43,6 +46,7 @@ import {
   buildRefundRelations,
   buildTransferBatch,
   calculateAccountBalance,
+  calculateReconciliation,
   type JournalBatch,
   type LedgerBuildContext,
 } from "@expense/ledger";
@@ -83,12 +87,18 @@ import type {
   NewAccountInput,
   NewCategoryInput,
   NewPaymentModeInput,
+  NewReconciliationInput,
   NewTransactionInput,
   PaymentModeView,
   PostRefundInput,
   ReportView,
   RefundDestinationView,
   RefundPolicy,
+  ReconciliationAdjustmentInput,
+  ReconciliationOffsetAccountView,
+  ReconciliationPreviewInput,
+  ReconciliationPreviewView,
+  ReconciliationSessionView,
   TransactionDetailView,
   SetOpeningBalanceInput,
   TransactionFilterOptions,
@@ -109,6 +119,19 @@ function stableUuid(key: string): string {
   }
   const hex = (value: number) => value.toString(16).padStart(8, "0");
   return `${hex(hashA).slice(0, 8)}-${hex(hashB).slice(0, 4)}-4${hex(hashA ^ hashB).slice(1, 4)}-8${hex(hashA + hashB).slice(1, 4)}-${hex(hashA).padEnd(12, "0").slice(0, 12)}`;
+}
+
+function reconciliationDifferenceExplanation(
+  differenceMinor: number,
+  differenceLabel: string,
+): string {
+  if (differenceMinor > 0) {
+    return `The statement balance is ${differenceLabel} higher than the ledger balance.`;
+  }
+  if (differenceMinor < 0) {
+    return `The statement balance is ${differenceLabel} lower than the ledger balance.`;
+  }
+  return "The statement balance matches the ledger balance.";
 }
 
 class ExpoSqliteAdapter implements SqliteDatabase {
@@ -1993,6 +2016,275 @@ export class SqliteFinanceRepository implements FinanceRepository {
         right.financialDate.localeCompare(left.financialDate) ||
         right.postedAt.localeCompare(left.postedAt),
       );
+  }
+
+  private reconciliationSessionView(
+    reconciliation: Reconciliation,
+  ): ReconciliationSessionView {
+    const differenceLabel = formatMoney(
+      reconciliation.difference.amountMinor,
+      reconciliation.difference.currency,
+      reconciliation.difference.scale,
+    );
+    return {
+      id: reconciliation.id,
+      statementDate: reconciliation.statementDate,
+      statementBalanceLabel: formatMoney(
+        reconciliation.statementBalance.amountMinor,
+        reconciliation.statementBalance.currency,
+        reconciliation.statementBalance.scale,
+      ),
+      ledgerBalanceLabel: formatMoney(
+        reconciliation.ledgerBalance.amountMinor,
+        reconciliation.ledgerBalance.currency,
+        reconciliation.ledgerBalance.scale,
+      ),
+      differenceLabel,
+      differenceMinor: reconciliation.difference.amountMinor,
+      differenceExplanation: reconciliationDifferenceExplanation(
+        reconciliation.difference.amountMinor,
+        formatMoney(
+          Math.abs(reconciliation.difference.amountMinor),
+          reconciliation.difference.currency,
+          reconciliation.difference.scale,
+        ),
+      ),
+      isMatched: reconciliation.difference.amountMinor === 0,
+      status: reconciliation.status,
+      includedJournalEntryIds: reconciliation.includedJournalEntryIds,
+    };
+  }
+
+  async previewReconciliation(
+    input: ReconciliationPreviewInput,
+  ): Promise<ReconciliationPreviewView> {
+    assertFinancialDate(input.statementDate, "statement date");
+    const repository = await this.expenseRepository();
+    const account = await repository.getAccount(input.accountId);
+    if (
+      account === null ||
+      account.active === false ||
+      (account.classification !== "ASSET" &&
+        account.classification !== "LIABILITY")
+    ) {
+      throw new Error("This account is unavailable for reconciliation.");
+    }
+    const entries = await repository.getJournalEntries(
+      account.workspaceId,
+      undefined,
+      input.statementDate,
+    );
+    const result = calculateReconciliation(
+      account,
+      entries,
+      input.statementDate,
+      input.statementBalance,
+    );
+    const differenceLabel = formatMoney(
+      result.difference.amountMinor,
+      result.difference.currency,
+      result.difference.scale,
+    );
+    return {
+      statementDate: input.statementDate,
+      statementBalanceLabel: formatMoney(
+        input.statementBalance.amountMinor,
+        input.statementBalance.currency,
+        input.statementBalance.scale,
+      ),
+      ledgerBalanceLabel: formatMoney(
+        result.ledgerBalance.amountMinor,
+        result.ledgerBalance.currency,
+        result.ledgerBalance.scale,
+      ),
+      differenceLabel,
+      differenceMinor: result.difference.amountMinor,
+      differenceExplanation: reconciliationDifferenceExplanation(
+        result.difference.amountMinor,
+        formatMoney(
+          Math.abs(result.difference.amountMinor),
+          result.difference.currency,
+          result.difference.scale,
+        ),
+      ),
+      isMatched: result.difference.amountMinor === 0,
+    };
+  }
+
+  async reconciliations(
+    workspaceId: string,
+    accountId: string,
+  ): Promise<readonly ReconciliationSessionView[]> {
+    const repository = await this.expenseRepository();
+    return (await repository.listReconciliations(workspaceId, accountId)).map(
+      (item) => this.reconciliationSessionView(item),
+    );
+  }
+
+  async createReconciliation(
+    input: NewReconciliationInput,
+  ): Promise<ReconciliationSessionView> {
+    const repository = await this.expenseRepository();
+    const record: NewReconciliation = {
+      workspaceId: input.workspaceId,
+      accountId: input.accountId,
+      statementDate: input.statementDate,
+      statementBalance: input.statementBalance,
+      includedJournalEntryIds: input.includedJournalEntryIds,
+    };
+    return this.reconciliationSessionView(
+      await repository.createReconciliation(record),
+    );
+  }
+
+  async completeReconciliation(
+    id: string,
+  ): Promise<ReconciliationSessionView> {
+    const repository = await this.expenseRepository();
+    return this.reconciliationSessionView(
+      await repository.completeReconciliation(id),
+    );
+  }
+
+  async reopenReconciliation(
+    id: string,
+  ): Promise<ReconciliationSessionView> {
+    const repository = await this.expenseRepository();
+    return this.reconciliationSessionView(
+      await repository.reopenReconciliation(id),
+    );
+  }
+
+  async reconciliationOffsetAccounts(
+    accountId: string,
+  ): Promise<readonly ReconciliationOffsetAccountView[]> {
+    const repository = await this.expenseRepository();
+    const account = await repository.getAccount(accountId);
+    if (account === null || account.active === false) {
+      throw new Error("This account is no longer available.");
+    }
+    const workspace = await repository.getWorkspace(account.workspaceId);
+    if (workspace === null) {
+      throw new Error("The account workspace is unavailable.");
+    }
+    if (workspace.reportingCurrency !== account.currency) return [];
+    return (await repository.listAccounts(account.workspaceId, true))
+      .filter(
+        (candidate) =>
+          candidate.id !== account.id &&
+          candidate.active !== false &&
+          candidate.currency === account.currency,
+      )
+      .map(({ id, name }) => ({ id, name }));
+  }
+
+  async postReconciliationAdjustment(
+    input: ReconciliationAdjustmentInput,
+  ): Promise<{ entryId: string }> {
+    assertFinancialDate(input.statementDate, "statement date");
+    const repository = await this.expenseRepository();
+    const account = await repository.getAccount(input.accountId);
+    if (
+      account === null ||
+      account.active === false ||
+      (account.classification !== "ASSET" &&
+        account.classification !== "LIABILITY")
+    ) {
+      throw new Error("This account is unavailable for reconciliation.");
+    }
+    const workspace = await repository.getWorkspace(account.workspaceId);
+    if (workspace === null) throw new Error("The account workspace is unavailable.");
+    const accounts = await repository.listAccounts(account.workspaceId, true);
+    const offset = accounts.find(
+      (candidate) =>
+        candidate.id === input.offsetAccountId &&
+        candidate.active !== false &&
+        candidate.currency === account.currency,
+    );
+    if (
+      offset === undefined ||
+      workspace.reportingCurrency !== account.currency ||
+      account.currency !== offset.currency
+    ) {
+      throw new Error(
+        "Choose an active offset account in the same currency as this account and workspace.",
+      );
+    }
+
+    const idempotencyKey = [
+      "reconciliation-adjustment",
+      account.workspaceId,
+      account.id,
+      input.statementDate,
+      input.statementBalance.amountMinor,
+      input.offsetAccountId,
+      input.expectedDifferenceMinor,
+    ].join(":");
+    const batchId = stableUuid(`${idempotencyKey}:batch`);
+    const existing = await repository.getJournalBatch(batchId);
+    const existingEntry = existing?.entries.find((entry) =>
+      entry.postings.some((posting) => posting.accountId === account.id),
+    );
+    if (existingEntry !== undefined) return { entryId: existingEntry.id };
+
+    const entries = await repository.getJournalEntries(
+      account.workspaceId,
+      undefined,
+      input.statementDate,
+    );
+    const calculation = calculateReconciliation(
+      account,
+      entries,
+      input.statementDate,
+      input.statementBalance,
+    );
+    if (calculation.difference.amountMinor === 0) {
+      throw new Error("The statement already matches the ledger; no adjustment is needed.");
+    }
+    if (calculation.difference.amountMinor !== input.expectedDifferenceMinor) {
+      throw new Error(
+        "Account activity changed after this comparison. Review the updated ledger difference before confirming an adjustment.",
+      );
+    }
+
+    const timestamp = new Date().toISOString();
+    let generatedId = 0;
+    const transactionId = stableUuid(`${idempotencyKey}:transaction`);
+    const context: LedgerBuildContext = {
+      workspaceId: account.workspaceId,
+      reportingCurrency: workspace.reportingCurrency,
+      financialDate: input.statementDate,
+      postedAt: timestamp,
+      clientId: this.clientId,
+      source: "mobile-reconciliation-adjustment",
+      correlationId: transactionId,
+      id: () =>
+        stableUuid(`${idempotencyKey}:generated:${++generatedId}`),
+    };
+    const adjustment = buildReconciliationAdjustment(context, accounts, {
+      transactionId,
+      memo: "Reconciliation adjustment",
+      targetAccountId: account.id,
+      offsetAccountId: input.offsetAccountId,
+      amount: calculation.difference,
+      description: "Reconciliation adjustment",
+      idempotencyKey,
+    });
+    const batch: JournalBatch = {
+      ...durable(
+        account.workspaceId,
+        batchId,
+        timestamp,
+        this.clientId,
+        "mobile-reconciliation-adjustment",
+        transactionId,
+      ),
+      transactionId,
+      entries: [adjustment.entry],
+      idempotencyKey,
+    };
+    await repository.postJournalBatch(batch, adjustment.transaction);
+    return { entryId: adjustment.entry.id };
   }
 
   async setOpeningBalance(input: SetOpeningBalanceInput): Promise<void> {

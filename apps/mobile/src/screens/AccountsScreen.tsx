@@ -9,6 +9,10 @@ import {
   Screen,
   useTheme,
 } from "@expense/ui";
+import { useNavigation } from "@react-navigation/native";
+import type { CompositeNavigationProp } from "@react-navigation/native";
+import type { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useCallback, useState } from "react";
 import { ActivityIndicator, Alert, ScrollView, View } from "react-native";
 import { WorkspaceHeader } from "../components/WorkspaceHeader";
@@ -28,6 +32,7 @@ import type {
   ManagedAccountClassification,
   ManagedAccountType,
 } from "../data/types";
+import type { RootStackParamList, TabsParamList } from "../navigation/types";
 import { useRepositoryData } from "../hooks/useRepositoryData";
 import { useFinance } from "../state/FinanceProvider";
 
@@ -78,6 +83,8 @@ function journalKindLabel(kind: AccountActivityView["kind"]): string {
   switch (kind) {
     case "OPENING_BALANCE":
       return "Opening balance";
+    case "ADJUSTMENT":
+      return "Reconciliation adjustment";
     case "REVERSAL":
       return "Reversal";
     case "CORRECTION":
@@ -112,6 +119,13 @@ function isManageableAccount(account: AccountView): boolean {
 }
 
 export function AccountsScreen(): React.JSX.Element {
+  const navigation =
+    useNavigation<
+      CompositeNavigationProp<
+        BottomTabNavigationProp<TabsParamList, "Accounts">,
+        NativeStackNavigationProp<RootStackParamList>
+      >
+    >();
   const { repository, workspaceId, workspace, refreshToken, refresh } =
     useFinance();
   const { theme } = useTheme();
@@ -640,6 +654,16 @@ export function AccountsScreen(): React.JSX.Element {
             ) : null}
             {isManageableAccount(account) ? (
               <View style={{ gap: theme.spacing.sm }}>
+                <Button
+                  label="Reconcile account"
+                  variant="secondary"
+                  accessibilityLabel={`Reconcile ${account.name}`}
+                  onPress={() =>
+                    navigation.navigate("Reconciliation", {
+                      accountId: account.id,
+                    })
+                  }
+                />
                 <Button
                   label={
                     openingAccountId === account.id

@@ -3,6 +3,7 @@ import type {
   Category,
   CreditCard,
   DurableRecord,
+  Reconciliation,
   RefundRelation,
   Transaction,
   Workspace,
@@ -178,5 +179,38 @@ export function assertRefundRelation(relation: RefundRelation): void {
   if (relation.amount.amountMinor <= 0) fail("refund relation amount must be positive");
   if (relation.refundPolicy !== "REFUND_DATE" && relation.refundPolicy !== "ORIGINAL_DATE") {
     fail("refund policy must be REFUND_DATE or ORIGINAL_DATE");
+  }
+}
+
+export function assertReconciliation(reconciliation: Reconciliation): void {
+  assertDurableRecord(reconciliation);
+  assertUuid(reconciliation.accountId, "accountId");
+  assertFinancialDate(reconciliation.statementDate, "statementDate");
+  assertMoney(reconciliation.statementBalance, "statementBalance", false);
+  assertMoney(reconciliation.ledgerBalance, "ledgerBalance", false);
+  assertMoney(reconciliation.difference, "difference", false);
+  if (
+    reconciliation.statementBalance.currency !== reconciliation.ledgerBalance.currency ||
+    reconciliation.statementBalance.currency !== reconciliation.difference.currency ||
+    reconciliation.statementBalance.scale !== reconciliation.ledgerBalance.scale ||
+    reconciliation.statementBalance.scale !== reconciliation.difference.scale
+  ) {
+    fail("Reconciliation money values must use one currency and scale");
+  }
+  if (
+    BigInt(reconciliation.statementBalance.amountMinor) -
+      BigInt(reconciliation.ledgerBalance.amountMinor) !==
+    BigInt(reconciliation.difference.amountMinor)
+  ) {
+    fail("Reconciliation difference must equal statement balance minus ledger balance");
+  }
+  if (reconciliation.status !== "OPEN" && reconciliation.status !== "RECONCILED") {
+    fail("Reconciliation status must be OPEN or RECONCILED");
+  }
+  const includedIds = new Set<string>();
+  for (const entryId of reconciliation.includedJournalEntryIds) {
+    assertUuid(entryId, "includedJournalEntryId");
+    if (includedIds.has(entryId)) fail("Included journal entry IDs must be unique");
+    includedIds.add(entryId);
   }
 }

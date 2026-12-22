@@ -3,6 +3,7 @@ import type {
   Category,
   CreditCard,
   PaymentMode,
+  Reconciliation,
   RefundRelation,
   SyncMetadata,
   Transaction,
@@ -15,6 +16,7 @@ import {
   assertDurableRecord,
   assertFinancialDate,
   assertRefundRelation,
+  assertReconciliation,
   assertTransaction,
   assertUuid,
   assertUtcTimestamp,
@@ -24,6 +26,7 @@ import {
 import {
   assertJournalBatch,
   calculateAccountBalance,
+  calculateReconciliation,
   type AccountBalance,
   type JournalBatch,
   type JournalEntry,
@@ -54,6 +57,7 @@ import type {
   ImportCommitResult,
   ImportRowAudit,
   NewWorkspace,
+  NewReconciliation,
   OperationRecord,
   PostJournalResult,
   SeededWorkspace,
@@ -1560,6 +1564,174 @@ export class SqliteExpenseRepository implements ExpenseRepository {
     }));
   }
 
+  public async createReconciliation(input: NewReconciliation): Promise<Reconciliation> {
+    await this.ready();
+    assertUuid(input.workspaceId, "workspaceId");
+    assertUuid(input.accountId, "accountId");
+    assertFinancialDate(input.statementDate, "statementDate");
+
+    const includedIds = new Set<string>();
+    for (const entryId of input.includedJournalEntryIds) {
+      assertUuid(entryId, "includedJournalEntryId");
+      if (includedIds.has(entryId)) {
+        throw new ConflictError("Included journal entry IDs must be unique");
+      }
+      includedIds.add(entryId);
+    }
+
+    return this.database.withTransactionAsync(async () => {
+      const account = await this.getAccount(input.accountId);
+      if (account === null) throw new NotFoundError("account", input.accountId);
+      if (account.workspaceId !== input.workspaceId) {
+        throw new ConflictError("Reconciliation account must belong to the selected workspace");
+      }
+      if (await this.getWorkspace(input.workspaceId) === null) {
+        throw new NotFoundError("workspace", input.workspaceId);
+      }
+
+      const entries = await this.getJournalEntries(input.workspaceId, undefined, input.statementDate);
+      const entriesById = new Map(entries.map((entry) => [entry.id, entry]));
+      for (const entryId of includedIds) {
+        const entry = entriesById.get(entryId);
+        if (
+          entry === undefined ||
+          entry.workspaceId !== input.workspaceId ||
+          entry.financialDate > input.statementDate ||
+          !entry.postings.some((posting) => posting.accountId === account.id)
+        ) {
+          throw new ConflictError("Included entries must be posted to this account on or before the statement date");
+        }
+      }
+
+      const calculated = calculateReconciliation(
+        account,
+        entries,
+        input.statementDate,
+        input.statementBalance,
+      );
+      const timestamp = this.now();
+      const base = this.durable(input.workspaceId, timestamp);
+      const reconciliation: Reconciliation = {
+        ...base,
+        accountId: account.id,
+        statementDate: input.statementDate,
+        statementBalance: { ...input.statementBalance },
+        ledgerBalance: calculated.ledgerBalance,
+        difference: calculated.difference,
+        status: "OPEN",
+        includedJournalEntryIds: [...includedIds],
+      };
+      assertReconciliation(reconciliation);
+      await this.database.runAsync(
+        `INSERT INTO reconciliation_sessions
+         (id, workspace_id, account_id, statement_date, status, created_at, updated_at, payload)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          reconciliation.id,
+          reconciliation.workspaceId,
+          reconciliation.accountId,
+          reconciliation.statementDate,
+          reconciliation.status,
+          reconciliation.createdAt,
+          reconciliation.updatedAt,
+          serializeRecord(reconciliation),
+        ],
+      );
+      await this.logOperation(
+        "UPSERT",
+        reconciliation.workspaceId,
+        "reconciliation",
+        reconciliation.id,
+        reconciliation.sync.revision,
+        reconciliation.sync.dependsOnChangeIds,
+        canonicalJson(reconciliation),
+      );
+      return reconciliation;
+    });
+  }
+
+  public getReconciliation(id: string): Promise<Reconciliation | null> {
+    return this.getStored("reconciliation_sessions", id);
+  }
+
+  public async listReconciliations(
+    workspaceId: string,
+    accountId?: string,
+  ): Promise<readonly Reconciliation[]> {
+    await this.ready();
+    assertUuid(workspaceId, "workspaceId");
+    if (accountId !== undefined) assertUuid(accountId, "accountId");
+    const rows = await this.database.getAllAsync(
+      `SELECT payload FROM reconciliation_sessions
+       WHERE workspace_id = ?${accountId === undefined ? "" : " AND account_id = ?"}
+       ORDER BY statement_date DESC, created_at DESC, rowid DESC`,
+      accountId === undefined ? [workspaceId] : [workspaceId, accountId],
+    );
+    return rows.map((row) => parseRecord<Reconciliation>(row, "reconciliation_sessions") as Reconciliation);
+  }
+
+  public completeReconciliation(id: string): Promise<Reconciliation> {
+    return this.changeReconciliationStatus(id, "RECONCILED");
+  }
+
+  public reopenReconciliation(id: string): Promise<Reconciliation> {
+    return this.changeReconciliationStatus(id, "OPEN");
+  }
+
+  private async changeReconciliationStatus(
+    id: string,
+    status: Reconciliation["status"],
+  ): Promise<Reconciliation> {
+    await this.ready();
+    assertUuid(id, "reconciliationId");
+    return this.database.withTransactionAsync(async () => {
+      const current = await this.getReconciliation(id);
+      if (current === null) throw new NotFoundError("reconciliation", id);
+      if (current.status === status) return current;
+      if (status === "RECONCILED" && current.difference.amountMinor !== 0) {
+        throw new ConflictError("A reconciliation can be completed only when its statement difference is zero");
+      }
+
+      const timestamp = this.now();
+      const next: Reconciliation = {
+        ...current,
+        updatedAt: timestamp,
+        status,
+        sync: {
+          ...current.sync,
+          revision: current.sync.revision + 1,
+          updatedByClientId: this.clientId,
+          changeId: this.id(),
+          status: "local-only",
+          dependsOnChangeIds: [...new Set([
+            ...current.sync.dependsOnChangeIds,
+            current.sync.changeId,
+          ])],
+        },
+      };
+      assertReconciliation(next);
+      const updated = await this.database.runAsync(
+        `UPDATE reconciliation_sessions
+         SET status = ?, updated_at = ?, payload = ?
+         WHERE id = ? AND status = ?`,
+        [next.status, next.updatedAt, serializeRecord(next), current.id, current.status],
+      );
+      if (updated.changes !== 1) {
+        throw new ConflictError("Reconciliation changed while its status was being updated");
+      }
+      await this.logOperation(
+        "UPSERT",
+        next.workspaceId,
+        "reconciliation",
+        next.id,
+        next.sync.revision,
+        next.sync.dependsOnChangeIds,
+        canonicalJson(next),
+      );
+      return next;
+    });
+  }
+
   public async listOperationLog(workspaceId: string, afterRevision = -1): Promise<readonly OperationRecord[]> {
     await this.ready();
     const rows = await this.database.getAllAsync(
@@ -1614,6 +1786,9 @@ export class SqliteExpenseRepository implements ExpenseRepository {
       importBatches: importBatches.filter((batch): batch is ImportBatchAudit => batch !== null),
       importRows: importRows.flat(),
       refundRelations: await this.listRefundRelations(),
+      reconciliations: (await Promise.all(
+        workspaces.map((workspace) => this.listReconciliations(workspace.id)),
+      )).flat(),
     };
   }
 
@@ -1680,9 +1855,10 @@ export class SqliteExpenseRepository implements ExpenseRepository {
     if (
       (contents["importBatches"] !== undefined && !Array.isArray(contents["importBatches"])) ||
       (contents["importRows"] !== undefined && !Array.isArray(contents["importRows"])) ||
-      (contents["refundRelations"] !== undefined && !Array.isArray(contents["refundRelations"]))
+      (contents["refundRelations"] !== undefined && !Array.isArray(contents["refundRelations"])) ||
+      (contents["reconciliations"] !== undefined && !Array.isArray(contents["reconciliations"]))
     ) {
-      throw new BackupValidationError("Backup import or refund relation collections are invalid");
+      throw new BackupValidationError("Backup import, refund relation, or reconciliation collections are invalid");
     }
     if (typeof snapshot["checksum"] !== "string" || !/^[0-9a-f]{16}$/.test(snapshot["checksum"])) {
       throw new BackupValidationError("Backup checksum is invalid");
@@ -1830,6 +2006,34 @@ export class SqliteExpenseRepository implements ExpenseRepository {
         value.contents.entries.some((entry) => batchedEntries.get(entry.id) !== canonicalJson(entry))
       ) {
         throw new Error("Backup contains a journal entry outside a journal batch");
+      }
+      const entryById = new Map(value.contents.entries.map((entry) => [entry.id, entry]));
+      const reconciliationIds = new Set<string>();
+      for (const reconciliation of value.contents.reconciliations ?? []) {
+        assertReconciliation(reconciliation);
+        const account = accountMap.get(reconciliation.accountId);
+        if (
+          reconciliationIds.has(reconciliation.id) ||
+          account === undefined ||
+          account.workspaceId !== reconciliation.workspaceId ||
+          account.currency !== reconciliation.statementBalance.currency ||
+          account.scale !== reconciliation.statementBalance.scale ||
+          !workspaceMap.has(reconciliation.workspaceId)
+        ) {
+          throw new Error(`Reconciliation ${reconciliation.id} has an invalid account relationship`);
+        }
+        for (const entryId of reconciliation.includedJournalEntryIds) {
+          const entry = entryById.get(entryId);
+          if (
+            entry === undefined ||
+            entry.workspaceId !== reconciliation.workspaceId ||
+            entry.financialDate > reconciliation.statementDate ||
+            !entry.postings.some((posting) => posting.accountId === reconciliation.accountId)
+          ) {
+            throw new Error(`Reconciliation ${reconciliation.id} references an invalid included entry`);
+          }
+        }
+        reconciliationIds.add(reconciliation.id);
       }
 
       const operationIds = new Set<string>();
@@ -2012,6 +2216,7 @@ export class SqliteExpenseRepository implements ExpenseRepository {
         for (const table of [
           "import_rows",
           "import_batches",
+          "reconciliation_sessions",
           "refund_relations",
           "journal_postings",
           "journal_entries",
@@ -2077,6 +2282,23 @@ export class SqliteExpenseRepository implements ExpenseRepository {
                 [posting.id, posting.workspaceId, entry.id, posting.accountId, posting.side, posting.accountAmount.amountMinor, posting.accountAmount.currency, entry.financialDate, serializeRecord(posting)],
               );
             }
+          }
+          for (const reconciliation of staged.contents.reconciliations ?? []) {
+            await this.database.runAsync(
+              `INSERT INTO reconciliation_sessions
+               (id, workspace_id, account_id, statement_date, status, created_at, updated_at, payload)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+              [
+                reconciliation.id,
+                reconciliation.workspaceId,
+                reconciliation.accountId,
+                reconciliation.statementDate,
+                reconciliation.status,
+                reconciliation.createdAt,
+                reconciliation.updatedAt,
+                serializeRecord(reconciliation),
+              ],
+            );
           }
         }
         for (const batch of staged.contents.importBatches ?? []) {

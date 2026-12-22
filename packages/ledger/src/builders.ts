@@ -240,6 +240,20 @@ export interface OpeningBalanceInput extends CommonEntryInput {
   readonly rates: PostingRate;
 }
 
+export interface ReconciliationAdjustmentInput extends CommonEntryInput {
+  readonly targetAccountId: string;
+  readonly offsetAccountId: string;
+  /** Signed normal-balance change to the target account. */
+  readonly amount: Money;
+  readonly description: string;
+  readonly idempotencyKey: string;
+}
+
+export interface ReconciliationAdjustment {
+  readonly transaction: Transaction;
+  readonly entry: JournalEntry;
+}
+
 export interface SimpleExpenseInput extends CommonEntryInput {
   readonly cardLiabilityAccountId: string;
   readonly expenseAccountId: string;
@@ -752,6 +766,76 @@ export function buildOpeningBalanceEntry(
   ]);
   assertJournalEntry(result, accounts);
   return result;
+}
+
+export function buildReconciliationAdjustment(
+  context: LedgerBuildContext,
+  accountsInput: readonly Account[],
+  input: ReconciliationAdjustmentInput,
+): ReconciliationAdjustment {
+  const accounts = accountMap(accountsInput);
+  const target = accountOf(accounts, input.targetAccountId);
+  const offset = accountOf(accounts, input.offsetAccountId);
+  assertMoney(input.amount, "adjustment amount", false);
+  if (input.amount.amountMinor === 0) fail("Reconciliation adjustment must not be zero");
+  if (target.id === offset.id) fail("Reconciliation adjustment requires a separate offset account");
+  if (
+    target.workspaceId !== context.workspaceId ||
+    offset.workspaceId !== context.workspaceId
+  ) {
+    fail("Reconciliation adjustment accounts must belong to the build workspace");
+  }
+  if (
+    target.currency !== input.amount.currency ||
+    offset.currency !== input.amount.currency ||
+    context.reportingCurrency !== input.amount.currency
+  ) {
+    fail("Reconciliation adjustment accounts and reporting currency must match the amount currency");
+  }
+  if (!input.description.trim() || !input.idempotencyKey.trim()) {
+    fail("Reconciliation adjustment description and idempotency key are required");
+  }
+
+  const positiveAmount: Money = {
+    ...input.amount,
+    amountMinor: Math.abs(input.amount.amountMinor),
+  };
+  const targetNormalSide: PostingSide =
+    target.classification === "ASSET" || target.classification === "EXPENSE"
+      ? "DEBIT"
+      : "CREDIT";
+  const targetSide =
+    input.amount.amountMinor > 0
+      ? targetNormalSide
+      : targetNormalSide === "DEBIT" ? "CREDIT" : "DEBIT";
+  const ids = contextIds(context);
+  const adjustmentEntry = entry(context, input, "ADJUSTMENT", [
+    convertedPosting(context, ids(), target, targetSide, positiveAmount, {}, input.memo),
+    convertedPosting(
+      context,
+      ids(),
+      offset,
+      targetSide === "DEBIT" ? "CREDIT" : "DEBIT",
+      positiveAmount,
+      {},
+      input.memo,
+    ),
+  ]);
+  assertJournalEntry(adjustmentEntry, accounts);
+
+  const transaction: Transaction = {
+    ...durable(context, input.transactionId, ids()),
+    type: "ADJUSTMENT",
+    financialDate: context.financialDate,
+    description: input.description,
+    amount: positiveAmount,
+    accountId: target.id,
+    splits: [],
+    journalEntryIds: [adjustmentEntry.id],
+    idempotencyKey: input.idempotencyKey,
+  };
+  assertTransaction(transaction);
+  return { transaction, entry: adjustmentEntry };
 }
 
 export function buildReversalEntry(

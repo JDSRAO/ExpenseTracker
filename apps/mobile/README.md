@@ -11,8 +11,10 @@ pnpm ios
 pnpm web
 ```
 
-Run these commands from the workspace root. They build the mobile app's workspace package
-dependencies first so runtime exports stay in sync with their TypeScript sources.
+Run these commands from the workspace root. Each builds the mobile app's workspace package
+dependencies first so runtime `dist` exports stay in sync with their TypeScript sources. If you
+launch web directly with `pnpm --filter @expense/mobile web`, first run
+`pnpm run build:mobile-dependencies` from the workspace root.
 
 `SqliteFinanceRepository` opens Expo SQLite through
 `openExpoSqliteDatabase`, initializes `SqliteExpenseRepository`, and seeds one

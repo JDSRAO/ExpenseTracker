@@ -12,9 +12,10 @@ UTC ISO 8601. IDs are locally generated UUID v4 strings.
 | payment_mode | independent descriptive payment mechanism; stable ID and unique active name, active/archive state; no code field |
 | transaction | financial date, type, amount, currency, payment account, optional `paymentModeId`, description, archive state |
 | transaction_split | transaction, category, exact minor amount, original/converted amount |
-| journal_entry | immutable posted date, status, reverses/reversal relation, functional currency |
+| journal_entry | immutable posted date, status, reverses/reversal relation, functional currency; reconciliation adjustments are additional balanced entries |
 | journal_posting | entry, ledger account, debit/credit minor amount, original amount |
 | refund_relation | stable link from original expense transaction and split to refund transaction; exact original-currency allocated amount and selected `REFUND_DATE`/`ORIGINAL_DATE` attribution policy |
+| reconciliation_session | account and financial statement date; exact statement balance, ledger balance and their difference; included posted journal-entry IDs; `OPEN`/`RECONCILED` status; reopening preserves the snapshot and operation-log history |
 | transfer | transfer transaction plus source/destination amounts and rate |
 | recurring_rule | recurrence, selected calendar components, end policy, next occurrence |
 | exchange_rate | base/quote, exact numerator/denominator, rate date/source |

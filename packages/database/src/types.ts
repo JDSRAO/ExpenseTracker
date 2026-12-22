@@ -1,4 +1,13 @@
-import type { Account, Category, CreditCard, PaymentMode, RefundRelation, Transaction, Workspace } from "@expense/domain";
+import type {
+  Account,
+  Category,
+  CreditCard,
+  PaymentMode,
+  Reconciliation,
+  RefundRelation,
+  Transaction,
+  Workspace,
+} from "@expense/domain";
 import type { AccountBalance, JournalBatch, JournalEntry } from "@expense/ledger";
 
 export type SqliteValue = string | number | null;
@@ -139,6 +148,14 @@ export interface AccountActivityQuery {
   readonly offset?: number;
 }
 
+export interface NewReconciliation {
+  readonly workspaceId: string;
+  readonly accountId: string;
+  readonly statementDate: string;
+  readonly statementBalance: Reconciliation["statementBalance"];
+  readonly includedJournalEntryIds: readonly string[];
+}
+
 export interface BackupContents {
   readonly workspaces: readonly Workspace[];
   readonly accounts: readonly Account[];
@@ -152,6 +169,7 @@ export interface BackupContents {
   readonly importBatches?: readonly ImportBatchAudit[];
   readonly importRows?: readonly ImportRowAudit[];
   readonly refundRelations?: readonly RefundRelation[];
+  readonly reconciliations?: readonly Reconciliation[];
 }
 
 export interface BackupSnapshot {
@@ -236,6 +254,11 @@ export interface ExpenseRepository {
   ): Promise<readonly Transaction[]>;
   getAccountBalance(accountId: string, asOf: string, from?: string): Promise<AccountBalance>;
   getAccountActivity(query: AccountActivityQuery): Promise<readonly AccountActivity[]>;
+  createReconciliation(input: NewReconciliation): Promise<Reconciliation>;
+  getReconciliation(id: string): Promise<Reconciliation | null>;
+  listReconciliations(workspaceId: string, accountId?: string): Promise<readonly Reconciliation[]>;
+  completeReconciliation(id: string): Promise<Reconciliation>;
+  reopenReconciliation(id: string): Promise<Reconciliation>;
   listOperationLog(workspaceId: string, afterRevision?: number): Promise<readonly OperationRecord[]>;
 
   createBackup(): Promise<BackupSnapshot>;

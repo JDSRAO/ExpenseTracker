@@ -262,6 +262,26 @@ CREATE INDEX refund_relations_refund_idx
   ON refund_relations(workspace_id, refund_transaction_id);
 `,
   },
+  {
+    version: 7,
+    name: "add-reconciliation-sessions",
+    sql: `
+CREATE TABLE reconciliation_sessions (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  account_id TEXT NOT NULL,
+  statement_date TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('OPEN', 'RECONCILED')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id),
+  FOREIGN KEY (account_id) REFERENCES accounts(id)
+);
+CREATE INDEX reconciliation_sessions_account_date_idx
+  ON reconciliation_sessions(workspace_id, account_id, statement_date, created_at);
+`,
+  },
 ] as const;
 export const CURRENT_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]?.version ?? 0;
 

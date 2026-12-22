@@ -1,7 +1,9 @@
 import type {
   AccountClassification,
   Category,
+  Money,
   PaymentMode,
+  Reconciliation,
   UserAccountType,
 } from "@expense/domain";
 import type { JournalEntry } from "@expense/ledger";
@@ -158,6 +160,50 @@ export type AccountActivityView = {
   amountLabel: string;
   memo: string;
   relationLabel: string | null;
+};
+
+export type ReconciliationPreviewInput = {
+  accountId: string;
+  statementDate: string;
+  statementBalance: Money;
+};
+
+export type ReconciliationPreviewView = {
+  statementDate: string;
+  statementBalanceLabel: string;
+  ledgerBalanceLabel: string;
+  differenceLabel: string;
+  differenceMinor: number;
+  differenceExplanation: string;
+  isMatched: boolean;
+};
+
+export type ReconciliationSessionView = {
+  id: string;
+  statementDate: string;
+  statementBalanceLabel: string;
+  ledgerBalanceLabel: string;
+  differenceLabel: string;
+  differenceMinor: number;
+  differenceExplanation: string;
+  isMatched: boolean;
+  status: Reconciliation["status"];
+  includedJournalEntryIds: readonly string[];
+};
+
+export type ReconciliationOffsetAccountView = {
+  id: string;
+  name: string;
+};
+
+export type NewReconciliationInput = ReconciliationPreviewInput & {
+  workspaceId: string;
+  includedJournalEntryIds: readonly string[];
+};
+
+export type ReconciliationAdjustmentInput = ReconciliationPreviewInput & {
+  offsetAccountId: string;
+  expectedDifferenceMinor: number;
 };
 
 export type SetOpeningBalanceInput = {
@@ -385,6 +431,24 @@ export type FinanceRepository = {
   budgets(workspaceId: string): Promise<readonly BudgetView[]>;
   accounts(workspaceId: string): Promise<readonly AccountView[]>;
   accountActivity(accountId: string): Promise<readonly AccountActivityView[]>;
+  previewReconciliation(
+    input: ReconciliationPreviewInput,
+  ): Promise<ReconciliationPreviewView>;
+  reconciliations(
+    workspaceId: string,
+    accountId: string,
+  ): Promise<readonly ReconciliationSessionView[]>;
+  createReconciliation(
+    input: NewReconciliationInput,
+  ): Promise<ReconciliationSessionView>;
+  completeReconciliation(id: string): Promise<ReconciliationSessionView>;
+  reopenReconciliation(id: string): Promise<ReconciliationSessionView>;
+  reconciliationOffsetAccounts(
+    accountId: string,
+  ): Promise<readonly ReconciliationOffsetAccountView[]>;
+  postReconciliationAdjustment(
+    input: ReconciliationAdjustmentInput,
+  ): Promise<{ entryId: string }>;
   setOpeningBalance(input: SetOpeningBalanceInput): Promise<void>;
   createAccount(input: NewAccountInput): Promise<void>;
   updateAccount(input: UpdateAccountInput): Promise<void>;

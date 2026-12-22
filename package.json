@@ -8,7 +8,7 @@
     "dev": "pnpm run build:mobile-dependencies && pnpm --filter @expense/mobile start",
     "android": "pnpm run build:mobile-dependencies && pnpm --filter @expense/mobile android",
     "ios": "pnpm run build:mobile-dependencies && pnpm --filter @expense/mobile ios",
-    "web": "pnpm --filter @expense/mobile web",
+    "web": "pnpm run build:mobile-dependencies && pnpm --filter @expense/mobile web",
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "lint": "turbo run lint",
