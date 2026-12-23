@@ -1,6 +1,6 @@
 # 001 - Define profile contract and matching
 
-**Status:** pending
+**Status:** done
 
 Plan: [Saved CSV import profiles](../plan.md)
 

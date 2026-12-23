@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@expense/domain": "workspace:*",
+    "@expense/import-export": "workspace:*",
     "@expense/ledger": "workspace:*",
     "@expense/validation": "workspace:*"
   },

@@ -28,5 +28,16 @@ are detected during commit and shown in the completion summary; the user can cho
 or import them as new. Row-level outcomes remain in the audit. A failed batch may be retried with
 the same stable batch identity.
 
+Saved CSV profiles are workspace-scoped configuration snapshots. They store normalized header
+layout, delimiter, date and number conventions, stable column mappings, and explicit currency,
+account, category, and optional payment-mode selections; they do not contain source transaction
+rows. Profiles match by a normalized, ordered header and delimiter fingerprint. Exact matches may
+suggest configuration, while changed headers, normalized duplicate headers, and profiles from
+other workspaces are reported as non-matches. Suggestions never bypass preview or confirmation,
+and archived or unavailable references must be corrected before preview or commit.
+Profiles are durable, revisable, and archivable records. Updates and archive operations append
+operation-log metadata and survive backup/restore. Legacy snapshots without profiles remain
+restorable; schema-10 snapshots validate profile references before the database is replaced.
+
 `ImportAdapter` is the bank-format extension point. It may only propose mappings; the caller still
 confirms missing business fields. Native bank adapters and PDF/OFX/QIF are Phase 2/3 items.

@@ -13,6 +13,7 @@ import {
   calculateCashFlow,
 } from "@expense/ledger";
 import type { JournalBatch } from "@expense/ledger";
+import { createCsvImportProfile } from "@expense/import-export";
 import {
   BackupValidationError,
   canonicalJson,
@@ -315,7 +316,7 @@ function categoryRecord(
 describe("SqliteExpenseRepository", () => {
   it("migrates once and seeds exact ledger accounts, categories and payment modes", async () => {
     const data = await fixture();
-    expect(await data.repository.getSchemaVersion()).toBe(9);
+    expect(await data.repository.getSchemaVersion()).toBe(10);
     expect(data.workspace.reportingCurrency).toBe("INR");
     expect(data.cashAccount.currency).toBe("INR");
     expect(data.categories).toHaveLength(10);
@@ -329,7 +330,7 @@ describe("SqliteExpenseRepository", () => {
       expect(ledgerAccount?.currency).toBe("INR");
     }
     await data.repository.initialize();
-    expect(await data.repository.getSchemaVersion()).toBe(9);
+    expect(await data.repository.getSchemaVersion()).toBe(10);
   });
 
   it("adds refund relation schema without changing existing transactions", async () => {
@@ -347,7 +348,7 @@ describe("SqliteExpenseRepository", () => {
       clientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     });
     await upgraded.initialize();
-    expect(await upgraded.getSchemaVersion()).toBe(9);
+    expect(await upgraded.getSchemaVersion()).toBe(10);
     expect(await upgraded.getTransaction(original.transaction.id)).toEqual(original.transaction);
     expect(await upgraded.listTransactions(data.workspace.id)).toEqual([original.transaction]);
   });
@@ -365,7 +366,7 @@ describe("SqliteExpenseRepository", () => {
 
     await upgraded.initialize();
 
-    expect(await upgraded.getSchemaVersion()).toBe(9);
+    expect(await upgraded.getSchemaVersion()).toBe(10);
     expect(data.sqlite.native.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'reconciliation_sessions'",
     ).get()).toEqual({ name: "reconciliation_sessions" });
@@ -382,7 +383,7 @@ describe("SqliteExpenseRepository", () => {
       clientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     });
     await upgraded.initialize();
-    expect(await upgraded.getSchemaVersion()).toBe(9);
+    expect(await upgraded.getSchemaVersion()).toBe(10);
     expect(data.sqlite.native.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('savings_goals', 'goal_allocations', 'debt_goals')",
     ).all()).toHaveLength(3);
@@ -399,10 +400,94 @@ describe("SqliteExpenseRepository", () => {
       clientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     });
     await upgraded.initialize();
-    expect(await upgraded.getSchemaVersion()).toBe(9);
+    expect(await upgraded.getSchemaVersion()).toBe(10);
     expect(data.sqlite.native.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'transaction_receipts'",
     ).get()).toEqual({ name: "transaction_receipts" });
+  });
+
+  it("migrates schema version 9 additively to CSV import profiles", async () => {
+    const data = await fixture();
+    data.sqlite.native.exec(
+      "DROP TABLE csv_profiles; DELETE FROM schema_migrations WHERE version = 10; PRAGMA user_version = 9;",
+    );
+    const upgraded = createSqliteRepository(data.sqlite, {
+      id: ids(),
+      now: () => NOW,
+      clientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    });
+    await upgraded.initialize();
+    expect(await upgraded.getSchemaVersion()).toBe(10);
+    expect(data.sqlite.native.prepare(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'csv_profiles'",
+    ).get()).toEqual({ name: "csv_profiles" });
+  });
+
+  it("persists, updates, archives, and logs workspace CSV profiles", async () => {
+    const data = await fixture();
+    const profile = createCsvImportProfile({
+      id: "70000000-0000-4000-8000-000000000001",
+      workspaceId: data.workspace.id,
+      name: "Main bank",
+      layout: { delimiter: ",", headers: ["Date", "Description", "Amount"] },
+      configuration: {
+        dateFormat: "YYYY-MM-DD",
+        decimalSeparator: ".",
+        negativeConvention: "MINUS",
+        currency: "INR",
+        accountId: data.cashAccount.id,
+        categoryId: data.categories.find((category) => category.type === "EXPENSE")!.id,
+        paymentModeId: data.paymentModes[0]!.id,
+        columns: [
+          { sourceColumn: "Date", target: "financialDate" },
+          { sourceColumn: "Description", target: "description" },
+          { sourceColumn: "Amount", target: "amount" },
+        ],
+      },
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    const stored = await data.repository.createCsvImportProfile(profile);
+    expect(await data.repository.getCsvImportProfile(profile.id)).toEqual(stored);
+    expect(await data.repository.listCsvImportProfiles(data.workspace.id)).toEqual([stored]);
+    const updated = await data.repository.updateCsvImportProfile({ ...stored, name: "Updated bank" });
+    expect(updated.revision).toBe(2);
+    await data.repository.archiveCsvImportProfile(profile.id, NOW);
+    expect(await data.repository.listCsvImportProfiles(data.workspace.id)).toEqual([]);
+    expect((await data.repository.listCsvImportProfiles(data.workspace.id, true))[0]?.archivedAt).toBe(NOW);
+    expect((await data.repository.listOperationLog(data.workspace.id))
+      .filter((row) => row.entityType === "csv_profile")
+      .map((row) => row.operation)).toEqual(["UPSERT", "UPSERT", "ARCHIVE"]);
+  });
+
+  it("rejects cross-workspace CSV profile references", async () => {
+    const data = await fixture();
+    const other = await data.repository.createWorkspace({
+      name: "Other",
+      reportingCurrency: "INR",
+    });
+    const profile = createCsvImportProfile({
+      id: "70000000-0000-4000-8000-000000000002",
+      workspaceId: data.workspace.id,
+      name: "Wrong workspace",
+      layout: { delimiter: ",", headers: ["Date", "Amount"] },
+      configuration: {
+        dateFormat: "YYYY-MM-DD",
+        decimalSeparator: ".",
+        negativeConvention: "MINUS",
+        currency: "INR",
+        accountId: other.cashAccount.id,
+        categoryId: data.categories.find((category) => category.type === "EXPENSE")!.id,
+        columns: [
+          { sourceColumn: "Date", target: "financialDate" },
+          { sourceColumn: "Amount", target: "amount" },
+        ],
+      },
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    await expect(data.repository.createCsvImportProfile(profile)).rejects.toThrow();
+    expect(await data.repository.listCsvImportProfiles(data.workspace.id)).toEqual([]);
   });
 
   it("persists, lists, archives, and logs transaction attachment metadata", async () => {
@@ -486,7 +571,7 @@ describe("SqliteExpenseRepository", () => {
       workspaceId: data.workspace.id,
       createdAt: NOW,
       updatedAt: NOW,
-      schemaVersion: 9,
+      schemaVersion: 10,
       source: "test",
       sync: {
         revision: 0,
@@ -547,7 +632,7 @@ describe("SqliteExpenseRepository", () => {
       workspaceId: data.workspace.id,
       createdAt: NOW,
       updatedAt: NOW,
-      schemaVersion: 9,
+      schemaVersion: 10,
       source: "test",
       sync: {
         revision: 0,
@@ -2009,7 +2094,7 @@ describe("SqliteExpenseRepository", () => {
 
     const columns = await data.sqlite.getAllAsync<{ name: string }>("PRAGMA table_info(payment_modes)");
     expect(columns.map((column) => column.name)).not.toContain("code");
-    expect(await data.repository.getSchemaVersion()).toBe(9);
+    expect(await data.repository.getSchemaVersion()).toBe(10);
 
     const row = await data.sqlite.getFirstAsync<{
       id: string;

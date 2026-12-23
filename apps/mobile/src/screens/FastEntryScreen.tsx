@@ -12,6 +12,7 @@ import DateTimePicker from "@react-native-community/datetimepicker";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as Crypto from "expo-crypto";
+import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
 import {
   Alert,
@@ -492,7 +493,6 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
     setAttachmentLoading(true);
     setAttachmentError("");
     try {
-      const DocumentPicker = await import("expo-document-picker");
       const picked = await DocumentPicker.getDocumentAsync({
         type: ["application/pdf", "image/jpeg", "image/png", "image/heic", "image/heif"],
         copyToCacheDirectory: true,

@@ -13,6 +13,9 @@ import {
   parseCsv,
   suggestColumnMappings,
   validateCsvImport,
+  createCsvImportProfile,
+  matchCsvImportProfiles,
+  type CsvImportProfile,
   type ColumnMapping,
   type CsvDelimiter,
   type CsvParseResult,
@@ -36,6 +39,10 @@ import {
   importSummaryText,
   IMPORT_MAPPING_TARGETS,
   mappingTargetLabel,
+  profileLayoutIssue,
+  profileReferenceIssue,
+  profileSuggestionLabel,
+  profileUsedLabel,
   validateMappingSelections,
 } from "./guidedImport";
 
@@ -71,11 +78,35 @@ export function GuidedCsvImportScreen(): React.JSX.Element {
   >({});
   const [result, setResult] = useState<ImportCommitResult | null>(null);
   const [error, setError] = useState("");
+  const [profiles, setProfiles] = useState<readonly CsvImportProfile[]>([]);
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [profileError, setProfileError] = useState("");
+  const [profileName, setProfileName] = useState("");
+  const [selectedProfileId, setSelectedProfileId] = useState("");
+  const [profileUsedName, setProfileUsedName] = useState("");
+  const [profileConfirmation, setProfileConfirmation] = useState<"save" | "update" | "archive" | null>(null);
 
   useEffect(() => {
     void repository.entryOptions(workspaceId)
       .then(setOptions)
       .catch((cause) => setError(cause instanceof Error ? cause.message : "Could not load import options."));
+  }, [repository, workspaceId]);
+
+  const loadProfiles = async (): Promise<void> => {
+    setProfileLoading(true);
+    setProfileError("");
+    try {
+      setProfiles(await repository.listCsvImportProfiles(workspaceId, false));
+    } catch (cause) {
+      setProfileError(cause instanceof Error ? cause.message : "Could not load saved CSV profiles.");
+      setProfiles([]);
+    } finally {
+      setProfileLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (workspaceId) void loadProfiles();
   }, [repository, workspaceId]);
 
   const selectFile = async (): Promise<void> => {
@@ -101,6 +132,30 @@ export function GuidedCsvImportScreen(): React.JSX.Element {
       setCsv(parsed);
       setDelimiter(parsed.delimiter);
       setMappings(suggestColumnMappings(parsed.headers));
+      const exactMatches = matchCsvImportProfiles(profiles, workspaceId, parsed.headers, parsed.delimiter)
+        .filter((match) => match.status === "exact");
+      const suggestedProfileId = exactMatches[0]?.profileId;
+      const suggested = exactMatches.length > 0
+        ? profiles.find((profile) => profile.id === suggestedProfileId)
+        : undefined;
+      if (suggested !== undefined) {
+        const configuration = suggested.configuration;
+        setSelectedProfileId(suggested.id);
+        setProfileName(suggested.name);
+        setProfileUsedName(suggested.name);
+        setDelimiter(suggested.layout.delimiter);
+        setMappings(configuration.columns);
+        setDateFormat(configuration.dateFormat as typeof dateFormat);
+        setDecimalSeparator(configuration.decimalSeparator);
+        setNegativeConvention(configuration.negativeConvention);
+        setCurrency(configuration.currency ?? "");
+        setAccountId(configuration.accountId ?? "");
+        setCategoryId(configuration.categoryId ?? "");
+        setPaymentModeId(configuration.paymentModeId ?? "");
+      } else {
+        setSelectedProfileId("");
+        setProfileUsedName("");
+      }
       setBatchId(Crypto.randomUUID());
       setSummary(null);
       setDuplicateDecisions({});
@@ -108,6 +163,39 @@ export function GuidedCsvImportScreen(): React.JSX.Element {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not open the CSV file.");
     }
+  };
+
+  const selectProfile = (id: string): void => {
+    if (!id) {
+      setSelectedProfileId("");
+      setProfileUsedName("");
+      setProfileName("");
+      setProfileConfirmation(null);
+      return;
+    }
+    const profile = profiles.find((item) => item.id === id);
+    if (profile === undefined) return;
+    setSelectedProfileId(profile.id);
+    setProfileName(profile.name);
+    setProfileUsedName(profile.name);
+    setProfileConfirmation(null);
+    if (csv !== null) {
+      const layoutIssue = profileLayoutIssue(profile, csv, workspaceId, delimiter);
+      if (layoutIssue) {
+        setError(layoutIssue);
+        return;
+      }
+    }
+    const configuration = profile.configuration;
+    setDelimiter(profile.layout.delimiter);
+    setMappings(configuration.columns);
+    setDateFormat(configuration.dateFormat as typeof dateFormat);
+    setDecimalSeparator(configuration.decimalSeparator);
+    setNegativeConvention(configuration.negativeConvention);
+    setCurrency(configuration.currency ?? "");
+    setAccountId(configuration.accountId ?? "");
+    setCategoryId(configuration.categoryId ?? "");
+    setPaymentModeId(configuration.paymentModeId ?? "");
   };
 
   const buildConfiguration = () => ({
@@ -129,6 +217,109 @@ export function GuidedCsvImportScreen(): React.JSX.Element {
     ],
   });
 
+  const buildProfileSnapshot = (profileNameValue: string): CsvImportProfile | null => {
+    if (!csv) return null;
+    const name = profileNameValue.trim();
+    if (!name) {
+      setError("Enter a profile name before saving.");
+      return null;
+    }
+    const mappingError = validateMappingSelections({ accountId, categoryId, currency, mappings });
+    if (mappingError) {
+      setError(mappingError);
+      return null;
+    }
+    return createCsvImportProfile({
+      id: Crypto.randomUUID(),
+      workspaceId,
+      name,
+      layout: { delimiter, headers: [...csv.headers] },
+      configuration: {
+        dateFormat,
+        decimalSeparator,
+        groupingSeparator: decimalSeparator === "." ? "," : ".",
+        negativeConvention,
+        currency: currency.trim().toUpperCase(),
+        accountId,
+        categoryId,
+        ...(paymentModeId ? { paymentModeId } : {}),
+        columns: mappings,
+        constants: [
+          { target: "currency", value: currency.trim().toUpperCase() },
+          { target: "accountId", value: accountId },
+          { target: "categoryId", value: categoryId },
+          ...(paymentModeId ? [{ target: "paymentModeId" as const, value: paymentModeId }] : []),
+        ],
+      },
+    });
+  };
+
+  const saveProfile = async (): Promise<void> => {
+    setError("");
+    const snapshot = buildProfileSnapshot(profileName);
+    if (snapshot === null) return;
+    try {
+      const saved = await repository.createCsvImportProfile(snapshot);
+      setProfiles((current) => [...current, saved]);
+      setSelectedProfileId(saved.id);
+      setProfileUsedName(saved.name);
+      setProfileName(saved.name);
+      setProfileConfirmation(null);
+    } catch (cause) {
+      setProfileConfirmation(null);
+      setError(cause instanceof Error ? cause.message : "Could not save the CSV profile.");
+    }
+  };
+
+  const updateProfile = async (): Promise<void> => {
+    setError("");
+    const selected = profiles.find((profile) => profile.id === selectedProfileId);
+    if (selected === undefined) {
+      setError("Select a saved profile before updating.");
+      setProfileConfirmation(null);
+      return;
+    }
+    const snapshot = buildProfileSnapshot(profileName);
+    if (snapshot === null) return;
+    try {
+      const updated = await repository.updateCsvImportProfile({
+        ...snapshot,
+        id: selected.id,
+        createdAt: selected.createdAt,
+        updatedAt: selected.updatedAt,
+        sync: selected.sync,
+      });
+      setProfiles((current) => current.map((profile) => profile.id === updated.id ? updated : profile));
+      setSelectedProfileId(updated.id);
+      setProfileUsedName(updated.name);
+      setProfileName(updated.name);
+      setProfileConfirmation(null);
+    } catch (cause) {
+      setProfileConfirmation(null);
+      setError(cause instanceof Error ? cause.message : "Could not update the CSV profile.");
+    }
+  };
+
+  const archiveProfile = async (): Promise<void> => {
+    setError("");
+    if (!selectedProfileId) {
+      setError("Select a saved profile before archiving.");
+      setProfileConfirmation(null);
+      return;
+    }
+    try {
+      await repository.archiveCsvImportProfile(selectedProfileId);
+      setProfiles((current) => current.filter((profile) => profile.id !== selectedProfileId));
+      setSelectedProfileId("");
+      setProfileUsedName("");
+      setProfileName("");
+      setProfileConfirmation(null);
+    } catch (cause) {
+      setProfileConfirmation(null);
+      setError(cause instanceof Error ? cause.message : "Could not archive the CSV profile.");
+    }
+  };
+
   const preview = (): void => {
     setError("");
     try {
@@ -137,6 +328,15 @@ export function GuidedCsvImportScreen(): React.JSX.Element {
       const parsed = parseCsv(originalText, { delimiter });
       if (parsed.rows.length > 100)
         throw new Error("This wizard supports at most 100 source rows per batch.");
+      if (selectedProfileId) {
+        const selectedProfile = profiles.find((profile) => profile.id === selectedProfileId);
+        if (selectedProfile !== undefined) {
+          const layoutIssue = profileLayoutIssue(selectedProfile, parsed, workspaceId, delimiter);
+          if (layoutIssue) throw new Error(layoutIssue);
+          const referenceIssue = profileReferenceIssue(selectedProfile, workspaceId, options);
+          if (referenceIssue) throw new Error(referenceIssue);
+        }
+      }
       setCsv(parsed);
       const nextSummary = validateCsvImport(
         parsed,
@@ -298,6 +498,81 @@ export function GuidedCsvImportScreen(): React.JSX.Element {
               selectedId={paymentModeId}
               onSelect={setPaymentModeId}
             />
+            {profileUsedName ? <AppText variant="caption">{profileUsedLabel(profileUsedName)}</AppText> : null}
+            {profileLoading ? <AppText variant="caption">Loading saved CSV profiles…</AppText> : null}
+            {profileError ? (
+              <Card>
+                <AppText color={theme.colors.danger}>{profileError}</AppText>
+                <AppText variant="caption">Profiles are optional. Continue manually or retry profile loading.</AppText>
+                <Button label="Retry profile load" variant="secondary" onPress={() => void loadProfiles()} />
+              </Card>
+            ) : null}
+            <DropdownField
+              label="Saved CSV profile (optional)"
+              options={[
+                { id: "", name: "No profile — manual import" },
+                ...profiles.map((profile) => ({ id: profile.id, name: profile.name })),
+              ]}
+              selectedId={selectedProfileId}
+              onSelect={selectProfile}
+              emptyMessage="No saved profiles"
+            />
+            {csv && selectedProfileId ? (() => {
+              const selectedProfile = profiles.find((profile) => profile.id === selectedProfileId);
+              if (selectedProfile === undefined) return null;
+              const layoutIssue = profileLayoutIssue(selectedProfile, csv, workspaceId, delimiter);
+              const referenceIssue = profileReferenceIssue(selectedProfile, workspaceId, options);
+              if (!layoutIssue && !referenceIssue) {
+                return <AppText variant="caption">{profileSuggestionLabel(selectedProfile.name)}</AppText>;
+              }
+              return (
+                <AppText variant="caption" color={theme.colors.danger}>
+                  {layoutIssue ?? referenceIssue}
+                </AppText>
+              );
+            })() : null}
+            <Field
+              label="Profile name"
+              value={profileName}
+              onChangeText={setProfileName}
+              placeholder="Optional name for saving"
+            />
+            {profileConfirmation === null ? (
+              <Row>
+                <Button label="Save as profile" variant="secondary" onPress={() => setProfileConfirmation("save")} />
+                {selectedProfileId ? (
+                  <>
+                    <Button label="Update profile" variant="secondary" onPress={() => setProfileConfirmation("update")} />
+                    <Button label="Archive profile" variant="secondary" onPress={() => setProfileConfirmation("archive")} />
+                  </>
+                ) : null}
+              </Row>
+            ) : (
+              <Card>
+                <AppText variant="heading">
+                  {profileConfirmation === "save"
+                    ? "Confirm save profile?"
+                    : profileConfirmation === "update"
+                      ? "Confirm update profile?"
+                      : "Confirm archive profile?"}
+                </AppText>
+                <AppText variant="caption">
+                  {profileConfirmation === "archive"
+                    ? "The profile will be archived and no longer suggested."
+                    : "The profile snapshot will use the current layout and explicit selections."}
+                </AppText>
+                <Row>
+                  <Button label="Cancel" variant="secondary" onPress={() => setProfileConfirmation(null)} />
+                  {profileConfirmation === "save" ? (
+                    <Button label="Save profile" onPress={() => void saveProfile()} />
+                  ) : profileConfirmation === "update" ? (
+                    <Button label="Update profile" onPress={() => void updateProfile()} />
+                  ) : (
+                    <Button label="Archive profile" onPress={() => void archiveProfile()} />
+                  )}
+                </Row>
+              </Card>
+            )}
             <Button label="Validate rows" onPress={preview} />
           </Card>
         ) : null}

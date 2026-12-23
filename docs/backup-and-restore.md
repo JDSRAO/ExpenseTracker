@@ -3,7 +3,7 @@
 MVP backups are clearly labeled **unencrypted JSON snapshots**. Snapshot format version 1 records
 the database schema version and UTC creation time, and includes workspaces, accounts, credit cards,
 categories, payment modes, savings and debt goals, goal allocations, transactions, refund relations,
-journal batches and entries, the operation log, and import audit collections. The goal collections
+journal batches and entries, CSV profiles, the operation log, and import audit collections. The goal collections
 are absent in older snapshots and require snapshot schema version 8 or newer. The import audit
 collections may be absent in older snapshots.
 
@@ -15,6 +15,10 @@ shape and checksum contract; it is not interchangeable with repository snapshots
 Repository snapshot contents include schema-version-9 `attachments` metadata so active and archived
 receipt relationships are retained. Binary receipt files remain outside the JSON snapshot and are
 included only by the versioned media container defined below.
+Schema-version-10 snapshots also include active and archived `csvProfiles` metadata. Older JSON
+snapshots remain valid when `csvProfiles` is absent; restoration adds no profiles unless the
+collection is present. Profile records require supported workspace, account, category, and
+payment-mode references, and restore rejects cross-workspace or malformed profiles before replacement.
 
 Restore validates the checksum, supported schema version, record shape, IDs, timestamps,
 relationships (including refund relations), and balanced journal batches before starting

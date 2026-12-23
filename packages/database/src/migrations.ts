@@ -377,6 +377,78 @@ BEGIN
 END;
 `,
   },
+  {
+    version: 10,
+    name: "add-csv-import-profiles",
+    sql: `
+CREATE TABLE IF NOT EXISTS csv_profiles (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  revision INTEGER NOT NULL CHECK (revision >= 1),
+  layout_fingerprint TEXT NOT NULL,
+  archived_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id)
+);
+CREATE INDEX IF NOT EXISTS csv_profiles_workspace_idx
+  ON csv_profiles(workspace_id, archived_at, name);
+CREATE INDEX IF NOT EXISTS csv_profiles_layout_idx
+  ON csv_profiles(workspace_id, layout_fingerprint);
+CREATE TRIGGER IF NOT EXISTS csv_profiles_workspace_match_insert
+BEFORE INSERT ON csv_profiles
+BEGIN
+  SELECT RAISE(ABORT, 'CSV profile account must match its workspace')
+  WHERE json_extract(NEW.payload, '$.configuration.accountId') IS NOT NULL
+    AND NOT EXISTS (
+      SELECT 1 FROM accounts
+      WHERE accounts.id = json_extract(NEW.payload, '$.configuration.accountId')
+        AND accounts.workspace_id = NEW.workspace_id
+    );
+  SELECT RAISE(ABORT, 'CSV profile category must match its workspace')
+  WHERE json_extract(NEW.payload, '$.configuration.categoryId') IS NOT NULL
+    AND NOT EXISTS (
+      SELECT 1 FROM categories
+      WHERE categories.id = json_extract(NEW.payload, '$.configuration.categoryId')
+        AND categories.workspace_id = NEW.workspace_id
+    );
+  SELECT RAISE(ABORT, 'CSV profile payment mode must match its workspace')
+  WHERE json_extract(NEW.payload, '$.configuration.paymentModeId') IS NOT NULL
+    AND NOT EXISTS (
+      SELECT 1 FROM payment_modes
+      WHERE payment_modes.id = json_extract(NEW.payload, '$.configuration.paymentModeId')
+        AND payment_modes.workspace_id = NEW.workspace_id
+    );
+END;
+CREATE TRIGGER IF NOT EXISTS csv_profiles_workspace_match_update
+BEFORE UPDATE ON csv_profiles
+BEGIN
+  SELECT RAISE(ABORT, 'CSV profile account must match its workspace')
+  WHERE json_extract(NEW.payload, '$.configuration.accountId') IS NOT NULL
+    AND NOT EXISTS (
+      SELECT 1 FROM accounts
+      WHERE accounts.id = json_extract(NEW.payload, '$.configuration.accountId')
+        AND accounts.workspace_id = NEW.workspace_id
+    );
+  SELECT RAISE(ABORT, 'CSV profile category must match its workspace')
+  WHERE json_extract(NEW.payload, '$.configuration.categoryId') IS NOT NULL
+    AND NOT EXISTS (
+      SELECT 1 FROM categories
+      WHERE categories.id = json_extract(NEW.payload, '$.configuration.categoryId')
+        AND categories.workspace_id = NEW.workspace_id
+    );
+  SELECT RAISE(ABORT, 'CSV profile payment mode must match its workspace')
+  WHERE json_extract(NEW.payload, '$.configuration.paymentModeId') IS NOT NULL
+    AND NOT EXISTS (
+      SELECT 1 FROM payment_modes
+      WHERE payment_modes.id = json_extract(NEW.payload, '$.configuration.paymentModeId')
+        AND payment_modes.workspace_id = NEW.workspace_id
+    );
+END;
+`,
+  },
 ] as const;
 export const CURRENT_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]?.version ?? 0;
 

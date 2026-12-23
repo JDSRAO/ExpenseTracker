@@ -13,6 +13,7 @@ import type {
   Workspace,
 } from "@expense/domain";
 import type { AccountBalance, JournalBatch, JournalEntry } from "@expense/ledger";
+import type { CsvImportProfile } from "@expense/import-export";
 
 export type SqliteValue = string | number | null;
 export type SqliteRow = Readonly<Record<string, SqliteValue>>;
@@ -188,6 +189,7 @@ export interface BackupContents {
   readonly refundRelations?: readonly RefundRelation[];
   readonly reconciliations?: readonly Reconciliation[];
   readonly attachments?: readonly TransactionAttachment[];
+  readonly csvProfiles?: readonly CsvImportProfile[];
 }
 
 export interface BackupSnapshot {
@@ -283,6 +285,16 @@ export interface ExpenseRepository {
   getTransactionAttachment(id: string): Promise<TransactionAttachment | null>;
   listTransactionAttachments(transactionId: string, includeArchived?: boolean): Promise<readonly TransactionAttachment[]>;
   archiveTransactionAttachment(id: string, archivedAt?: string): Promise<void>;
+  createCsvImportProfile(profile: CsvImportProfile): Promise<CsvImportProfile>;
+  getCsvImportProfile(id: string): Promise<CsvImportProfile | null>;
+  listCsvImportProfiles(workspaceId: string, includeArchived?: boolean): Promise<readonly CsvImportProfile[]>;
+  updateCsvImportProfile(profile: CsvImportProfile): Promise<CsvImportProfile>;
+  archiveCsvImportProfile(id: string, archivedAt?: string): Promise<void>;
+  createCsvProfile(profile: CsvImportProfile): Promise<CsvImportProfile>;
+  getCsvProfile(id: string): Promise<CsvImportProfile | null>;
+  listCsvProfiles(workspaceId: string, includeArchived?: boolean): Promise<readonly CsvImportProfile[]>;
+  updateCsvProfile(profile: CsvImportProfile): Promise<CsvImportProfile>;
+  archiveCsvProfile(id: string, archivedAt?: string): Promise<void>;
 
   createSavingsGoal(goal: SavingsGoal): Promise<SavingsGoal>;
   getSavingsGoal(id: string): Promise<SavingsGoal | null>;

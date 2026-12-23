@@ -1,6 +1,6 @@
 # MVP roadmap and implementation status
 
-**Live status:** 13 completed / 17 planned
+**Live status:** 14 completed / 16 planned
 
 This is the canonical MVP roadmap and implementation-status index. Update it whenever a plan moves
 between `planned`, `in progress`, `completed`, or `archived`, and whenever an implemented feature
@@ -45,7 +45,7 @@ control.
 | XLSX/PDF export | planned |
 | Bank-specific import adapters | planned |
 | Repeat past transaction | planned |
-| Saved CSV import profiles | planned |
+| Saved CSV import profiles | implemented |
 | Transaction receipt attachments | implemented |
 | On-device privacy controls | planned |
 | Savings allocations and debt goals | implemented |
@@ -99,19 +99,19 @@ its plan document and archive status say so.
 | Core workflow | Basic card purchases and repayments | Completed | [Account management](copilot_plans/completed/account-management/plan.md) | [plan](copilot_plans/completed/basic-card-purchase-repayment/plan.md) |
 | Core workflow | Guided CSV import | Completed | [Account management](copilot_plans/completed/account-management/plan.md), [Category management](copilot_plans/completed/category-management/plan.md); import commit contract | [plan](copilot_plans/completed/guided-csv-import/plan.md) |
 | Core workflow | Local backup and restore | Completed | None; extend coverage for each new durable entity | [plan](copilot_plans/completed/backup-restore-workflow/plan.md) |
+| Core workflow | Repeat past transactions | Planned | Existing income/expense detail and Fast Entry; no schema change | [plan](copilot_plans/completed/repeat-transactions/plan.md) |
+| Core workflow | Saved CSV import profiles | Completed | [Guided CSV import](copilot_plans/completed/guided-csv-import/plan.md); extend local backup coverage | [plan](copilot_plans/completed/csv-import-profiles/plan.md) |
+| Core workflow | Transaction receipt attachments | Completed | Camera/photo/PDF receipts can be staged in Fast Entry and attached after save, or added later in transaction detail; media-aware backup/restore | [plan](copilot_plans/completed/transaction-receipts/plan.md) |
 | Ledger workflow | Refunds and corrections | Completed | Transaction history; [Split transactions](copilot_plans/completed/split-transactions/plan.md) for split refunds | [plan](copilot_plans/completed/refunds-corrections/plan.md) |
 | Ledger workflow | Reconciliation | Completed | [Account management](copilot_plans/completed/account-management/plan.md); ledger-derived account activity | [plan](copilot_plans/completed/reconciliation/plan.md) |
 | Ledger workflow | Recurring transactions | Planned | Approved recurrence behavior | [plan](copilot_plans/new/recurring-transactions/plan.md) |
 | Ledger workflow | Budget workflows | Planned | [Category management](copilot_plans/completed/category-management/plan.md), [Split transactions](copilot_plans/completed/split-transactions/plan.md), and [Refunds and corrections](copilot_plans/completed/refunds-corrections/plan.md) semantics | [plan](copilot_plans/new/budget-workflows/plan.md) |
 | Ledger workflow | Credit-card statements and reminders | Planned | [Basic card purchases and repayments](copilot_plans/completed/basic-card-purchase-repayment/plan.md); approved statement/reminder policy | [plan](copilot_plans/new/credit-card-statements-reminders/plan.md) |
+| Ledger workflow | Savings allocations and debt goals | Completed | [Account management](copilot_plans/completed/account-management/plan.md), [basic card purchases and repayments](copilot_plans/completed/basic-card-purchase-repayment/plan.md); extend backup coverage | [plan](copilot_plans/completed/savings-debt-goals/plan.md) |
 | Reports and export | Advanced reports and dashboard | Planned | Relevant ledger workflow plans; reporting service contracts | [plan](copilot_plans/new/advanced-reports-dashboard/plan.md) |
 | Reports and export | XLSX/PDF export | Planned | Stable report contract; offline-compatible library/format decision | [plan](copilot_plans/new/xlsx-pdf-export/plan.md) |
 | Reports and export | Bank-specific import adapters | Planned | [Guided CSV import](copilot_plans/completed/guided-csv-import/plan.md); approved format list | [plan](copilot_plans/new/bank-import-adapters/plan.md) |
-| Core workflow | Repeat past transactions | Planned | Existing income/expense detail and Fast Entry; no schema change | [plan](copilot_plans/completed/repeat-transactions/plan.md) |
-| Core workflow | Saved CSV import profiles | Planned | [Guided CSV import](copilot_plans/completed/guided-csv-import/plan.md); extend local backup coverage | [plan](copilot_plans/new/csv-import-profiles/plan.md) |
-| Core workflow | Transaction receipt attachments | Completed | Camera/photo/PDF receipts can be staged in Fast Entry and attached after save, or added later in transaction detail; media-aware backup/restore | [plan](copilot_plans/completed/transaction-receipts/plan.md) |
 | Cloud and devices | On-device privacy controls | Planned | Platform authentication and lifecycle decision; independent of cloud authentication | [plan](copilot_plans/new/local-privacy-controls/plan.md) |
-| Ledger workflow | Savings allocations and debt goals | Completed | [Account management](copilot_plans/completed/account-management/plan.md), [basic card purchases and repayments](copilot_plans/completed/basic-card-purchase-repayment/plan.md); extend backup coverage | [plan](copilot_plans/completed/savings-debt-goals/plan.md) |
 | Cloud and devices | Authentication | Planned | Approved identity provider and local-data ownership/recovery decision | [plan](copilot_plans/new/authentication/plan.md) |
 | Cloud and devices | Cloud synchronization | Planned | [Durable local sync queue](copilot_plans/completed/durable-local-sync-queue/plan.md); provider/protocol decision and conflict contract | [plan](copilot_plans/new/cloud-synchronization/plan.md) |
 | Cloud and devices | Conflict-resolution UX | Planned | [Cloud synchronization](copilot_plans/new/cloud-synchronization/plan.md); adapter responses | [plan](copilot_plans/new/conflict-resolution-ux/plan.md) |

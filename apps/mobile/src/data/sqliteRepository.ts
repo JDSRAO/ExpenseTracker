@@ -29,6 +29,7 @@ import {
   createImportCommitRequest,
   exportCsv,
   validateCsvImport,
+  type CsvImportProfile,
   type CsvImportConfiguration,
   type CsvParseResult,
   type ImportAuditContext,
@@ -2907,6 +2908,29 @@ export class SqliteFinanceRepository implements FinanceRepository {
         : ("available" as const),
       highlights: highlights(report),
     }));
+  }
+
+  async createCsvImportProfile(profile: CsvImportProfile): Promise<CsvImportProfile> {
+    const repository = await this.expenseRepository();
+    return repository.createCsvImportProfile(profile);
+  }
+
+  async listCsvImportProfiles(
+    workspaceId: string,
+    includeArchived = false,
+  ): Promise<readonly CsvImportProfile[]> {
+    const repository = await this.expenseRepository();
+    return repository.listCsvImportProfiles(workspaceId, includeArchived);
+  }
+
+  async updateCsvImportProfile(profile: CsvImportProfile): Promise<CsvImportProfile> {
+    const repository = await this.expenseRepository();
+    return repository.updateCsvImportProfile(profile);
+  }
+
+  async archiveCsvImportProfile(id: string, archivedAt?: string): Promise<void> {
+    const repository = await this.expenseRepository();
+    await repository.archiveCsvImportProfile(id, archivedAt);
   }
 
   async commitCsvImport(input: {

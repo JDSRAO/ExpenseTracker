@@ -10,6 +10,7 @@ import type {
 import type { JournalEntry } from "@expense/ledger";
 import type {
   CsvImportConfiguration,
+  CsvImportProfile,
   CsvParseResult,
   ImportValidationSummary,
   ImportAuditContext,
@@ -626,6 +627,10 @@ export type FinanceRepository = {
   archivePaymentMode(id: string): Promise<void>;
   reports(workspaceId: string): Promise<readonly ReportView[]>;
   exportTransactionsCsv(workspaceId: string): Promise<string>;
+  createCsvImportProfile(profile: CsvImportProfile): Promise<CsvImportProfile>;
+  listCsvImportProfiles(workspaceId: string, includeArchived?: boolean): Promise<readonly CsvImportProfile[]>;
+  updateCsvImportProfile(profile: CsvImportProfile): Promise<CsvImportProfile>;
+  archiveCsvImportProfile(id: string, archivedAt?: string): Promise<void>;
   commitCsvImport(input: {
     readonly csv: CsvParseResult;
     readonly summary: ImportValidationSummary;

@@ -59,6 +59,13 @@ state and UTC timestamps are persisted without changing transaction or journal p
 SHA-256 checksum, and original file name. Cross-workspace links are rejected at validation and
 SQLite trigger boundaries. Metadata UPSERT/ARCHIVE changes append operation-log records.
 
+Schema version 10 adds workspace-scoped `csv_profiles`. A profile stores normalized header layout,
+delimiter, mapping/convention configuration, stable account/category/payment-mode references,
+revision, UTC timestamps, archive state, and durable sync metadata. Cross-workspace account,
+category, and payment-mode references are rejected by validation and SQLite triggers. Profile
+UPSERT/ARCHIVE changes append operation-log records; archiving preserves historical profile
+identity and does not change import batches or posted journals.
+
 Financial operations insert a transaction and all its journals/postings inside one
 `withTransactionAsync` scope. Triggers reject posting updates/deletes after insertion. Corrections
 use additional rows. The database contains the complete migration history and never auto-resets.

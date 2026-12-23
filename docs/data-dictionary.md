@@ -26,6 +26,7 @@ UTC ISO 8601. IDs are locally generated UUID v4 strings.
 | import_batch/import_row | stable source IDs, mapping, fingerprint, validation, outcome, retry/last-error status, journal/transaction references and idempotency key |
 | operation_log | append-only local change feed, dependency, tombstone, retry/block state, status (`ready`/`retry`/`blocked`), attempt count, retry-after timestamp, last error |
 | transaction_receipt/attachment | stable attachment ID, workspace and transaction relationship, descriptive file name, supported MIME type, byte length (25 MiB maximum), `sha256:` checksum, safe relative `media/<id>` key, UTC create/update/archive timestamps, archive state; no transient picker URI is persisted |
+| csv_profile | stable workspace-scoped profile ID, normalized ordered headers and delimiter fingerprint, explicit date/number conventions and stable column mappings, explicitly selected currency/account/category/payment mode, revision, UTC timestamps, archive state, sync metadata; raw source rows and inferred references are excluded |
 
 Money fields do not use `REAL`, `FLOAT`, or decimal text as a calculation source. SQLite integer
 minor units and exact rate numerator/denominator are authoritative.

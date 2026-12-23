@@ -1,6 +1,6 @@
 # 002 - Persist profiles and extend backup
 
-**Status:** pending
+**Status:** done
 
 Plan: [Saved CSV import profiles](../plan.md)
 

@@ -1,4 +1,4 @@
-import type { Money } from "@expense/domain";
+import type { DurableRecord, Money, SyncMetadata } from "@expense/domain";
 import { assertFinancialDate, currencyScale, isCurrencyCode } from "@expense/validation";
 
 export type CsvDelimiter = "," | ";" | "\t" | "|";
@@ -206,6 +206,63 @@ export interface CsvImportConfiguration {
   readonly constants?: readonly ConstantMapping[];
 }
 
+export interface CsvProfileLayout {
+  readonly delimiter: CsvDelimiter;
+  readonly headers: readonly string[];
+}
+
+export type CsvImportProfileLayout = CsvProfileLayout;
+
+export type CsvImportProfileConfiguration = Omit<CsvImportConfiguration, "batchId">;
+
+export interface CsvImportProfile extends DurableRecord {
+  readonly name: string;
+  readonly revision: number;
+  readonly layout: CsvProfileLayout;
+  readonly layoutFingerprint: string;
+  readonly configuration: CsvImportProfileConfiguration;
+}
+
+export type CsvProfileMatchStatus =
+  | "exact"
+  | "changed"
+  | "duplicate"
+  | "workspace";
+
+export interface CsvProfileMatch {
+  readonly profileId: string;
+  readonly status: CsvProfileMatchStatus;
+  readonly layoutFingerprint: string;
+  readonly reason: string;
+}
+
+export interface CsvProfileReference {
+  readonly id: string;
+  readonly workspaceId?: string;
+  readonly active?: boolean;
+  readonly archivedAt?: string;
+}
+
+export interface CsvProfileReferenceContext {
+  readonly workspaceId: string;
+  readonly accounts?: readonly CsvProfileReference[];
+  readonly categories?: readonly CsvProfileReference[];
+  readonly paymentModes?: readonly CsvProfileReference[];
+  readonly accountIds?: readonly string[];
+  readonly categoryIds?: readonly string[];
+  readonly paymentModeIds?: readonly string[];
+  readonly currencyCodes?: readonly string[];
+  readonly availableAccountIds?: readonly string[];
+  readonly availableCategoryIds?: readonly string[];
+  readonly availablePaymentModeIds?: readonly string[];
+  readonly availableCurrencyCodes?: readonly string[];
+}
+
+export interface CsvProfileValidationResult {
+  readonly valid: boolean;
+  readonly issues: readonly string[];
+}
+
 export interface ImportAuditContext {
   readonly workspaceId: string;
   readonly clientId: string;
@@ -371,6 +428,357 @@ function stableHash(value: string): string {
   }
   return `${left.toString(16).padStart(16, "0")}${right.toString(16).padStart(16, "0")}`;
 }
+
+export function normalizeCsvProfileHeader(header: string): string {
+  return header.normalize("NFKC").trim()
+    .replaceAll(/[\u005f\u002d\u002e]+/g, " ")
+    .replaceAll(/\s+/g, " ")
+    .trim()
+    .toLocaleLowerCase("en-US");
+}
+
+export function normalizeCsvProfileHeaders(headers: readonly string[]): readonly string[] {
+  return headers.map(normalizeCsvProfileHeader);
+}
+
+export function createCsvProfileLayoutFingerprint(
+  headers: readonly string[],
+  delimiter: CsvDelimiter,
+): string {
+  if (headers.length === 0) throw new Error("CSV profile headers are required");
+  const normalizedHeaders = normalizeCsvProfileHeaders(headers);
+  if (normalizedHeaders.some((header) => header.length === 0)) {
+    throw new Error("CSV profile headers must not be empty");
+  }
+  if (new Set(normalizedHeaders).size !== normalizedHeaders.length) {
+    throw new Error("Normalized CSV profile header names must be unique");
+  }
+  return stableHash(JSON.stringify(["csv-layout-v1", delimiter, normalizedHeaders]));
+}
+
+export const createCsvLayoutFingerprint = createCsvProfileLayoutFingerprint;
+
+export function createCsvImportProfile(input: {
+  readonly id: string;
+  readonly workspaceId: string;
+  readonly name: string;
+  readonly layout: CsvProfileLayout;
+  readonly configuration: CsvImportProfileConfiguration;
+  readonly revision?: number;
+  readonly createdAt?: string;
+  readonly updatedAt?: string;
+  readonly layoutFingerprint?: string;
+  readonly schemaVersion?: number;
+  readonly source?: string;
+  readonly correlationId?: string;
+  readonly sync?: SyncMetadata;
+  readonly archivedAt?: string;
+}): CsvImportProfile {
+  if (!input.id.trim()) throw new Error("CSV profile id is required");
+  if (!input.workspaceId.trim()) throw new Error("CSV profile workspaceId is required");
+  if (!input.name.trim()) throw new Error("CSV profile name is required");
+  if (input.layout.headers.length === 0) throw new Error("CSV profile headers are required");
+  const layoutFingerprint = input.layoutFingerprint ??
+    createCsvProfileLayoutFingerprint(input.layout.headers, input.layout.delimiter);
+  const now = "1970-01-01T00:00:00.000Z";
+  const revision = input.revision ?? 1;
+  const timestamp = input.createdAt ?? now;
+  const sync: SyncMetadata = input.sync ?? {
+    revision,
+    originClientId: "local",
+    updatedByClientId: "local",
+    changeId: input.id,
+    status: "local-only",
+    dependsOnChangeIds: [],
+  };
+  return {
+    id: input.id,
+    workspaceId: input.workspaceId,
+    name: input.name,
+    revision,
+    createdAt: timestamp,
+    updatedAt: input.updatedAt ?? timestamp,
+    schemaVersion: input.schemaVersion ?? 1,
+    source: input.source ?? "local",
+    ...(input.correlationId === undefined ? {} : { correlationId: input.correlationId }),
+    sync,
+    ...(input.archivedAt === undefined ? {} : { archivedAt: input.archivedAt }),
+    layout: {
+      delimiter: input.layout.delimiter,
+      headers: [...input.layout.headers],
+    },
+    layoutFingerprint,
+    configuration: {
+      dateFormat: input.configuration.dateFormat,
+      decimalSeparator: input.configuration.decimalSeparator,
+      ...(input.configuration.groupingSeparator === undefined
+        ? {} : { groupingSeparator: input.configuration.groupingSeparator }),
+      negativeConvention: input.configuration.negativeConvention,
+      ...(input.configuration.currency === undefined ? {} : { currency: input.configuration.currency }),
+      ...(input.configuration.accountId === undefined ? {} : { accountId: input.configuration.accountId }),
+      ...(input.configuration.categoryId === undefined ? {} : { categoryId: input.configuration.categoryId }),
+      ...(input.configuration.paymentModeId === undefined
+        ? {} : { paymentModeId: input.configuration.paymentModeId }),
+      columns: [...input.configuration.columns],
+      ...(input.configuration.constants === undefined
+        ? {} : { constants: [...input.configuration.constants] }),
+    },
+  };
+}
+
+export const createCsvProfile = createCsvImportProfile;
+export const createCsvProfileFingerprint = createCsvProfileLayoutFingerprint;
+
+export function csvProfileToImportConfiguration(
+  profile: CsvImportProfile,
+  batchId: string,
+): CsvImportConfiguration {
+  if (!batchId.trim()) throw new Error("Import batchId is required");
+  return {
+    batchId,
+    dateFormat: profile.configuration.dateFormat,
+    decimalSeparator: profile.configuration.decimalSeparator,
+    ...(profile.configuration.groupingSeparator === undefined
+      ? {} : { groupingSeparator: profile.configuration.groupingSeparator }),
+    negativeConvention: profile.configuration.negativeConvention,
+    ...(profile.configuration.currency === undefined ? {} : { currency: profile.configuration.currency }),
+    ...(profile.configuration.accountId === undefined ? {} : { accountId: profile.configuration.accountId }),
+    ...(profile.configuration.categoryId === undefined ? {} : { categoryId: profile.configuration.categoryId }),
+    ...(profile.configuration.paymentModeId === undefined
+      ? {} : { paymentModeId: profile.configuration.paymentModeId }),
+    columns: [...profile.configuration.columns],
+    ...(profile.configuration.constants === undefined
+      ? {} : { constants: [...profile.configuration.constants] }),
+  };
+}
+
+export const profileToCsvImportConfiguration = csvProfileToImportConfiguration;
+
+export function matchCsvImportProfile(
+  profile: CsvImportProfile,
+  workspaceIdOrCsv: string | CsvParseResult,
+  headersOrWorkspaceId?: readonly string[] | string,
+  delimiter?: CsvDelimiter,
+): CsvProfileMatch {
+  let workspaceId: string;
+  let headers: readonly string[];
+  let layoutDelimiter: CsvDelimiter;
+  if (typeof workspaceIdOrCsv === "string") {
+    workspaceId = workspaceIdOrCsv;
+    if (!Array.isArray(headersOrWorkspaceId)) {
+      throw new Error("CSV profile headers are required");
+    }
+    headers = headersOrWorkspaceId;
+    layoutDelimiter = delimiter ?? profile.layout.delimiter;
+  } else {
+    workspaceId = typeof headersOrWorkspaceId === "string"
+      ? headersOrWorkspaceId
+      : profile.workspaceId;
+    headers = workspaceIdOrCsv.headers;
+    layoutDelimiter = workspaceIdOrCsv.delimiter;
+  }
+  if (profile.workspaceId !== workspaceId) {
+    return {
+      profileId: profile.id,
+      status: "workspace",
+      layoutFingerprint: profile.layoutFingerprint,
+      reason: "CSV profile belongs to a different workspace",
+    };
+  }
+  const normalized = normalizeCsvProfileHeaders(headers);
+  if (normalized.some((header) => header.length === 0) || new Set(normalized).size !== normalized.length) {
+    let fingerprint = "";
+    try {
+      fingerprint = createCsvProfileLayoutFingerprint(headers, layoutDelimiter);
+    } catch {
+      fingerprint = stableHash(JSON.stringify(["csv-layout-v1", layoutDelimiter, normalized]));
+    }
+    return {
+      profileId: profile.id,
+      status: "duplicate",
+      layoutFingerprint: fingerprint,
+      reason: "CSV headers are duplicated after normalization",
+    };
+  }
+  const fingerprint = createCsvProfileLayoutFingerprint(headers, layoutDelimiter);
+  if (fingerprint === profile.layoutFingerprint) {
+    return {
+      profileId: profile.id,
+      status: "exact",
+      layoutFingerprint: fingerprint,
+      reason: "Normalized headers and delimiter match",
+    };
+  }
+  return {
+    profileId: profile.id,
+    status: "changed",
+    layoutFingerprint: fingerprint,
+    reason: "Normalized headers or delimiter differ",
+  };
+}
+
+export function matchCsvImportProfiles(
+  profiles: readonly CsvImportProfile[],
+  workspaceId: string,
+  headers: readonly string[],
+  delimiter: CsvDelimiter,
+): readonly CsvProfileMatch[] {
+  return profiles.map((profile) => matchCsvImportProfile(profile, workspaceId, headers, delimiter));
+}
+
+export const matchCsvProfile = matchCsvImportProfile;
+
+export interface CsvProfileSuggestion {
+  readonly kind: "suggestion";
+  readonly profileId: string;
+  readonly status: "exact" | "changed";
+  readonly match: CsvProfileMatch;
+  readonly configuration: CsvImportProfileConfiguration;
+}
+
+export function suggestCsvImportProfile(
+  profile: CsvImportProfile,
+  workspaceIdOrCsv: string | CsvParseResult,
+  headersOrWorkspaceId?: readonly string[] | string,
+  delimiter?: CsvDelimiter,
+): CsvProfileSuggestion | undefined {
+  const match = matchCsvImportProfile(
+    profile,
+    workspaceIdOrCsv,
+    headersOrWorkspaceId,
+    delimiter,
+  );
+  if (match.status !== "exact" && match.status !== "changed") return undefined;
+  if (match.status === "changed") return undefined;
+  return {
+    kind: "suggestion",
+    profileId: profile.id,
+    status: "exact",
+    match,
+    configuration: {
+      dateFormat: profile.configuration.dateFormat,
+      decimalSeparator: profile.configuration.decimalSeparator,
+      ...(profile.configuration.groupingSeparator === undefined
+        ? {} : { groupingSeparator: profile.configuration.groupingSeparator }),
+      negativeConvention: profile.configuration.negativeConvention,
+      ...(profile.configuration.currency === undefined ? {} : { currency: profile.configuration.currency }),
+      ...(profile.configuration.accountId === undefined ? {} : { accountId: profile.configuration.accountId }),
+      ...(profile.configuration.categoryId === undefined ? {} : { categoryId: profile.configuration.categoryId }),
+      ...(profile.configuration.paymentModeId === undefined
+        ? {} : { paymentModeId: profile.configuration.paymentModeId }),
+      columns: [...profile.configuration.columns],
+      ...(profile.configuration.constants === undefined
+        ? {} : { constants: [...profile.configuration.constants] }),
+    },
+  };
+}
+
+export const suggestCsvProfileConfiguration = suggestCsvImportProfile;
+
+function profileReferenceAvailable(
+  id: string,
+  contextIds: readonly string[] | undefined,
+  references: readonly CsvProfileReference[] | undefined,
+  contextWorkspaceId: string,
+  profileWorkspaceId: string,
+): boolean {
+  if (contextIds !== undefined && !contextIds.includes(id)) return false;
+  if (references === undefined) return true;
+  const reference = references.find((item) => item.id === id);
+  if (reference === undefined) return false;
+  if (reference.workspaceId !== undefined &&
+    reference.workspaceId !== profileWorkspaceId) return false;
+  if (reference.workspaceId !== undefined &&
+    reference.workspaceId !== contextWorkspaceId) return false;
+  return reference.active !== false &&
+    reference.archivedAt === undefined;
+}
+
+export function validateCsvImportProfile(
+  profile: CsvImportProfile,
+  context?: CsvProfileReferenceContext,
+): CsvProfileValidationResult {
+  const issues: string[] = [];
+  if (!profile.id.trim()) issues.push("CSV profile id is required");
+  if (!profile.workspaceId.trim()) issues.push("CSV profile workspaceId is required");
+  if (!profile.name.trim()) issues.push("CSV profile name is required");
+  if (!Number.isSafeInteger(profile.revision) || profile.revision < 1) {
+    issues.push("CSV profile revision must be a positive safe integer");
+  }
+  if (profile.layout.headers.length === 0) issues.push("CSV profile headers are required");
+  try {
+    const expected = createCsvProfileLayoutFingerprint(profile.layout.headers, profile.layout.delimiter);
+    if (expected !== profile.layoutFingerprint) issues.push("CSV profile layout fingerprint mismatch");
+  } catch (error) {
+    issues.push(error instanceof Error ? error.message : "Invalid CSV profile layout");
+  }
+  const configuration = profile.configuration;
+  const format = configuration.dateFormat;
+  const requiredTokens = ["YYYY", "MM", "DD"];
+  if (requiredTokens.some((token) => format.split(token).length !== 2)) {
+    issues.push("Date format must contain YYYY, MM, and DD exactly once");
+  }
+  if (![".", ","].includes(configuration.decimalSeparator)) {
+    issues.push("Decimal separator is not supported");
+  }
+  if (!["MINUS", "PARENTHESES"].includes(configuration.negativeConvention)) {
+    issues.push("Negative convention is not supported");
+  }
+  if (!configuration.currency?.trim()) {
+    issues.push("Profile currency must be explicitly selected");
+  } else if (!isCurrencyCode(configuration.currency.trim().toUpperCase())) {
+    issues.push("Profile currency is not supported");
+  }
+  if (!configuration.accountId?.trim()) issues.push("Profile account must be explicitly selected");
+  if (!configuration.categoryId?.trim()) issues.push("Profile category must be explicitly selected");
+  for (const target of ["accountId", "categoryId", "paymentModeId", "currency"] as const) {
+    if (configuration.columns.some((column) => column.target === target)) {
+      issues.push(`Profile ${target} must be an explicit stable reference, not a source column`);
+    }
+  }
+  if (configuration.constants?.some((constant) => {
+    return ["accountId", "categoryId", "paymentModeId", "currency"].includes(constant.target) &&
+      constant.value.trim().length === 0;
+  })) issues.push("Profile reference constants must not be empty");
+
+  if (context !== undefined) {
+    if (context.workspaceId !== profile.workspaceId) {
+      issues.push("CSV profile belongs to a different workspace");
+    }
+    if (configuration.accountId &&
+      !profileReferenceAvailable(
+        configuration.accountId,
+        context.accountIds ?? context.availableAccountIds,
+        context.accounts,
+        context.workspaceId,
+        profile.workspaceId,
+      )) issues.push("Profile account is unavailable or belongs to another workspace");
+    if (configuration.categoryId &&
+      !profileReferenceAvailable(
+        configuration.categoryId,
+        context.categoryIds ?? context.availableCategoryIds,
+        context.categories,
+        context.workspaceId,
+        profile.workspaceId,
+      )) issues.push("Profile category is unavailable or belongs to another workspace");
+    if (configuration.paymentModeId &&
+      !profileReferenceAvailable(
+        configuration.paymentModeId,
+        context.paymentModeIds ?? context.availablePaymentModeIds,
+        context.paymentModes,
+        context.workspaceId,
+        profile.workspaceId,
+      )) issues.push("Profile payment mode is unavailable or belongs to another workspace");
+    const currencyCodes = context.currencyCodes ?? context.availableCurrencyCodes;
+    if (configuration.currency && currencyCodes !== undefined &&
+      !currencyCodes.includes(configuration.currency.trim().toUpperCase())) {
+      issues.push("Profile currency is unavailable");
+    }
+  }
+  return { valid: issues.length === 0, issues };
+}
+
+export const validateCsvProfile = validateCsvImportProfile;
 
 export function createSourceRowId(batchId: string, sourceRowNumber: number): string {
   return `${batchId}:row:${sourceRowNumber}`;

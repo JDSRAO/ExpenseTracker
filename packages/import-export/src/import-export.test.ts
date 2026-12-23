@@ -18,6 +18,12 @@ import {
   validateReceiptAttachmentManifestEntry,
   validateReceiptMediaBackupManifest,
   validateLegacyBackupCompatibility,
+  createCsvImportProfile,
+  createCsvProfileLayoutFingerprint,
+  matchCsvImportProfile,
+  suggestCsvImportProfile,
+  validateCsvImportProfile,
+  csvProfileToImportConfiguration,
 } from "./index.js";
 
 describe("CSV import and export", () => {
@@ -124,6 +130,112 @@ describe("CSV import and export", () => {
       financialDate: "2026-02-01",
       amount: { amountMinor: 999, currency: "EUR" },
     });
+  });
+});
+
+describe("CSV import profiles", () => {
+  const configuration = {
+    dateFormat: "YYYY-MM-DD",
+    decimalSeparator: "." as const,
+    negativeConvention: "MINUS" as const,
+    currency: "USD",
+    accountId: "account-1",
+    categoryId: "category-1",
+    paymentModeId: "mode-1",
+    columns: [
+      { sourceColumn: "Date", target: "financialDate" as const },
+      { sourceColumn: "Description", target: "description" as const },
+      { sourceColumn: "Amount", target: "amount" as const },
+    ],
+  };
+  const profile = createCsvImportProfile({
+    id: "profile-1",
+    workspaceId: "workspace-1",
+    name: "Main bank",
+    layout: { delimiter: ",", headers: ["Date", "Description", "Amount"] },
+    configuration,
+  });
+
+  it("matches exact normalized headers and delimiters deterministically", () => {
+    const same = matchCsvImportProfile(profile, "workspace-1",
+      [" date ", "DESCRIPTION", "amount"], ",");
+    expect(same.status).toBe("exact");
+    expect(same.layoutFingerprint).toBe(profile.layoutFingerprint);
+    expect(same.layoutFingerprint).toBe(
+      createCsvProfileLayoutFingerprint(["Date", "Description", "Amount"], ","),
+    );
+  });
+
+  it("returns changed and duplicate-header matches as non-exact", () => {
+    expect(matchCsvImportProfile(profile, "workspace-1",
+      ["Date", "Description"], ",").status).toBe("changed");
+    expect(matchCsvImportProfile(profile, "workspace-1",
+      ["Date", " Description ", "description"], ",").status).toBe("duplicate");
+  });
+
+  it("does not match a profile in another workspace", () => {
+    expect(matchCsvImportProfile(profile, "workspace-2",
+      ["Date", "Description", "Amount"], ",")).toMatchObject({
+      status: "workspace",
+    });
+  });
+
+  it("only suggests exact matches and requires explicit import confirmation", () => {
+    const csv = parseCsv("Date,Description,Amount\n2026-01-01,Coffee,12.50");
+    expect(suggestCsvImportProfile(profile, csv, "workspace-1")).toMatchObject({
+      kind: "suggestion",
+      profileId: "profile-1",
+      status: "exact",
+    });
+    expect(suggestCsvImportProfile(profile, "workspace-1",
+      ["Date", "Description"], ",")).toBeUndefined();
+  });
+
+  it("validates explicit references and rejects unavailable workspace identities", () => {
+    expect(validateCsvImportProfile(profile, {
+      workspaceId: "workspace-1",
+      accountIds: ["account-1"],
+      categoryIds: ["category-1"],
+      paymentModeIds: ["mode-1"],
+      currencyCodes: ["USD"],
+    })).toEqual({ valid: true, issues: [] });
+
+    expect(validateCsvImportProfile(profile, {
+      workspaceId: "workspace-1",
+      accounts: [{ id: "account-1", workspaceId: "workspace-1", active: false }],
+      categories: [{ id: "category-1", workspaceId: "workspace-1", active: true }],
+      paymentModes: [{ id: "mode-1", workspaceId: "workspace-1", active: true }],
+      currencyCodes: ["USD"],
+    }).issues).toContain("Profile account is unavailable or belongs to another workspace");
+  });
+
+  it("rejects missing or column-sourced explicit references and never retains rows", () => {
+    const missing = createCsvImportProfile({
+      id: "profile-2",
+      workspaceId: "workspace-1",
+      name: "Incomplete",
+      layout: { delimiter: ",", headers: ["Date", "Description", "Amount"] },
+      configuration: {
+        dateFormat: "YYYY-MM-DD",
+        decimalSeparator: ".",
+        negativeConvention: "MINUS",
+        columns: [{ sourceColumn: "Currency", target: "currency" }],
+      },
+    });
+    expect(validateCsvImportProfile(missing).valid).toBe(false);
+    expect(JSON.stringify(profile)).not.toContain("2026-01-01");
+    expect(JSON.stringify(profile)).not.toContain("Coffee");
+  });
+
+  it("converts a profile to an import configuration only with an explicit batch", () => {
+    expect(csvProfileToImportConfiguration(profile, "batch-profile-1")).toMatchObject({
+      batchId: "batch-profile-1",
+      currency: "USD",
+      accountId: "account-1",
+      categoryId: "category-1",
+      paymentModeId: "mode-1",
+    });
+    expect(() => csvProfileToImportConfiguration(profile, "")).toThrow(/batchId/);
   });
 });
 

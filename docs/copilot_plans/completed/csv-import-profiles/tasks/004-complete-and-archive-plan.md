@@ -1,6 +1,19 @@
 # 004 - Complete and archive plan
 
-**Status:** pending
+**Status:** done
+
+## Verification evidence
+
+- Full mobile suite: 18 files passed, 109 tests passed.
+- Guided import tests: 9 tests passed.
+- Import-export tests: 18 tests passed.
+- Database tests: 38 tests passed.
+- Accounting: 24 ledger tests and 38 database tests passed.
+- Workspace typecheck passed.
+- Workspace lint passed.
+- The full-suite Fast Entry interference was resolved by replacing the dynamic
+  document-picker import in Fast Entry with a static import and resetting the
+  picker mock for every test.
 
 Plan: [Saved CSV import profiles](../plan.md)
 

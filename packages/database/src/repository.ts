@@ -38,6 +38,10 @@ import {
   type JournalEntry,
 } from "@expense/ledger";
 import {
+  validateCsvImportProfile,
+  type CsvImportProfile,
+} from "@expense/import-export";
+import {
   BackupValidationError,
   ConflictError,
   DatabaseError,
@@ -2141,6 +2145,258 @@ export class SqliteExpenseRepository implements ExpenseRepository {
     });
   }
 
+  private async validateCsvProfileReferences(profile: CsvImportProfile): Promise<void> {
+    assertUuid(profile.id, "csvProfile.id");
+    assertUuid(profile.workspaceId, "csvProfile.workspaceId");
+    assertUtcTimestamp(profile.createdAt, "csvProfile.createdAt");
+    assertUtcTimestamp(profile.updatedAt, "csvProfile.updatedAt");
+    if (profile.archivedAt !== undefined) {
+      assertUtcTimestamp(profile.archivedAt, "csvProfile.archivedAt");
+    }
+    if (!profile.name.trim()) throw new ConflictError("CSV profile name is required");
+    const workspace = await this.getWorkspace(profile.workspaceId);
+    if (workspace === null) throw new NotFoundError("workspace", profile.workspaceId);
+
+    const account = profile.configuration.accountId
+      ? await this.getAccount(profile.configuration.accountId)
+      : null;
+    const category = profile.configuration.categoryId
+      ? await this.getCategory(profile.configuration.categoryId)
+      : null;
+    const paymentMode = profile.configuration.paymentModeId
+      ? await this.getPaymentMode(profile.configuration.paymentModeId)
+      : null;
+    const references = {
+      workspaceId: profile.workspaceId,
+      accounts: account === null ? [] : [{
+        id: account.id,
+        workspaceId: account.workspaceId,
+        active: account.active,
+        ...(account.archivedAt === undefined ? {} : { archivedAt: account.archivedAt }),
+      }],
+      categories: category === null ? [] : [{
+        id: category.id,
+        workspaceId: category.workspaceId,
+        active: category.active,
+        ...(category.archivedAt === undefined ? {} : { archivedAt: category.archivedAt }),
+      }],
+      paymentModes: paymentMode === null ? [] : [{
+        id: paymentMode.id,
+        workspaceId: paymentMode.workspaceId,
+        active: paymentMode.active,
+        ...(paymentMode.archivedAt === undefined ? {} : { archivedAt: paymentMode.archivedAt }),
+      }],
+    };
+    const validation = validateCsvImportProfile(profile, references);
+    if (!validation.valid) {
+      throw new ConflictError(validation.issues.join("; "));
+    }
+  }
+
+  public async createCsvImportProfile(profile: CsvImportProfile): Promise<CsvImportProfile> {
+    await this.ready();
+    const timestamp = this.now();
+    const schemaVersion = await this.getSchemaVersion();
+    const normalized: CsvImportProfile = {
+      ...profile,
+      createdAt: profile.createdAt ?? timestamp,
+      updatedAt: timestamp,
+      schemaVersion,
+      source: profile.source ?? "local",
+      revision: profile.revision ?? 1,
+      sync: {
+        ...profile.sync,
+        revision: profile.revision ?? 1,
+        updatedByClientId: this.clientId,
+        changeId: profile.sync?.changeId ?? this.id(),
+        status: "local-only",
+        dependsOnChangeIds: profile.sync?.dependsOnChangeIds ?? [],
+      },
+    };
+    await this.validateCsvProfileReferences(normalized);
+    return this.database.withTransactionAsync(async () => {
+      await this.database.runAsync(
+        `INSERT INTO csv_profiles
+         (id, workspace_id, name, revision, layout_fingerprint, archived_at, created_at, updated_at, payload)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          normalized.id,
+          normalized.workspaceId,
+          normalized.name,
+          normalized.revision,
+          normalized.layoutFingerprint,
+          normalized.archivedAt ?? null,
+          normalized.createdAt,
+          normalized.updatedAt,
+          serializeRecord(normalized),
+        ],
+      );
+      await this.logOperation(
+        "UPSERT",
+        normalized.workspaceId,
+        "csv_profile",
+        normalized.id,
+        normalized.sync.revision,
+        normalized.sync.dependsOnChangeIds,
+        canonicalJson(normalized),
+      );
+      return normalized;
+    });
+  }
+
+  public async getCsvImportProfile(id: string): Promise<CsvImportProfile | null> {
+    await this.ready();
+    const row = await this.database.getFirstAsync(
+      "SELECT payload FROM csv_profiles WHERE id = ?",
+      [id],
+    );
+    return parseRecord<CsvImportProfile>(row, "csv_profiles");
+  }
+
+  public async listCsvImportProfiles(
+    workspaceId: string,
+    includeArchived = false,
+  ): Promise<readonly CsvImportProfile[]> {
+    await this.ready();
+    const rows = await this.database.getAllAsync(
+      includeArchived
+        ? "SELECT payload FROM csv_profiles WHERE workspace_id = ? ORDER BY created_at, id"
+        : "SELECT payload FROM csv_profiles WHERE workspace_id = ? AND archived_at IS NULL ORDER BY created_at, id",
+      [workspaceId],
+    );
+    return rows
+      .map((row) => parseRecord<CsvImportProfile>(row, "csv_profiles"))
+      .filter((profile): profile is CsvImportProfile => profile !== null);
+  }
+
+  public async updateCsvImportProfile(profile: CsvImportProfile): Promise<CsvImportProfile> {
+    await this.ready();
+    const current = await this.getCsvImportProfile(profile.id);
+    if (current === null) throw new NotFoundError("CSV profile", profile.id);
+    if (
+      current.workspaceId !== profile.workspaceId ||
+      current.createdAt !== profile.createdAt
+    ) {
+      throw new ConflictError("CSV profile workspace and creation timestamp are immutable");
+    }
+    const timestamp = this.now();
+    const revision = current.revision + 1;
+    const schemaVersion = await this.getSchemaVersion();
+    const normalized: CsvImportProfile = {
+      ...profile,
+      revision,
+      updatedAt: timestamp,
+      schemaVersion,
+      sync: {
+        ...profile.sync,
+        revision,
+        updatedByClientId: this.clientId,
+        changeId: this.id(),
+        status: "local-only",
+        dependsOnChangeIds: [...new Set([
+          ...profile.sync.dependsOnChangeIds,
+          current.sync.changeId,
+        ])],
+      },
+    };
+    await this.validateCsvProfileReferences(normalized);
+    return this.database.withTransactionAsync(async () => {
+      await this.database.runAsync(
+        `UPDATE csv_profiles
+         SET name = ?, revision = ?, layout_fingerprint = ?, archived_at = ?, updated_at = ?, payload = ?
+         WHERE id = ? AND workspace_id = ?`,
+        [
+          normalized.name,
+          normalized.revision,
+          normalized.layoutFingerprint,
+          normalized.archivedAt ?? null,
+          normalized.updatedAt,
+          serializeRecord(normalized),
+          normalized.id,
+          normalized.workspaceId,
+        ],
+      );
+      await this.logOperation(
+        "UPSERT",
+        normalized.workspaceId,
+        "csv_profile",
+        normalized.id,
+        normalized.sync.revision,
+        normalized.sync.dependsOnChangeIds,
+        canonicalJson(normalized),
+      );
+      return normalized;
+    });
+  }
+
+  public async archiveCsvImportProfile(id: string, archivedAt = this.now()): Promise<void> {
+    await this.ready();
+    const current = await this.getCsvImportProfile(id);
+    if (current === null) throw new NotFoundError("CSV profile", id);
+    if (current.archivedAt !== undefined) return;
+    assertUtcTimestamp(archivedAt, "csvProfile.archivedAt");
+    const revision = current.revision + 1;
+    const archived: CsvImportProfile = {
+      ...current,
+      archivedAt,
+      updatedAt: archivedAt,
+      revision,
+      sync: {
+        ...current.sync,
+        revision,
+        updatedByClientId: this.clientId,
+        changeId: this.id(),
+        status: "local-only",
+        dependsOnChangeIds: [...new Set([...current.sync.dependsOnChangeIds, current.sync.changeId])],
+      },
+    };
+    await this.validateCsvProfileReferences(archived);
+    await this.database.withTransactionAsync(async () => {
+      await this.database.runAsync(
+        `UPDATE csv_profiles
+         SET revision = ?, archived_at = ?, updated_at = ?, payload = ?
+         WHERE id = ? AND workspace_id = ?`,
+        [
+          archived.revision,
+          archived.archivedAt ?? null,
+          archived.updatedAt,
+          serializeRecord(archived),
+          archived.id,
+          archived.workspaceId,
+        ],
+      );
+      await this.logOperation(
+        "ARCHIVE",
+        archived.workspaceId,
+        "csv_profile",
+        archived.id,
+        archived.sync.revision,
+        archived.sync.dependsOnChangeIds,
+        canonicalJson(archived),
+      );
+    });
+  }
+
+  public async createCsvProfile(profile: CsvImportProfile): Promise<CsvImportProfile> {
+    return this.createCsvImportProfile(profile);
+  }
+
+  public async getCsvProfile(id: string): Promise<CsvImportProfile | null> {
+    return this.getCsvImportProfile(id);
+  }
+
+  public async listCsvProfiles(workspaceId: string, includeArchived = false): Promise<readonly CsvImportProfile[]> {
+    return this.listCsvImportProfiles(workspaceId, includeArchived);
+  }
+
+  public async updateCsvProfile(profile: CsvImportProfile): Promise<CsvImportProfile> {
+    return this.updateCsvImportProfile(profile);
+  }
+
+  public async archiveCsvProfile(id: string, archivedAt = this.now()): Promise<void> {
+    return this.archiveCsvImportProfile(id, archivedAt);
+  }
+
   public async listOperationLog(workspaceId: string, afterRevision = -1): Promise<readonly OperationRecord[]> {
     await this.ready();
     const rows = await this.database.getAllAsync(
@@ -2218,6 +2474,9 @@ export class SqliteExpenseRepository implements ExpenseRepository {
           ).flat(),
         ),
       )).flat(),
+      csvProfiles: (await Promise.all(
+        workspaces.map((workspace) => this.listCsvImportProfiles(workspace.id, true)),
+      )).flat(),
     };
   }
 
@@ -2290,6 +2549,7 @@ export class SqliteExpenseRepository implements ExpenseRepository {
       (contents["goalAllocations"] !== undefined && !Array.isArray(contents["goalAllocations"])) ||
       (contents["debtGoals"] !== undefined && !Array.isArray(contents["debtGoals"]))
       || (contents["attachments"] !== undefined && !Array.isArray(contents["attachments"]))
+      || (contents["csvProfiles"] !== undefined && !Array.isArray(contents["csvProfiles"]))
     ) {
       throw new BackupValidationError("Backup import, refund relation, or reconciliation collections are invalid");
     }
@@ -2300,6 +2560,9 @@ export class SqliteExpenseRepository implements ExpenseRepository {
       Number(snapshot["schemaVersion"]) < 8
     ) {
       throw new BackupValidationError("Goal collections require backup schema version 8 or newer");
+    }
+    if (contents["csvProfiles"] !== undefined && Number(snapshot["schemaVersion"]) < 10) {
+      throw new BackupValidationError("CSV profile collections require backup schema version 10 or newer");
     }
     if (typeof snapshot["checksum"] !== "string" || !/^[0-9a-f]{16}$/.test(snapshot["checksum"])) {
       throw new BackupValidationError("Backup checksum is invalid");
@@ -2467,6 +2730,51 @@ export class SqliteExpenseRepository implements ExpenseRepository {
           throw new Error(`Payment mode ${paymentMode.id} is invalid`);
         }
         paymentModeMap.set(paymentMode.id, paymentMode);
+      }
+
+      const csvProfileIds = new Set<string>();
+      for (const profile of value.contents.csvProfiles ?? []) {
+        assertUuid(profile.id, "csvProfile.id");
+        assertUuid(profile.workspaceId, "csvProfile.workspaceId");
+        assertUtcTimestamp(profile.createdAt, "csvProfile.createdAt");
+        assertUtcTimestamp(profile.updatedAt, "csvProfile.updatedAt");
+        if (profile.archivedAt !== undefined) assertUtcTimestamp(profile.archivedAt, "csvProfile.archivedAt");
+        if (
+          csvProfileIds.has(profile.id) ||
+          !workspaceMap.has(profile.workspaceId) ||
+          typeof profile.name !== "string" ||
+          !profile.name.trim() ||
+          !Number.isSafeInteger(profile.revision) ||
+          profile.revision < 1 ||
+          profile.sync.revision !== profile.revision
+        ) {
+          throw new Error(`CSV profile ${profile.id} is invalid`);
+        }
+        const validation = validateCsvImportProfile(profile, {
+          workspaceId: profile.workspaceId,
+          accounts: [...accountMap.values()].filter((account) => account.workspaceId === profile.workspaceId).map((account) => ({
+            id: account.id,
+            workspaceId: account.workspaceId,
+            active: account.active,
+            ...(account.archivedAt === undefined ? {} : { archivedAt: account.archivedAt }),
+          })),
+          categories: [...categoryMap.values()].filter((category) => category.workspaceId === profile.workspaceId).map((category) => ({
+            id: category.id,
+            workspaceId: category.workspaceId,
+            active: category.active,
+            ...(category.archivedAt === undefined ? {} : { archivedAt: category.archivedAt }),
+          })),
+          paymentModes: [...paymentModeMap.values()].filter((mode) => mode.workspaceId === profile.workspaceId).map((mode) => ({
+            id: mode.id,
+            workspaceId: mode.workspaceId,
+            active: mode.active,
+            ...(mode.archivedAt === undefined ? {} : { archivedAt: mode.archivedAt }),
+          })),
+        });
+        if (!validation.valid) {
+          throw new Error(`CSV profile ${profile.id} is invalid: ${validation.issues.join("; ")}`);
+        }
+        csvProfileIds.add(profile.id);
       }
 
       const transactionMap = new Map<string, Transaction>();
@@ -2748,6 +3056,7 @@ export class SqliteExpenseRepository implements ExpenseRepository {
       await suspendImmutableLedger(this.database);
       try {
         for (const table of [
+          "csv_profiles",
           "transaction_receipts",
           "import_rows",
           "import_batches",
@@ -2806,6 +3115,24 @@ export class SqliteExpenseRepository implements ExpenseRepository {
         }
         for (const category of staged.contents.categories) await this.insertCategory(category);
         for (const mode of staged.contents.paymentModes) await this.insertPaymentMode(mode);
+        for (const profile of staged.contents.csvProfiles ?? []) {
+          await this.database.runAsync(
+            `INSERT INTO csv_profiles
+             (id, workspace_id, name, revision, layout_fingerprint, archived_at, created_at, updated_at, payload)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              profile.id,
+              profile.workspaceId,
+              profile.name,
+              profile.revision,
+              profile.layoutFingerprint,
+              profile.archivedAt ?? null,
+              profile.createdAt,
+              profile.updatedAt,
+              serializeRecord(profile),
+            ],
+          );
+        }
         for (const transaction of staged.contents.transactions) {
           await this.database.runAsync(
             "INSERT INTO transactions (id, workspace_id, idempotency_key, financial_date, payload) VALUES (?, ?, ?, ?, ?)",

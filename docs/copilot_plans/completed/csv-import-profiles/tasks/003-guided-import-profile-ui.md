@@ -1,6 +1,6 @@
 # 003 - Integrate profiles into guided import
 
-**Status:** pending
+**Status:** done
 
 Plan: [Saved CSV import profiles](../plan.md)
 

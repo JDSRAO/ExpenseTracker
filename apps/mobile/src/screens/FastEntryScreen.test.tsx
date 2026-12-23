@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   goBack: vi.fn(),
   alert: vi.fn(),
   persistReceipt: vi.fn(),
+  documentPicker: vi.fn(),
 }));
 
 vi.mock("react-native", () => ({
@@ -62,15 +63,7 @@ vi.mock("expo-image-picker", () => ({
 }));
 
 vi.mock("expo-document-picker", () => ({
-  getDocumentAsync: vi.fn(async () => ({
-    canceled: false,
-    assets: [{
-      uri: "file:///cache/receipt.pdf",
-      name: "receipt.pdf",
-      mimeType: "application/pdf",
-      size: 1024,
-    }],
-  })),
+  getDocumentAsync: mocks.documentPicker,
 }));
 
 vi.mock("../data/receiptAttachmentStore", () => ({
@@ -248,6 +241,16 @@ beforeEach(() => {
   mocks.replace.mockReset();
   mocks.goBack.mockReset();
   mocks.alert.mockReset();
+  mocks.documentPicker.mockReset();
+  mocks.documentPicker.mockResolvedValue({
+    canceled: false,
+    assets: [{
+      uri: "file:///cache/receipt.pdf",
+      name: "receipt.pdf",
+      mimeType: "application/pdf",
+      size: 1024,
+    }],
+  });
   mocks.repository.entryOptions.mockResolvedValue({
     accounts: [{ id: "cash", name: "Cash", active: true }],
     incomeCategories: [{ id: "salary", name: "Salary", active: true }],
