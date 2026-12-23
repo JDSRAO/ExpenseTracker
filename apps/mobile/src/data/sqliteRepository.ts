@@ -7,6 +7,8 @@ import type {
   PaymentMode,
   Reconciliation,
   RefundRelation,
+  RecurringOccurrence,
+  RecurringRule,
   SavingsGoal,
   Transaction,
   TransactionAttachment,
@@ -95,6 +97,7 @@ import type {
   NewDebtGoalInput,
   NewPaymentModeInput,
   NewReconciliationInput,
+  NewRecurringRuleInput,
   NewSavingsGoalInput,
   NewTransactionInput,
   PaymentModeView,
@@ -107,6 +110,8 @@ import type {
   ReconciliationPreviewInput,
   ReconciliationPreviewView,
   ReconciliationSessionView,
+  RecurringOccurrenceView,
+  RecurringRuleView,
   GoalsView,
   DebtGoalView,
   SavingsGoalView,
@@ -118,6 +123,7 @@ import type {
   UpdateCategoryInput,
   UpdateDebtGoalInput,
   UpdatePaymentModeInput,
+  UpdateRecurringRuleInput,
   UpdateSavingsGoalInput,
   WorkspaceView,
 } from "./types";
@@ -276,6 +282,41 @@ function highlights(
     ([label, amount]) =>
       `${label.replace(/([a-z])([A-Z])/g, "$1 $2")}: ${formatMoney(amount.amountMinor, amount.currency, amount.scale)}`,
   );
+}
+
+async function recurringRuleView(
+  repository: ExpenseRepository,
+  rule: RecurringRule,
+): Promise<RecurringRuleView> {
+  const template = await repository.getTransaction(rule.templateTransactionId);
+  return {
+    id: rule.id,
+    templateTransactionId: rule.templateTransactionId,
+    templateLabel: template?.description ?? "Unavailable template",
+    frequency: rule.frequency,
+    interval: rule.interval,
+    weekdays: rule.weekdays ?? [],
+    monthDay: rule.monthDay ?? null,
+    startsOn: rule.startsOn,
+    endsOn: rule.endsOn ?? null,
+    occurrenceLimit: rule.occurrenceLimit ?? null,
+    state: rule.state,
+    nextOccurrence: rule.nextOccurrence ?? null,
+    missedDateBehavior: "SKIP",
+  };
+}
+
+function recurringOccurrenceView(
+  occurrence: RecurringOccurrence,
+): RecurringOccurrenceView {
+  return {
+    id: occurrence.id,
+    ruleId: occurrence.ruleId,
+    occurrenceDate: occurrence.occurrenceDate,
+    transactionId: occurrence.transactionId ?? null,
+    journalBatchId: occurrence.journalBatchId ?? null,
+    status: occurrence.status,
+  };
 }
 
 export const localOnlySyncAdapter: SyncAdapter = {
@@ -2853,6 +2894,106 @@ export class SqliteFinanceRepository implements FinanceRepository {
   async archivePaymentMode(id: string): Promise<void> {
     const repository = await this.expenseRepository();
     await repository.archivePaymentMode(id, new Date().toISOString());
+  }
+
+  async recurringRules(workspaceId: string): Promise<readonly RecurringRuleView[]> {
+    const repository = await this.expenseRepository();
+    const rules = await repository.listRecurringRules(workspaceId);
+    return Promise.all(rules.map((rule) => recurringRuleView(repository, rule)));
+  }
+
+  async createRecurringRule(input: NewRecurringRuleInput): Promise<RecurringRuleView> {
+    const repository = await this.expenseRepository();
+    const timestamp = new Date().toISOString();
+    const rule: RecurringRule = {
+      ...durable(
+        input.workspaceId,
+        Crypto.randomUUID(),
+        timestamp,
+        this.clientId,
+        "mobile-recurring",
+      ),
+      templateTransactionId: input.templateTransactionId,
+      frequency: input.frequency,
+      interval: input.interval,
+      ...(input.weekdays === undefined ? {} : { weekdays: input.weekdays }),
+      ...(input.monthDay === undefined ? {} : { monthDay: input.monthDay }),
+      startsOn: input.startsOn,
+      ...(input.endsOn === undefined ? {} : { endsOn: input.endsOn }),
+      ...(input.occurrenceLimit === undefined ? {} : { occurrenceLimit: input.occurrenceLimit }),
+      state: "ACTIVE",
+      nextOccurrence: input.startsOn,
+      missedDateBehavior: "SKIP",
+    };
+    const created = await repository.createRecurringRule(rule);
+    return recurringRuleView(repository, created);
+  }
+
+  async updateRecurringRule(input: UpdateRecurringRuleInput): Promise<RecurringRuleView> {
+    const repository = await this.expenseRepository();
+    const current = await repository.getRecurringRule(input.id);
+    if (current === null) throw new Error("This recurring rule is no longer available.");
+    const base: Omit<RecurringRule, "weekdays" | "monthDay" | "endsOn" | "occurrenceLimit"> &
+      Partial<Pick<RecurringRule, "weekdays" | "monthDay" | "endsOn" | "occurrenceLimit">> =
+      { ...current };
+    const removable = base as {
+      weekdays?: RecurringRule["weekdays"];
+      monthDay?: RecurringRule["monthDay"];
+      endsOn?: RecurringRule["endsOn"];
+      occurrenceLimit?: RecurringRule["occurrenceLimit"];
+    };
+    delete removable.weekdays;
+    delete removable.monthDay;
+    delete removable.endsOn;
+    delete removable.occurrenceLimit;
+    const updated: RecurringRule = {
+      ...base,
+      frequency: input.frequency,
+      interval: input.interval,
+      ...(input.frequency === "WEEKLY" && input.weekdays !== undefined
+        ? { weekdays: input.weekdays }
+        : {}),
+      ...(input.frequency === "MONTHLY" || input.frequency === "YEARLY"
+        ? input.monthDay === undefined ? {} : { monthDay: input.monthDay }
+        : {}),
+      startsOn: input.startsOn,
+      ...(input.endsOn === undefined ? {} : { endsOn: input.endsOn }),
+      ...(input.occurrenceLimit === undefined ? {} : { occurrenceLimit: input.occurrenceLimit }),
+      state: input.state,
+      missedDateBehavior: "SKIP",
+    };
+    const saved = await repository.updateRecurringRule(updated);
+    return recurringRuleView(repository, saved);
+  }
+
+  async pauseRecurringRule(id: string): Promise<RecurringRuleView> {
+    const repository = await this.expenseRepository();
+    return recurringRuleView(repository, await repository.pauseRecurringRule(id));
+  }
+
+  async resumeRecurringRule(id: string): Promise<RecurringRuleView> {
+    const repository = await this.expenseRepository();
+    return recurringRuleView(repository, await repository.resumeRecurringRule(id));
+  }
+
+  async endRecurringRule(id: string): Promise<RecurringRuleView> {
+    const repository = await this.expenseRepository();
+    return recurringRuleView(repository, await repository.endRecurringRule(id));
+  }
+
+  async previewRecurringRule(id: string, through: string, limit?: number): Promise<readonly string[]> {
+    const repository = await this.expenseRepository();
+    return repository.previewRecurringRule(id, through, limit);
+  }
+
+  async generateRecurringOccurrences(ruleId: string, through?: string): Promise<readonly RecurringOccurrenceView[]> {
+    const repository = await this.expenseRepository();
+    return (await repository.generateRecurringOccurrences(ruleId, through)).map(recurringOccurrenceView);
+  }
+
+  async listRecurringOccurrences(ruleId: string): Promise<readonly RecurringOccurrenceView[]> {
+    const repository = await this.expenseRepository();
+    return (await repository.listRecurringOccurrences(ruleId)).map(recurringOccurrenceView);
   }
 
   async budgets(): Promise<readonly BudgetView[]> {

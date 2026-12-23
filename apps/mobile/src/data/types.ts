@@ -474,6 +474,51 @@ export type RepeatDraftResult =
   | { readonly eligible: true; readonly draft: RepeatDraft }
   | { readonly eligible: false; readonly reason: string };
 
+export type RecurrenceFrequency = "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY";
+export type RecurrenceState = "ACTIVE" | "PAUSED" | "ENDED";
+
+export type RecurringRuleView = {
+  readonly id: string;
+  readonly templateTransactionId: string;
+  readonly templateLabel: string;
+  readonly frequency: RecurrenceFrequency;
+  readonly interval: number;
+  readonly weekdays: readonly (0 | 1 | 2 | 3 | 4 | 5 | 6)[];
+  readonly monthDay: number | null;
+  readonly startsOn: string;
+  readonly endsOn: string | null;
+  readonly occurrenceLimit: number | null;
+  readonly state: RecurrenceState;
+  readonly nextOccurrence: string | null;
+  readonly missedDateBehavior: "SKIP";
+};
+
+export type RecurringOccurrenceView = {
+  readonly id: string;
+  readonly ruleId: string;
+  readonly occurrenceDate: string;
+  readonly transactionId: string | null;
+  readonly journalBatchId: string | null;
+  readonly status: "GENERATED" | "SKIPPED";
+};
+
+export type NewRecurringRuleInput = {
+  readonly workspaceId: string;
+  readonly templateTransactionId: string;
+  readonly frequency: RecurrenceFrequency;
+  readonly interval: number;
+  readonly weekdays?: readonly (0 | 1 | 2 | 3 | 4 | 5 | 6)[];
+  readonly monthDay?: number;
+  readonly startsOn: string;
+  readonly endsOn?: string;
+  readonly occurrenceLimit?: number;
+};
+
+export type UpdateRecurringRuleInput = NewRecurringRuleInput & {
+  readonly id: string;
+  readonly state: RecurrenceState;
+};
+
 export type NewTransactionInput = {
   workspaceId: string;
   type: "expense" | "income" | "transfer" | "card-purchase" | "card-repayment";
@@ -625,6 +670,15 @@ export type FinanceRepository = {
   createPaymentMode(input: NewPaymentModeInput): Promise<void>;
   updatePaymentMode(input: UpdatePaymentModeInput): Promise<void>;
   archivePaymentMode(id: string): Promise<void>;
+  recurringRules(workspaceId: string): Promise<readonly RecurringRuleView[]>;
+  createRecurringRule(input: NewRecurringRuleInput): Promise<RecurringRuleView>;
+  updateRecurringRule(input: UpdateRecurringRuleInput): Promise<RecurringRuleView>;
+  pauseRecurringRule(id: string): Promise<RecurringRuleView>;
+  resumeRecurringRule(id: string): Promise<RecurringRuleView>;
+  endRecurringRule(id: string): Promise<RecurringRuleView>;
+  previewRecurringRule(id: string, through: string, limit?: number): Promise<readonly string[]>;
+  generateRecurringOccurrences(ruleId: string, through?: string): Promise<readonly RecurringOccurrenceView[]>;
+  listRecurringOccurrences(ruleId: string): Promise<readonly RecurringOccurrenceView[]>;
   reports(workspaceId: string): Promise<readonly ReportView[]>;
   exportTransactionsCsv(workspaceId: string): Promise<string>;
   createCsvImportProfile(profile: CsvImportProfile): Promise<CsvImportProfile>;

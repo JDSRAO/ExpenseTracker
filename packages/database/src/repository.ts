@@ -6,11 +6,17 @@ import type {
   PaymentMode,
   Reconciliation,
   RefundRelation,
+  RecurringOccurrence,
+  RecurringRule,
   SavingsGoal,
   SyncMetadata,
   Transaction,
   TransactionAttachment,
   Workspace,
+} from "@expense/domain";
+import {
+  previewRecurringDates,
+  nextRecurrenceDate,
 } from "@expense/domain";
 import {
   assertAccount,
@@ -21,6 +27,7 @@ import {
   assertFinancialDate,
   assertRefundRelation,
   assertReconciliation,
+  assertRecurringRule,
   assertSavingsGoal,
   assertTransactionAttachment,
   assertTransaction,
@@ -30,6 +37,9 @@ import {
   currencyScale,
 } from "@expense/validation";
 import {
+  buildExpenseEntry,
+  buildCreditCardPurchase,
+  buildIncomeEntry,
   assertJournalBatch,
   calculateAccountBalance,
   calculateReconciliation,
@@ -1013,10 +1023,348 @@ export class SqliteExpenseRepository implements ExpenseRepository {
     });
   }
 
+  public async createRecurringRule(rule: RecurringRule): Promise<RecurringRule> {
+    await this.ready();
+    const template = await this.getTransaction(rule.templateTransactionId);
+    if (template === null || template.workspaceId !== rule.workspaceId) {
+      throw new NotFoundError("transaction", rule.templateTransactionId);
+    }
+    if (template.type !== "INCOME" && template.type !== "EXPENSE") {
+      throw new ConflictError("Recurring templates support only income and expense transactions");
+    }
+    const timestamp = this.now();
+    const normalized: RecurringRule = {
+      ...rule,
+      createdAt: rule.createdAt ?? timestamp,
+      updatedAt: timestamp,
+      schemaVersion: await this.getSchemaVersion(),
+      source: rule.source ?? "local",
+      missedDateBehavior: "SKIP",
+      nextOccurrence: rule.nextOccurrence ?? rule.startsOn,
+      sync: {
+        ...rule.sync,
+        revision: rule.sync.revision ?? 1,
+        updatedByClientId: this.clientId,
+        changeId: rule.sync.changeId ?? this.id(),
+        status: "local-only",
+        dependsOnChangeIds: rule.sync.dependsOnChangeIds ?? [],
+      },
+    };
+    assertRecurringRule(normalized);
+    if (normalized.endsOn !== undefined && normalized.endsOn < normalized.startsOn) {
+      throw new ConflictError("Recurrence end date may not precede its start date");
+    }
+    return this.database.withTransactionAsync(async () => {
+      await this.database.runAsync(
+        `INSERT INTO recurring_rules
+         (id, workspace_id, template_transaction_id, frequency, next_occurrence, state, archived_at,
+          created_at, updated_at, payload)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          normalized.id,
+          normalized.workspaceId,
+          normalized.templateTransactionId,
+          normalized.frequency,
+          normalized.nextOccurrence ?? null,
+          normalized.state,
+          normalized.archivedAt ?? null,
+          normalized.createdAt,
+          normalized.updatedAt,
+          serializeRecord(normalized),
+        ],
+      );
+      await this.logOperation("UPSERT", normalized.workspaceId, "recurring_rule", normalized.id,
+        normalized.sync.revision, normalized.sync.dependsOnChangeIds, canonicalJson(normalized));
+      return normalized;
+    });
+  }
+
+  public async getRecurringRule(id: string): Promise<RecurringRule | null> {
+    await this.ready();
+    const row = await this.database.getFirstAsync(
+      "SELECT payload FROM recurring_rules WHERE id = ?",
+      [id],
+    );
+    return parseRecord<RecurringRule>(row, "recurring_rule");
+  }
+
+  public async listRecurringRules(workspaceId: string, includeArchived = false): Promise<readonly RecurringRule[]> {
+    await this.ready();
+    const rows = includeArchived
+      ? await this.database.getAllAsync("SELECT payload FROM recurring_rules WHERE workspace_id = ? ORDER BY created_at, id", [workspaceId])
+      : await this.database.getAllAsync("SELECT payload FROM recurring_rules WHERE workspace_id = ? AND archived_at IS NULL ORDER BY created_at, id", [workspaceId]);
+    return rows.map((row) => parseRecord<RecurringRule>(row, "recurring_rule")!)
+  }
+
+  public async updateRecurringRule(rule: RecurringRule): Promise<RecurringRule> {
+    await this.ready();
+    const current = await this.getRecurringRule(rule.id);
+    if (current === null) throw new NotFoundError("recurring_rule", rule.id);
+    if (current.workspaceId !== rule.workspaceId || current.templateTransactionId !== rule.templateTransactionId) {
+      throw new ConflictError("Recurring rule identity and template are immutable");
+    }
+    const normalized: RecurringRule = {
+      ...rule,
+      updatedAt: this.now(),
+      schemaVersion: await this.getSchemaVersion(),
+      missedDateBehavior: "SKIP",
+      sync: {
+        ...rule.sync,
+        revision: current.sync.revision + 1,
+        updatedByClientId: this.clientId,
+        status: "local-only",
+      },
+    };
+    assertRecurringRule(normalized);
+    return this.database.withTransactionAsync(async () => {
+      await this.database.runAsync(
+        `UPDATE recurring_rules SET frequency = ?, next_occurrence = ?, state = ?, archived_at = ?, updated_at = ?, payload = ?
+         WHERE id = ?`,
+        [normalized.frequency, normalized.nextOccurrence ?? null, normalized.state, normalized.archivedAt ?? null,
+          normalized.updatedAt, serializeRecord(normalized), normalized.id],
+      );
+      await this.logOperation("UPSERT", normalized.workspaceId, "recurring_rule", normalized.id,
+        normalized.sync.revision, normalized.sync.dependsOnChangeIds, canonicalJson(normalized));
+      return normalized;
+    });
+  }
+
+  private async setRecurringState(id: string, state: "PAUSED" | "ENDED", timestamp: string): Promise<RecurringRule> {
+    const current = await this.getRecurringRule(id);
+    if (current === null) throw new NotFoundError("recurring_rule", id);
+    return this.updateRecurringRule({
+      ...current,
+      state,
+      updatedAt: timestamp,
+    });
+  }
+
+  public pauseRecurringRule(id: string, pausedAt = this.now()): Promise<RecurringRule> {
+    return this.setRecurringState(id, "PAUSED", pausedAt);
+  }
+
+  public endRecurringRule(id: string, endedAt = this.now()): Promise<RecurringRule> {
+    return this.setRecurringState(id, "ENDED", endedAt);
+  }
+
+  public async resumeRecurringRule(id: string, resumedAt = this.now()): Promise<RecurringRule> {
+    const current = await this.getRecurringRule(id);
+    if (current === null) throw new NotFoundError("recurring_rule", id);
+    if (current.state === "ENDED") throw new ConflictError("An ended recurrence cannot be resumed");
+    return this.updateRecurringRule({ ...current, state: "ACTIVE", updatedAt: resumedAt });
+  }
+
+  public async previewRecurringRule(id: string, through: string, limit?: number): Promise<readonly string[]> {
+    const rule = await this.getRecurringRule(id);
+    if (rule === null) throw new NotFoundError("recurring_rule", id);
+    return previewRecurringDates(rule, through, limit);
+  }
+
+  public async listRecurringOccurrences(ruleId: string): Promise<readonly RecurringOccurrence[]> {
+    await this.ready();
+    const rows = await this.database.getAllAsync(
+      "SELECT payload FROM recurring_occurrences WHERE rule_id = ? ORDER BY occurrence_date, id",
+      [ruleId],
+    );
+    return rows.map((row) => parseRecord<RecurringOccurrence>(row, "recurring_occurrence")!)
+  }
+
+  public async generateRecurringOccurrences(ruleId: string, through?: string): Promise<readonly RecurringOccurrence[]> {
+    await this.ready();
+    const rule = await this.getRecurringRule(ruleId);
+    if (rule === null) throw new NotFoundError("recurring_rule", ruleId);
+    if (rule.state !== "ACTIVE") return [];
+
+    const template = await this.getTransaction(rule.templateTransactionId);
+    if (template === null || template.workspaceId !== rule.workspaceId ||
+      (template.type !== "INCOME" && template.type !== "EXPENSE")) {
+      throw new ConflictError("Recurring template is unavailable or unsupported");
+    }
+    const throughDate = through ?? this.now().slice(0, 10);
+    assertFinancialDate(throughDate, "through");
+    const existing = await this.listRecurringOccurrences(ruleId);
+    let scheduleRule = rule;
+    if (rule.missedDateBehavior === "SKIP" &&
+      rule.nextOccurrence !== undefined &&
+      rule.nextOccurrence < throughDate) {
+      let cursor = rule.nextOccurrence;
+      for (let guard = 0; guard < 366 && cursor < throughDate; guard += 1) {
+        const candidate = nextRecurrenceDate({ ...rule, nextOccurrence: cursor }, cursor);
+        if (candidate === null) break;
+        cursor = candidate;
+      }
+      scheduleRule = cursor >= throughDate
+        ? { ...rule, nextOccurrence: cursor }
+        : rule;
+    }
+    const preview = previewRecurringDates(scheduleRule, throughDate, rule.occurrenceLimit);
+    const generated: RecurringOccurrence[] = [];
+
+    for (const date of preview) {
+      if (existing.some((item) => item.occurrenceDate === date) ||
+        generated.some((item) => item.occurrenceDate === date)) continue;
+      if (rule.occurrenceLimit !== undefined &&
+        existing.filter((item) => item.status === "GENERATED").length + generated.length >= rule.occurrenceLimit) break;
+
+      const timestamp = this.now();
+      const schemaVersion = await this.getSchemaVersion();
+      const transactionId = this.id();
+      const batchId = this.id();
+      const idempotencyKey = `recurring:${rule.id}:${date}`;
+      const splitIds = template.splits.map(() => this.id());
+      const transactionSplits = template.splits.map((split, index) => ({
+        ...split,
+        id: splitIds[index]!,
+        createdAt: timestamp,
+        updatedAt: timestamp,
+        schemaVersion,
+        source: "recurring",
+        correlationId: rule.id,
+        sync: {
+          revision: 0,
+          originClientId: this.clientId,
+          updatedByClientId: this.clientId,
+          changeId: this.id(),
+          status: "local-only" as const,
+          dependsOnChangeIds: [rule.sync.changeId],
+        },
+      }));
+      const transaction: Transaction = {
+        ...template,
+        id: transactionId,
+        financialDate: date,
+        createdAt: timestamp,
+        updatedAt: timestamp,
+        schemaVersion,
+        source: "recurring",
+        correlationId: rule.id,
+        splits: transactionSplits,
+        journalEntryIds: [],
+        idempotencyKey,
+        sync: {
+          revision: 0,
+          originClientId: this.clientId,
+          updatedByClientId: this.clientId,
+          changeId: this.id(),
+          status: "local-only",
+          dependsOnChangeIds: [rule.sync.changeId],
+        },
+      };
+
+      const workspace = await this.getWorkspace(rule.workspaceId);
+      if (workspace === null) throw new NotFoundError("workspace", rule.workspaceId);
+      const accounts = await this.listAccounts(rule.workspaceId, true);
+      const context = {
+        workspaceId: rule.workspaceId,
+        reportingCurrency: workspace.reportingCurrency,
+        financialDate: date,
+        postedAt: timestamp,
+        clientId: this.clientId,
+        source: "recurring",
+        correlationId: rule.id,
+        id: () => this.id(),
+      };
+      const allocations = transaction.splits.map((split) => ({
+        categoryAccountId: split.categoryId,
+        amount: split.amount,
+        ...(split.note === undefined ? {} : { memo: split.note }),
+      }));
+      const entry = template.type === "INCOME"
+        ? buildIncomeEntry(context, accounts, {
+            transactionId,
+            memo: template.description,
+            receivingAccountId: template.accountId!,
+            amount: template.amount,
+            allocations,
+            rates: {},
+          })
+        : template.accountId !== undefined &&
+          accounts.find((account) => account.id === template.accountId)?.type === "CREDIT_CARD"
+          ? buildCreditCardPurchase(context, accounts, {
+              transactionId,
+              memo: template.description,
+              cardLiabilityAccountId: template.accountId,
+              expenseAllocations: allocations,
+              rates: {},
+            })
+          : buildExpenseEntry(context, accounts, {
+              transactionId,
+              memo: template.description,
+              payingAccountId: template.accountId!,
+              amount: template.amount,
+              allocations,
+              rates: {},
+            });
+      const journalBatch: JournalBatch = {
+        id: batchId,
+        workspaceId: rule.workspaceId,
+        createdAt: timestamp,
+        updatedAt: timestamp,
+        schemaVersion,
+        source: "recurring",
+        correlationId: rule.id,
+        sync: {
+          revision: 0,
+          originClientId: this.clientId,
+          updatedByClientId: this.clientId,
+          changeId: this.id(),
+          status: "local-only",
+          dependsOnChangeIds: [rule.sync.changeId],
+        },
+        transactionId,
+        entries: [entry],
+        idempotencyKey,
+      };
+      const occurrence: RecurringOccurrence = {
+        id: this.id(),
+        workspaceId: rule.workspaceId,
+        ruleId: rule.id,
+        occurrenceDate: date,
+        transactionId,
+        journalBatchId: batchId,
+        status: "GENERATED",
+        createdAt: timestamp,
+        updatedAt: timestamp,
+        schemaVersion: await this.getSchemaVersion(),
+        source: "recurring",
+        correlationId: rule.id,
+        sync: {
+          revision: 0,
+          originClientId: this.clientId,
+          updatedByClientId: this.clientId,
+          changeId: this.id(),
+          status: "local-only",
+          dependsOnChangeIds: [rule.sync.changeId],
+        },
+      };
+
+      await this.postJournalBatch(
+        journalBatch,
+        { ...transaction, journalEntryIds: [entry.id] },
+        [],
+        occurrence,
+      );
+      generated.push(occurrence);
+    }
+
+    if (generated.length > 0) {
+      const next = nextRecurrenceDate(rule, generated.at(-1)!.occurrenceDate);
+      await this.updateRecurringRule(
+        next === null
+          ? { ...rule, state: "ENDED" }
+          : rule.nextOccurrence === next
+            ? rule
+            : { ...rule, nextOccurrence: next },
+      );
+    }
+    return this.listRecurringOccurrences(ruleId);
+  }
+
   public async postJournalBatch(
     batch: JournalBatch,
     transaction?: Transaction,
     refundRelations: readonly RefundRelation[] = [],
+    recurringOccurrence?: RecurringOccurrence,
   ): Promise<PostJournalResult> {
     await this.ready();
     const existing = await this.getJournalBatch(batch.id);
@@ -1038,6 +1386,29 @@ export class SqliteExpenseRepository implements ExpenseRepository {
       const expectedRelations = [...refundRelations].sort((left, right) => left.id.localeCompare(right.id));
       if (canonicalJson(relationsForRefund) !== canonicalJson(expectedRelations)) {
         throw new IdempotencyConflictError("Refund relation data differs from the previously posted batch");
+      }
+      if (recurringOccurrence !== undefined) {
+        await this.database.withTransactionAsync(async () => {
+          await this.database.runAsync(
+            `INSERT INTO recurring_occurrences
+             (id, workspace_id, rule_id, occurrence_date, transaction_id, journal_batch_id, status,
+              created_at, updated_at, payload)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(rule_id, occurrence_date) DO NOTHING`,
+            [
+              recurringOccurrence.id,
+              recurringOccurrence.workspaceId,
+              recurringOccurrence.ruleId,
+              recurringOccurrence.occurrenceDate,
+              recurringOccurrence.transactionId ?? null,
+              recurringOccurrence.journalBatchId ?? null,
+              recurringOccurrence.status,
+              recurringOccurrence.createdAt,
+              recurringOccurrence.updatedAt,
+              serializeRecord(recurringOccurrence),
+            ],
+          );
+        });
       }
       return { posted: false, duplicate: true, batchId: existingKey.id };
     }
@@ -1239,6 +1610,27 @@ export class SqliteExpenseRepository implements ExpenseRepository {
             relation.sync.revision,
             relation.sync.dependsOnChangeIds,
             canonicalJson(relation),
+          );
+        }
+        if (recurringOccurrence !== undefined) {
+          await this.database.runAsync(
+            `INSERT INTO recurring_occurrences
+             (id, workspace_id, rule_id, occurrence_date, transaction_id, journal_batch_id, status,
+              created_at, updated_at, payload)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(rule_id, occurrence_date) DO NOTHING`,
+            [
+              recurringOccurrence.id,
+              recurringOccurrence.workspaceId,
+              recurringOccurrence.ruleId,
+              recurringOccurrence.occurrenceDate,
+              recurringOccurrence.transactionId ?? null,
+              recurringOccurrence.journalBatchId ?? null,
+              recurringOccurrence.status,
+              recurringOccurrence.createdAt,
+              recurringOccurrence.updatedAt,
+              serializeRecord(recurringOccurrence),
+            ],
           );
         }
         await this.logOperation(
@@ -2476,6 +2868,18 @@ export class SqliteExpenseRepository implements ExpenseRepository {
       )).flat(),
       csvProfiles: (await Promise.all(
         workspaces.map((workspace) => this.listCsvImportProfiles(workspace.id, true)),
+      )).flat(),
+      recurringRules: (await Promise.all(
+        workspaces.map((workspace) => this.listRecurringRules(workspace.id, true)),
+      )).flat(),
+      recurringOccurrences: (await Promise.all(
+        workspaces.map(async (workspace) =>
+          (await Promise.all(
+            (await this.listRecurringRules(workspace.id, true)).map((rule) =>
+              this.listRecurringOccurrences(rule.id),
+            ),
+          )).flat(),
+        ),
       )).flat(),
     };
   }

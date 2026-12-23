@@ -125,6 +125,29 @@ export function TransactionDetailScreen({
     }
   };
 
+  const startRecurring = async (): Promise<void> => {
+    if (!data) return;
+    setRepeatLoading(true);
+    setFormError("");
+    try {
+      const options = await repository.entryOptions(workspaceId);
+      const result = createRepeatDraft(data, options);
+      if (!result.eligible) {
+        setFormError(result.reason);
+        return;
+      }
+      navigation.navigate("RecurringTransactions", { repeatDraft: result.draft });
+    } catch (cause) {
+      setFormError(
+        cause instanceof Error
+          ? cause.message
+          : "Could not prepare a recurring rule. Try again.",
+      );
+    } finally {
+      setRepeatLoading(false);
+    }
+  };
+
   const cancelAction = (): void => {
     setMode(null);
     setConfirming(false);
@@ -816,6 +839,14 @@ export function TransactionDetailScreen({
                   busy={repeatLoading}
                   disabled={repeatLoading}
                   onPress={() => void startRepeat()}
+                />
+                <Button
+                  label="Create a recurring rule"
+                  accessibilityLabel={`Create a recurring rule from ${data.merchant}`}
+                  variant="secondary"
+                  busy={repeatLoading}
+                  disabled={repeatLoading}
+                  onPress={() => void startRecurring()}
                 />
               </Card>
             ) : (

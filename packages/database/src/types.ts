@@ -7,6 +7,8 @@ import type {
   PaymentMode,
   Reconciliation,
   RefundRelation,
+  RecurringOccurrence,
+  RecurringRule,
   SavingsGoal,
   Transaction,
   TransactionAttachment,
@@ -190,6 +192,8 @@ export interface BackupContents {
   readonly reconciliations?: readonly Reconciliation[];
   readonly attachments?: readonly TransactionAttachment[];
   readonly csvProfiles?: readonly CsvImportProfile[];
+  readonly recurringRules?: readonly RecurringRule[];
+  readonly recurringOccurrences?: readonly RecurringOccurrence[];
 }
 
 export interface BackupSnapshot {
@@ -254,10 +258,22 @@ export interface ExpenseRepository {
   ): Promise<PaymentMode>;
   archivePaymentMode(id: string, archivedAt: string): Promise<void>;
 
+  createRecurringRule(rule: RecurringRule): Promise<RecurringRule>;
+  getRecurringRule(id: string): Promise<RecurringRule | null>;
+  listRecurringRules(workspaceId: string, includeArchived?: boolean): Promise<readonly RecurringRule[]>;
+  updateRecurringRule(rule: RecurringRule): Promise<RecurringRule>;
+  pauseRecurringRule(id: string, pausedAt?: string): Promise<RecurringRule>;
+  resumeRecurringRule(id: string, resumedAt?: string): Promise<RecurringRule>;
+  endRecurringRule(id: string, endedAt?: string): Promise<RecurringRule>;
+  previewRecurringRule(id: string, through: string, limit?: number): Promise<readonly string[]>;
+  generateRecurringOccurrences(ruleId: string, through?: string): Promise<readonly RecurringOccurrence[]>;
+  listRecurringOccurrences(ruleId: string): Promise<readonly RecurringOccurrence[]>;
+
   postJournalBatch(
     batch: JournalBatch,
     transaction?: Transaction,
     refundRelations?: readonly RefundRelation[],
+    recurringOccurrence?: RecurringOccurrence,
   ): Promise<PostJournalResult>;
   listRefundRelations(originalTransactionId?: string): Promise<readonly RefundRelation[]>;
   commitImportBatch(request: ImportCommitRequest): Promise<ImportCommitResult>;

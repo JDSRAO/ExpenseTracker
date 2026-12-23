@@ -1,6 +1,6 @@
 # Complete and archive plan
 
-**Status:** pending
+**Status:** done
 **Plan:** [Recurring transactions](../plan.md)
 
 ## Goal and scope

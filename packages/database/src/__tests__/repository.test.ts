@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import type { DebtGoal, SavingsGoal, Transaction, TransactionAttachment } from "@expense/domain";
+import type { DebtGoal, RecurringRule, SavingsGoal, Transaction, TransactionAttachment } from "@expense/domain";
 import {
   buildCorrectionBatch,
   buildCreditCardPurchase,
@@ -316,7 +316,7 @@ function categoryRecord(
 describe("SqliteExpenseRepository", () => {
   it("migrates once and seeds exact ledger accounts, categories and payment modes", async () => {
     const data = await fixture();
-    expect(await data.repository.getSchemaVersion()).toBe(10);
+    expect(await data.repository.getSchemaVersion()).toBe(11);
     expect(data.workspace.reportingCurrency).toBe("INR");
     expect(data.cashAccount.currency).toBe("INR");
     expect(data.categories).toHaveLength(10);
@@ -330,7 +330,55 @@ describe("SqliteExpenseRepository", () => {
       expect(ledgerAccount?.currency).toBe("INR");
     }
     await data.repository.initialize();
-    expect(await data.repository.getSchemaVersion()).toBe(10);
+    expect(await data.repository.getSchemaVersion()).toBe(11);
+    expect(data.sqlite.native.prepare(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('recurring_rules','recurring_occurrences')",
+    ).all()).toHaveLength(2);
+  });
+
+  it("generates recurring expense occurrences once and respects pause and limit", async () => {
+    const data = await fixture();
+    const expense = data.categories.find((category) => category.type === "EXPENSE")!;
+    const original = journalFixture(data.workspace.id, data.accounts, data.cashAccount.id, expense.id);
+    await data.repository.postJournalBatch(original.batch, original.transaction);
+
+    const rule: RecurringRule = {
+      id: "00000000-0000-4000-8000-000000000501",
+      workspaceId: data.workspace.id,
+      createdAt: NOW,
+      updatedAt: NOW,
+      schemaVersion: 1,
+      source: "recurring",
+      sync: {
+        revision: 0,
+        originClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        updatedByClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        changeId: "00000000-0000-4000-8000-000000000502",
+        status: "local-only",
+        dependsOnChangeIds: [],
+      },
+      templateTransactionId: original.transaction.id,
+      frequency: "MONTHLY",
+      interval: 1,
+      monthDay: 31,
+      startsOn: "2026-01-31",
+      nextOccurrence: "2026-01-31",
+      occurrenceLimit: 2,
+      state: "ACTIVE",
+      missedDateBehavior: "SKIP",
+    };
+    await data.repository.createRecurringRule(rule);
+
+    const first = await data.repository.generateRecurringOccurrences(rule.id, "2026-01-31");
+    const repeated = await data.repository.generateRecurringOccurrences(rule.id, "2026-01-31");
+    expect((await data.repository.getRecurringRule(rule.id))?.nextOccurrence).toBe("2026-02-28");
+    const secondMonth = await data.repository.generateRecurringOccurrences(rule.id, "2026-02-28");
+    expect(first.map((item) => item.occurrenceDate)).toEqual(["2026-01-31"]);
+    expect(repeated.map((item) => item.occurrenceDate)).toEqual(["2026-01-31"]);
+    expect(secondMonth.map((item) => item.occurrenceDate)).toEqual(["2026-01-31", "2026-02-28"]);
+
+    await data.repository.pauseRecurringRule(rule.id);
+    expect(await data.repository.generateRecurringOccurrences(rule.id, "2026-03-31")).toEqual([]);
   });
 
   it("adds refund relation schema without changing existing transactions", async () => {
@@ -348,7 +396,7 @@ describe("SqliteExpenseRepository", () => {
       clientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     });
     await upgraded.initialize();
-    expect(await upgraded.getSchemaVersion()).toBe(10);
+    expect(await upgraded.getSchemaVersion()).toBe(11);
     expect(await upgraded.getTransaction(original.transaction.id)).toEqual(original.transaction);
     expect(await upgraded.listTransactions(data.workspace.id)).toEqual([original.transaction]);
   });
@@ -366,7 +414,7 @@ describe("SqliteExpenseRepository", () => {
 
     await upgraded.initialize();
 
-    expect(await upgraded.getSchemaVersion()).toBe(10);
+    expect(await upgraded.getSchemaVersion()).toBe(11);
     expect(data.sqlite.native.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'reconciliation_sessions'",
     ).get()).toEqual({ name: "reconciliation_sessions" });
@@ -383,7 +431,7 @@ describe("SqliteExpenseRepository", () => {
       clientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     });
     await upgraded.initialize();
-    expect(await upgraded.getSchemaVersion()).toBe(10);
+    expect(await upgraded.getSchemaVersion()).toBe(11);
     expect(data.sqlite.native.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('savings_goals', 'goal_allocations', 'debt_goals')",
     ).all()).toHaveLength(3);
@@ -400,7 +448,7 @@ describe("SqliteExpenseRepository", () => {
       clientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     });
     await upgraded.initialize();
-    expect(await upgraded.getSchemaVersion()).toBe(10);
+    expect(await upgraded.getSchemaVersion()).toBe(11);
     expect(data.sqlite.native.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'transaction_receipts'",
     ).get()).toEqual({ name: "transaction_receipts" });
@@ -417,7 +465,7 @@ describe("SqliteExpenseRepository", () => {
       clientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     });
     await upgraded.initialize();
-    expect(await upgraded.getSchemaVersion()).toBe(10);
+    expect(await upgraded.getSchemaVersion()).toBe(11);
     expect(data.sqlite.native.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'csv_profiles'",
     ).get()).toEqual({ name: "csv_profiles" });
@@ -571,7 +619,7 @@ describe("SqliteExpenseRepository", () => {
       workspaceId: data.workspace.id,
       createdAt: NOW,
       updatedAt: NOW,
-      schemaVersion: 10,
+      schemaVersion: 11,
       source: "test",
       sync: {
         revision: 0,
@@ -632,7 +680,7 @@ describe("SqliteExpenseRepository", () => {
       workspaceId: data.workspace.id,
       createdAt: NOW,
       updatedAt: NOW,
-      schemaVersion: 10,
+      schemaVersion: 11,
       source: "test",
       sync: {
         revision: 0,
@@ -2094,7 +2142,7 @@ describe("SqliteExpenseRepository", () => {
 
     const columns = await data.sqlite.getAllAsync<{ name: string }>("PRAGMA table_info(payment_modes)");
     expect(columns.map((column) => column.name)).not.toContain("code");
-    expect(await data.repository.getSchemaVersion()).toBe(10);
+    expect(await data.repository.getSchemaVersion()).toBe(11);
 
     const row = await data.sqlite.getFirstAsync<{
       id: string;

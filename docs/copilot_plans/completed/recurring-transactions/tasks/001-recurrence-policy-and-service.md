@@ -1,6 +1,6 @@
 # Recurrence policy and service
 
-**Status:** pending
+**Status:** done
 
 **Plan:** [Recurring transactions](../plan.md)
 

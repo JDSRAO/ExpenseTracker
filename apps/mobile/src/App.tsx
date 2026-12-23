@@ -24,6 +24,7 @@ import { TransactionsScreen } from "./screens/TransactionsScreen";
 import { GuidedCsvImportScreen } from "./screens/GuidedCsvImportScreen";
 import { ReconciliationScreen } from "./screens/ReconciliationScreen";
 import { GoalsScreen } from "./screens/GoalsScreen";
+import { RecurringTransactionsScreen } from "./screens/RecurringTransactionsScreen";
 import { FinanceProvider, useFinance } from "./state/FinanceProvider";
 
 const Tab = createBottomTabNavigator<TabsParamList>();
@@ -249,6 +250,11 @@ function AppNavigation(): React.JSX.Element {
           name="Goals"
           component={GoalsScreen}
           options={{ title: "Savings and debt goals" }}
+        />
+        <Stack.Screen
+          name="RecurringTransactions"
+          component={RecurringTransactionsScreen}
+          options={{ title: "Recurring transactions" }}
         />
       </Stack.Navigator>
     </NavigationContainer>

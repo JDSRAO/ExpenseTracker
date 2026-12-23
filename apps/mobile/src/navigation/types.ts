@@ -19,4 +19,5 @@ export type RootStackParamList = {
   GuidedCsvImport: undefined;
   Reconciliation: { accountId: string };
   Goals: undefined;
+  RecurringTransactions: { repeatDraft: RepeatDraft } | undefined;
 };

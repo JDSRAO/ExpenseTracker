@@ -126,6 +126,14 @@ export interface RecurringRule extends DurableRecord {
   readonly missedDateBehavior: "SKIP" | "GENERATE";
 }
 
+export interface RecurringOccurrence extends DurableRecord {
+  readonly ruleId: string;
+  readonly occurrenceDate: string;
+  readonly transactionId?: string;
+  readonly journalBatchId?: string;
+  readonly status: "GENERATED" | "SKIPPED";
+}
+
 export interface Reconciliation extends DurableRecord {
   readonly accountId: string;
   readonly statementDate: string;

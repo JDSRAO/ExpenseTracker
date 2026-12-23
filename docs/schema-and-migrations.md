@@ -66,6 +66,13 @@ category, and payment-mode references are rejected by validation and SQLite trig
 UPSERT/ARCHIVE changes append operation-log records; archiving preserves historical profile
 identity and does not change import batches or posted journals.
 
+Schema version 11 adds workspace-scoped `recurring_rules` and `recurring_occurrences`. Rules retain
+a stable income/expense transaction template, recurrence calendar components, inclusive end limit,
+pause/end state, and next local calendar date. Occurrences use a uniqueness key of rule and
+occurrence date, plus optional transaction and journal-batch references. A generated occurrence,
+its cloned transaction, journal batch/postings, rule cursor update, and operation-log record are
+committed together; repeated generation is duplicate-free.
+
 Financial operations insert a transaction and all its journals/postings inside one
 `withTransactionAsync` scope. Triggers reject posting updates/deletes after insertion. Corrections
 use additional rows. The database contains the complete migration history and never auto-resets.

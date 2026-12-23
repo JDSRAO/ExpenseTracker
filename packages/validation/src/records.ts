@@ -6,6 +6,8 @@ import type {
   DurableRecord,
   Reconciliation,
   RefundRelation,
+  RecurringRule,
+  RecurringOccurrence,
   SavingsGoal,
   Transaction,
   TransactionAttachment,
@@ -209,6 +211,50 @@ export function assertTransactionAttachment(
     if (transaction.workspaceId !== attachment.workspaceId) {
       fail("Attachment must belong to the transaction workspace");
     }
+  }
+}
+
+export function assertRecurringRule(rule: RecurringRule): void {
+  assertDurableRecord(rule);
+  assertUuid(rule.templateTransactionId, "templateTransactionId");
+  if (!["DAILY", "WEEKLY", "MONTHLY", "YEARLY"].includes(rule.frequency)) {
+    fail("frequency must be DAILY, WEEKLY, MONTHLY, or YEARLY");
+  }
+  if (!Number.isSafeInteger(rule.interval) || rule.interval < 1) {
+    fail("recurrence interval must be a positive integer");
+  }
+  if (rule.weekdays !== undefined) {
+    if (rule.weekdays.length === 0) fail("weekly recurrence weekdays must not be empty");
+    if (new Set(rule.weekdays).size !== rule.weekdays.length) fail("weekly recurrence weekdays must be unique");
+    for (const weekday of rule.weekdays) {
+      if (!Number.isInteger(weekday) || weekday < 0 || weekday > 6) fail("weekday must be between 0 and 6");
+    }
+  }
+  if (rule.monthDay !== undefined && (!Number.isInteger(rule.monthDay) || rule.monthDay < 1 || rule.monthDay > 31)) {
+    fail("monthDay must be between 1 and 31");
+  }
+  assertFinancialDate(rule.startsOn, "startsOn");
+  if (rule.endsOn !== undefined) {
+    assertFinancialDate(rule.endsOn, "endsOn");
+    if (rule.endsOn < rule.startsOn) fail("endsOn may not precede startsOn");
+  }
+  if (rule.occurrenceLimit !== undefined &&
+    (!Number.isSafeInteger(rule.occurrenceLimit) || rule.occurrenceLimit < 1)) {
+    fail("occurrenceLimit must be a positive integer");
+  }
+  if (!["ACTIVE", "PAUSED", "ENDED"].includes(rule.state)) fail("invalid recurrence state");
+  if (rule.nextOccurrence !== undefined) assertFinancialDate(rule.nextOccurrence, "nextOccurrence");
+  if (rule.missedDateBehavior !== "SKIP") fail("missedDateBehavior must be SKIP");
+}
+
+export function assertRecurringOccurrence(occurrence: RecurringOccurrence): void {
+  assertDurableRecord(occurrence);
+  assertUuid(occurrence.ruleId, "ruleId");
+  assertFinancialDate(occurrence.occurrenceDate, "occurrenceDate");
+  if (occurrence.transactionId !== undefined) assertUuid(occurrence.transactionId, "transactionId");
+  if (occurrence.journalBatchId !== undefined) assertUuid(occurrence.journalBatchId, "journalBatchId");
+  if (occurrence.status !== "GENERATED" && occurrence.status !== "SKIPPED") {
+    fail("invalid recurring occurrence status");
   }
 }
 

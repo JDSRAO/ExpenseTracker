@@ -20,6 +20,7 @@ UTC ISO 8601. IDs are locally generated UUID v4 strings.
 | debt_goal | stable ID; workspace and same-currency liability-account relationship; captured starting normalized balance and exact target balance, target date, archive state, revisions, source and correlation metadata; progress derives from later ledger postings |
 | transfer | transfer transaction plus source/destination amounts and rate |
 | recurring_rule | recurrence, selected calendar components, end policy, next occurrence |
+| recurring_occurrence | rule, local occurrence date, optional transaction/journal references, generated/skipped status |
 | exchange_rate | base/quote, exact numerator/denominator, rate date/source |
 | credit_card | linked liability account, issuer, currency, credit limit, statement/due days, minimum-payment policy, and active/archive state |
 | budget | workspace/category scope, period, threshold, rollover, exact currency amount |

@@ -1,6 +1,6 @@
 # Recurring transactions
 
-**Status:** planned
+**Status:** completed
 
 ## Goal and user value
 Schedule predictable transactions with clear previews and safe, duplicate-free generation.

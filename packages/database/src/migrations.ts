@@ -449,6 +449,78 @@ BEGIN
 END;
 `,
   },
+{
+  version: 11,
+  name: "add-recurring-transactions",
+  sql: `
+CREATE TABLE IF NOT EXISTS recurring_rules (
+id TEXT PRIMARY KEY,
+workspace_id TEXT NOT NULL,
+template_transaction_id TEXT NOT NULL,
+frequency TEXT NOT NULL,
+next_occurrence TEXT,
+state TEXT NOT NULL CHECK (state IN ('ACTIVE', 'PAUSED', 'ENDED')),
+archived_at TEXT,
+created_at TEXT NOT NULL,
+updated_at TEXT NOT NULL,
+payload TEXT NOT NULL,
+FOREIGN KEY (workspace_id) REFERENCES workspaces(id),
+FOREIGN KEY (template_transaction_id) REFERENCES transactions(id)
+);
+CREATE TABLE IF NOT EXISTS recurring_occurrences (
+id TEXT PRIMARY KEY,
+workspace_id TEXT NOT NULL,
+rule_id TEXT NOT NULL,
+occurrence_date TEXT NOT NULL,
+transaction_id TEXT,
+journal_batch_id TEXT,
+status TEXT NOT NULL CHECK (status IN ('GENERATED', 'SKIPPED')),
+created_at TEXT NOT NULL,
+updated_at TEXT NOT NULL,
+payload TEXT NOT NULL,
+FOREIGN KEY (workspace_id) REFERENCES workspaces(id),
+FOREIGN KEY (rule_id) REFERENCES recurring_rules(id),
+FOREIGN KEY (transaction_id) REFERENCES transactions(id),
+UNIQUE(rule_id, occurrence_date)
+);
+CREATE INDEX IF NOT EXISTS recurring_rules_workspace_idx
+ON recurring_rules(workspace_id, state, next_occurrence);
+CREATE INDEX IF NOT EXISTS recurring_rules_template_idx
+ON recurring_rules(workspace_id, template_transaction_id);
+CREATE INDEX IF NOT EXISTS recurring_occurrences_rule_date_idx
+ON recurring_occurrences(rule_id, occurrence_date);
+CREATE TRIGGER IF NOT EXISTS recurring_rules_template_workspace_insert
+BEFORE INSERT ON recurring_rules
+BEGIN
+SELECT RAISE(ABORT, 'Recurring template must match its workspace')
+WHERE NOT EXISTS (
+  SELECT 1 FROM transactions
+  WHERE transactions.id = NEW.template_transaction_id
+    AND transactions.workspace_id = NEW.workspace_id
+);
+END;
+CREATE TRIGGER IF NOT EXISTS recurring_rules_template_workspace_update
+BEFORE UPDATE ON recurring_rules
+BEGIN
+SELECT RAISE(ABORT, 'Recurring template must match its workspace')
+WHERE NOT EXISTS (
+  SELECT 1 FROM transactions
+  WHERE transactions.id = NEW.template_transaction_id
+    AND transactions.workspace_id = NEW.workspace_id
+);
+END;
+CREATE TRIGGER IF NOT EXISTS recurring_occurrences_workspace_match_insert
+BEFORE INSERT ON recurring_occurrences
+BEGIN
+SELECT RAISE(ABORT, 'Recurring occurrence must match its rule workspace')
+WHERE NOT EXISTS (
+  SELECT 1 FROM recurring_rules
+  WHERE recurring_rules.id = NEW.rule_id
+    AND recurring_rules.workspace_id = NEW.workspace_id
+);
+END;
+`,
+},
 ] as const;
 export const CURRENT_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]?.version ?? 0;
 

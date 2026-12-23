@@ -372,6 +372,11 @@ export function SettingsScreen(): React.JSX.Element {
             variant="secondary"
             onPress={() => navigation.navigate("PaymentModes")}
           />
+          <Button
+            label="Manage recurring transactions"
+            variant="secondary"
+            onPress={() => navigation.navigate("RecurringTransactions")}
+          />
         </Card>
         <Card>
           <AppText variant="heading">Export and backup</AppText>

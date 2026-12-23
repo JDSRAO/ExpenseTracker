@@ -1,6 +1,6 @@
 # Recurring mobile flow
 
-**Status:** pending
+**Status:** done
 
 **Plan:** [Recurring transactions](../plan.md)
 
