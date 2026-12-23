@@ -1,6 +1,6 @@
 # Complete and archive plan
 
-**Status:** pending
+**Status:** done
 **Plan:** [Credit card statements and reminders](../plan.md)
 
 ## Goal and scope

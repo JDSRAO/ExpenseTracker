@@ -50,6 +50,16 @@ Budgets sum only expense-category postings, including splits and refund correcti
 card repayments are excluded. Card outstanding and available credit derive from the linked
 liability account and never from a copied balance.
 
+Card statements are immutable snapshots. A statement date must match the configured
+statement-generation day, clamped to month-end when the day does not exist in that month. Due dates
+also clamp to month-end and roll to the next month when the configured due day is on/before the
+statement date. Snapshot balances must reconcile exactly: opening liability balance plus included
+liability posting net movement (credits minus debits) equals the closing liability balance.
+
+Late-posting policy is append-only: if a liability entry in a prior cycle is posted after a
+statement cutoff, that entry is captured in a later statement and marked as late for that later
+statement; previously generated snapshots are never edited or replaced.
+
 Budget periods use calendar boundaries: weeks run Monday through Sunday, months use month
 boundaries, years use January 1 through December 31, and custom periods preserve inclusive local
 dates. Rollover carries only positive unused budget into the next period. Refunds follow the

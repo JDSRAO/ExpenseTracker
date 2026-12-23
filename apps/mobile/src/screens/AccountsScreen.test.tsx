@@ -7,6 +7,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const mocks = vi.hoisted(() => ({
   alert: vi.fn(),
+  navigate: vi.fn(),
   repository: {
     accounts: vi.fn(),
     accountActivity: vi.fn(),
@@ -29,7 +30,7 @@ vi.mock("react-native", () => ({
 }));
 
 vi.mock("@react-navigation/native", () => ({
-  useNavigation: () => ({ navigate: vi.fn() }),
+  useNavigation: () => ({ navigate: mocks.navigate }),
 }));
 
 vi.mock("../state/FinanceProvider", () => ({
@@ -498,5 +499,31 @@ describe("AccountsScreen lifecycle", () => {
         ),
       ),
     ).toBe(true);
+  });
+
+  it("navigates to card statements for a credit-card liability account", async () => {
+    mocks.repository.accounts.mockResolvedValue([
+      {
+        ...account,
+        id: "card-1",
+        name: "Travel card",
+        type: "CREDIT_CARD",
+        classification: "LIABILITY",
+        availableCreditLabel: "Available credit: ₹5,000.00",
+      },
+    ]);
+
+    await act(async () => {
+      renderer = TestRenderer.create(<AccountsScreen />);
+      await Promise.resolve();
+    });
+
+    const root = renderer!;
+    act(() =>
+      pressByLabel(root, "View statements and reminders for Travel card"),
+    );
+    expect(mocks.navigate).toHaveBeenCalledWith("CreditCardStatements", {
+      accountId: "card-1",
+    });
   });
 });

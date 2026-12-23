@@ -81,4 +81,5 @@ boundary without claiming network behavior.
 - The MVP uses one device and does not provide authentication, cloud backup, or multi-device conflict
   resolution.
 
-See `docs/architecture.md`, `docs/accounting-rules.md`, and `docs/roadmap.md`.
+See `docs/architecture.md`, `docs/accounting-rules.md`, `docs/roadmap.md`,
+`docs/reconciliation-guide.md`, and `docs/credit-card-statements-guide.md`.

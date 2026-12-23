@@ -1,6 +1,6 @@
 # Statement and reminder UX
 
-**Status:** pending
+**Status:** done
 
 **Plan:** [Credit-card statements and reminders](../plan.md)
 

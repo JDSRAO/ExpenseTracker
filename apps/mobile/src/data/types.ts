@@ -266,6 +266,45 @@ export type AccountActivityView = {
   relationLabel: string | null;
 };
 
+export type CreditCardStatementView = {
+  id: string;
+  statementDate: string;
+  dueDate: string;
+  statementAmountLabel: string;
+  minimumPaymentLabel: string;
+  openingBalanceLabel: string;
+  cycleDebitTotalLabel: string;
+  cycleCreditTotalLabel: string;
+  cycleNetChangeLabel: string;
+  paidByDueDateLabel: string;
+  minimumPaymentShortfallLabel: string;
+  minimumPaymentStatus: string;
+  interestChargeStatus: string;
+  lateFeeStatus: string;
+  includedChargeCount: number;
+  lateChargeCount: number;
+};
+
+export type CreditCardRepaymentHistoryView = {
+  id: string;
+  financialDate: string;
+  amountLabel: string;
+  payingAccountLabel: string;
+  description: string;
+};
+
+export type CreditCardStatementsView = {
+  cardId: string;
+  cardName: string;
+  issuerName: string | null;
+  liabilityAccountId: string;
+  liabilityAccountName: string;
+  remainingLiabilityLabel: string;
+  asOfDate: string;
+  statements: readonly CreditCardStatementView[];
+  repaymentHistory: readonly CreditCardRepaymentHistoryView[];
+};
+
 export type ReconciliationPreviewInput = {
   accountId: string;
   statementDate: string;
@@ -669,6 +708,7 @@ export type FinanceRepository = {
   archiveBudget(id: string): Promise<void>;
   accounts(workspaceId: string): Promise<readonly AccountView[]>;
   accountActivity(accountId: string): Promise<readonly AccountActivityView[]>;
+  creditCardStatements(accountId: string): Promise<CreditCardStatementsView>;
   previewReconciliation(
     input: ReconciliationPreviewInput,
   ): Promise<ReconciliationPreviewView>;

@@ -112,6 +112,24 @@ export interface CreditCard extends DurableRecord {
   readonly minimumPayment: { readonly basisPoints: number } | Money;
 }
 
+export interface CreditCardStatement extends DurableRecord {
+  readonly creditCardId: string;
+  readonly liabilityAccountId: string;
+  readonly statementDate: string;
+  readonly cycleStartDate: string;
+  readonly cycleEndDate: string;
+  readonly dueDate: string;
+  readonly postedAtCutoff: string;
+  readonly openingBalance: Money;
+  readonly closingBalance: Money;
+  readonly minimumPaymentDue: Money;
+  readonly cycleDebitTotal: Money;
+  readonly cycleCreditTotal: Money;
+  readonly cycleNetChange: Money;
+  readonly includedJournalEntryIds: readonly string[];
+  readonly lateJournalEntryIds: readonly string[];
+}
+
 export interface RecurringRule extends DurableRecord {
   readonly templateTransactionId: string;
   readonly frequency: "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY";

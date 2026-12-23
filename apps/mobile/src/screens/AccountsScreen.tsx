@@ -664,6 +664,19 @@ export function AccountsScreen(): React.JSX.Element {
                     })
                   }
                 />
+                {account.type === "CREDIT_CARD" &&
+                account.classification === "LIABILITY" ? (
+                  <Button
+                    label="View statements and reminders"
+                    variant="secondary"
+                    accessibilityLabel={`View statements and reminders for ${account.name}`}
+                    onPress={() =>
+                      navigation.navigate("CreditCardStatements", {
+                        accountId: account.id,
+                      })
+                    }
+                  />
+                ) : null}
                 <Button
                   label={
                     openingAccountId === account.id

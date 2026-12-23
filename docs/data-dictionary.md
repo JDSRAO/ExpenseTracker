@@ -23,6 +23,7 @@ UTC ISO 8601. IDs are locally generated UUID v4 strings.
 | recurring_occurrence | rule, local occurrence date, optional transaction/journal references, generated/skipped status |
 | exchange_rate | base/quote, exact numerator/denominator, rate date/source |
 | credit_card | linked liability account, issuer, currency, credit limit, statement/due days, minimum-payment policy, and active/archive state |
+| credit_card_statement | immutable card/date snapshot: cycle start/end, statement and due dates, posted-at cutoff, exact opening/closing/minimum amounts, debit/credit/net liability movement totals, included entry IDs, and late-posting entry IDs |
 | budget | stable workspace/category scope, exact reporting-currency minor amount, monthly/weekly/yearly/custom period bounds, threshold basis points, rollover, `REFUND_DATE`/`ORIGINAL_DATE` attribution, active/archive state, operation-log and sync metadata |
 | import_batch/import_row | stable source IDs, mapping, fingerprint, validation, outcome, retry/last-error status, journal/transaction references and idempotency key |
 | operation_log | append-only local change feed, dependency, tombstone, retry/block state, status (`ready`/`retry`/`blocked`), attempt count, retry-after timestamp, last error |

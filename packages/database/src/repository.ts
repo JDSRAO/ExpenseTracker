@@ -3,6 +3,7 @@ import type {
   Budget,
   Category,
   CreditCard,
+  CreditCardStatement,
   DebtGoal,
   PaymentMode,
   Reconciliation,
@@ -24,9 +25,11 @@ import {
   assertBudget,
   assertCategory,
   assertCreditCard,
+  assertCreditCardStatement,
   assertDebtGoal,
   assertDurableRecord,
   assertFinancialDate,
+  assertMoney,
   assertRefundRelation,
   assertReconciliation,
   assertRecurringRule,
@@ -40,11 +43,17 @@ import {
 } from "@expense/validation";
 import {
   buildExpenseEntry,
+  buildCreditCardFee,
+  buildCreditCardInterest,
   buildCreditCardPurchase,
   buildIncomeEntry,
   assertJournalBatch,
   calculateAccountBalance,
+  calculateCreditCardMinimumPayment,
+  calculateCreditCardPaymentProgress,
   calculateReconciliation,
+  resolveCreditCardStatementWindow,
+  sumLiabilityPostingTotals,
   type AccountBalance,
   type JournalBatch,
   type JournalEntry,
@@ -73,6 +82,9 @@ import type {
   AccountActivityQuery,
   BackupContents,
   BackupSnapshot,
+  CreditCardStatementChargeRequest,
+  CreditCardStatementChargeResult,
+  CreditCardStatementGenerationInput,
   ExpenseRepository,
   GoalAllocation,
   ImportBatchAudit,
@@ -174,6 +186,22 @@ export class SqliteExpenseRepository implements ExpenseRepository {
       source: "local",
       sync: this.sync(timestamp),
     };
+  }
+
+  private money(amountMinor: number, currency: string) {
+    return { amountMinor, currency, scale: currencyScale(currency) };
+  }
+
+  private dayBefore(value: string): string {
+    const date = new Date(`${value}T00:00:00.000Z`);
+    date.setUTCDate(date.getUTCDate() - 1);
+    return date.toISOString().slice(0, 10);
+  }
+
+  private dayAfter(value: string): string {
+    const date = new Date(`${value}T00:00:00.000Z`);
+    date.setUTCDate(date.getUTCDate() + 1);
+    return date.toISOString().slice(0, 10);
   }
 
   private operation(
@@ -286,6 +314,48 @@ export class SqliteExpenseRepository implements ExpenseRepository {
         card.currency,
         card.archivedAt ?? null,
         serializeRecord(card),
+      ],
+    );
+  }
+
+  private async insertCreditCardStatement(statement: CreditCardStatement): Promise<void> {
+    assertCreditCardStatement(statement);
+    const card = await this.getCreditCard(statement.creditCardId);
+    if (
+      card === null ||
+      card.workspaceId !== statement.workspaceId ||
+      card.linkedLiabilityAccountId !== statement.liabilityAccountId ||
+      card.currency !== statement.closingBalance.currency
+    ) {
+      throw new ConflictError("Credit card statement must link to the selected card and liability account");
+    }
+    await this.database.runAsync(
+      `INSERT INTO credit_card_statements
+       (id, workspace_id, credit_card_id, liability_account_id, statement_date, cycle_start_date, cycle_end_date,
+        due_date, posted_at_cutoff, opening_balance_minor, closing_balance_minor, minimum_payment_minor,
+        cycle_debit_minor, cycle_credit_minor, cycle_net_minor, currency, scale, included_entry_ids, late_entry_ids, payload)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        statement.id,
+        statement.workspaceId,
+        statement.creditCardId,
+        statement.liabilityAccountId,
+        statement.statementDate,
+        statement.cycleStartDate,
+        statement.cycleEndDate,
+        statement.dueDate,
+        statement.postedAtCutoff,
+        statement.openingBalance.amountMinor,
+        statement.closingBalance.amountMinor,
+        statement.minimumPaymentDue.amountMinor,
+        statement.cycleDebitTotal.amountMinor,
+        statement.cycleCreditTotal.amountMinor,
+        statement.cycleNetChange.amountMinor,
+        statement.closingBalance.currency,
+        statement.closingBalance.scale,
+        canonicalJson(statement.includedJournalEntryIds),
+        canonicalJson(statement.lateJournalEntryIds),
+        serializeRecord(statement),
       ],
     );
   }
@@ -545,6 +615,20 @@ export class SqliteExpenseRepository implements ExpenseRepository {
 
   public listCreditCards(workspaceId: string, includeArchived = false): Promise<readonly CreditCard[]> {
     return this.listStored("credit_cards", workspaceId, includeArchived);
+  }
+
+  public getCreditCardStatement(id: string): Promise<CreditCardStatement | null> {
+    return this.getStored("credit_card_statements", id);
+  }
+
+  public async listCreditCardStatements(creditCardId: string): Promise<readonly CreditCardStatement[]> {
+    await this.ready();
+    assertUuid(creditCardId, "creditCardId");
+    const rows = await this.database.getAllAsync(
+      `SELECT payload FROM credit_card_statements WHERE credit_card_id = ? ORDER BY statement_date, rowid`,
+      [creditCardId],
+    );
+    return rows.map((row) => parseRecord<CreditCardStatement>(row, "credit_card_statements") as CreditCardStatement);
   }
 
   public async createCreditCard(card: CreditCard): Promise<CreditCard> {
@@ -902,6 +986,310 @@ export class SqliteExpenseRepository implements ExpenseRepository {
       await this.logOperation("ARCHIVE", current.workspaceId, "credit_card", current.id, nextCard.sync.revision, nextCard.sync.dependsOnChangeIds);
       await this.logOperation("ARCHIVE", account.workspaceId, "account", account.id, nextAccount.sync.revision, nextAccount.sync.dependsOnChangeIds);
     });
+  }
+
+  public async generateCreditCardStatement(
+    input: CreditCardStatementGenerationInput,
+  ): Promise<CreditCardStatement> {
+    await this.ready();
+    assertUuid(input.creditCardId, "creditCardId");
+    assertFinancialDate(input.statementDate, "statementDate");
+    const postedAtCutoff = input.postedAtCutoff ?? this.now();
+    assertUtcTimestamp(postedAtCutoff, "postedAtCutoff");
+
+    const card = await this.getCreditCard(input.creditCardId);
+    if (card === null) throw new NotFoundError("credit card", input.creditCardId);
+    const account = await this.getAccount(card.linkedLiabilityAccountId);
+    if (
+      account === null ||
+      account.workspaceId !== card.workspaceId ||
+      account.classification !== "LIABILITY" ||
+      account.type !== "CREDIT_CARD" ||
+      account.currency !== card.currency
+    ) {
+      throw new ConflictError("Credit card statement requires a linked credit-card liability account");
+    }
+
+    const existing = parseRecord<CreditCardStatement>(
+      await this.database.getFirstAsync(
+        "SELECT payload FROM credit_card_statements WHERE credit_card_id = ? AND statement_date = ?",
+        [card.id, input.statementDate],
+      ),
+      "credit_card_statements",
+    ) as CreditCardStatement | null;
+    if (existing !== null) return existing;
+
+    const priorStatements = (await this.listCreditCardStatements(card.id))
+      .filter((statement) => statement.statementDate < input.statementDate);
+    const previous = priorStatements[priorStatements.length - 1];
+    const window = resolveCreditCardStatementWindow(card, input.statementDate, previous?.cycleEndDate);
+
+    const eligibleEntries = (await this.getJournalEntries(card.workspaceId, undefined, window.cycleEndDate))
+      .filter(
+        (entry) =>
+          entry.postedAt <= postedAtCutoff &&
+          entry.postings.some((posting) => posting.accountId === account.id),
+      );
+    const closingBalanceMinor = calculateAccountBalance(account, eligibleEntries, window.cycleEndDate).amountMinor;
+    const openingBalanceMinor = previous === undefined
+      ? calculateAccountBalance(account, eligibleEntries, this.dayBefore(window.cycleStartDate)).amountMinor
+      : previous.closingBalance.amountMinor;
+
+    const alreadyIncluded = new Set(
+      priorStatements.flatMap((statement) => statement.includedJournalEntryIds),
+    );
+    const includedEntries = eligibleEntries.filter((entry) => {
+      if (alreadyIncluded.has(entry.id)) return false;
+      if (previous === undefined) return entry.financialDate >= window.cycleStartDate;
+      return true;
+    });
+    const lateEntryIds = includedEntries
+      .filter((entry) => entry.financialDate < window.cycleStartDate)
+      .map((entry) => entry.id);
+
+    const totals = sumLiabilityPostingTotals(account, includedEntries);
+    if (
+      BigInt(openingBalanceMinor) + BigInt(totals.netMinor) !==
+      BigInt(closingBalanceMinor)
+    ) {
+      throw new ConflictError(
+        "Credit card statement postings do not reconcile to the linked liability balance",
+      );
+    }
+
+    const minimumPaymentDue = calculateCreditCardMinimumPayment(
+      card,
+      this.money(closingBalanceMinor, card.currency),
+    );
+    const now = this.now();
+    const schemaVersion = await this.getSchemaVersion();
+    const statement: CreditCardStatement = {
+      id: this.id(),
+      workspaceId: card.workspaceId,
+      createdAt: now,
+      updatedAt: now,
+      schemaVersion,
+      source: "card-statement",
+      sync: this.sync(now, 0, [card.sync.changeId]),
+      creditCardId: card.id,
+      liabilityAccountId: account.id,
+      statementDate: window.cycleEndDate,
+      cycleStartDate: window.cycleStartDate,
+      cycleEndDate: window.cycleEndDate,
+      dueDate: window.dueDate,
+      postedAtCutoff,
+      openingBalance: this.money(openingBalanceMinor, card.currency),
+      closingBalance: this.money(closingBalanceMinor, card.currency),
+      minimumPaymentDue,
+      cycleDebitTotal: this.money(totals.debitMinor, card.currency),
+      cycleCreditTotal: this.money(totals.creditMinor, card.currency),
+      cycleNetChange: this.money(totals.netMinor, card.currency),
+      includedJournalEntryIds: includedEntries.map((entry) => entry.id),
+      lateJournalEntryIds: lateEntryIds,
+    };
+
+    await this.database.withTransactionAsync(async () => {
+      await this.insertCreditCardStatement(statement);
+      await this.logOperation(
+        "POST",
+        statement.workspaceId,
+        "credit_card_statement",
+        statement.id,
+        statement.sync.revision,
+        statement.sync.dependsOnChangeIds,
+        canonicalJson(statement),
+      );
+    });
+    return statement;
+  }
+
+  private async postStatementCharge(
+    statement: CreditCardStatement,
+    kind: "CARD_INTEREST" | "CARD_FEE",
+    asOfDate: string,
+    expenseAccountId: string,
+    amount: CreditCardStatement["closingBalance"],
+  ): Promise<PostJournalResult> {
+    const idempotencyKey = `statement-charge:${statement.id}:${kind.toLowerCase()}`;
+    const existingBatch = await this.getJournalBatchByKey(idempotencyKey);
+    if (existingBatch !== null) {
+      return { posted: false, duplicate: true, batchId: existingBatch.id };
+    }
+
+    const postedAt = this.now();
+    const schemaVersion = await this.getSchemaVersion();
+    const transactionId = this.id();
+    const accounts = await this.listAccounts(statement.workspaceId, true);
+    const workspace = await this.getWorkspace(statement.workspaceId);
+    if (workspace === null) throw new NotFoundError("workspace", statement.workspaceId);
+    if (workspace.reportingCurrency !== amount.currency) {
+      throw new ConflictError("Statement charges require card and workspace reporting currencies to match");
+    }
+    const context = {
+      workspaceId: statement.workspaceId,
+      reportingCurrency: workspace.reportingCurrency,
+      financialDate: asOfDate,
+      postedAt,
+      clientId: this.clientId,
+      source: "card-statement",
+      correlationId: statement.id,
+      id: () => this.id(),
+    };
+    const memo = kind === "CARD_INTEREST"
+      ? `Statement ${statement.statementDate} interest`
+      : `Statement ${statement.statementDate} late fee`;
+    const entry = kind === "CARD_INTEREST"
+      ? buildCreditCardInterest(context, accounts, {
+          transactionId,
+          memo,
+          cardLiabilityAccountId: statement.liabilityAccountId,
+          expenseAccountId,
+          amount,
+          rates: {},
+        })
+      : buildCreditCardFee(context, accounts, {
+          transactionId,
+          memo,
+          cardLiabilityAccountId: statement.liabilityAccountId,
+          expenseAccountId,
+          amount,
+          rates: {},
+        });
+    const transaction: Transaction = {
+      id: transactionId,
+      workspaceId: statement.workspaceId,
+      createdAt: postedAt,
+      updatedAt: postedAt,
+      schemaVersion,
+      source: "card-statement",
+      correlationId: statement.id,
+      sync: this.sync(postedAt, 0, [statement.sync.changeId]),
+      type: kind,
+      financialDate: asOfDate,
+      description: memo,
+      amount,
+      accountId: statement.liabilityAccountId,
+      splits: [],
+      journalEntryIds: [entry.id],
+      idempotencyKey,
+    };
+    const batch: JournalBatch = {
+      id: this.id(),
+      workspaceId: statement.workspaceId,
+      createdAt: postedAt,
+      updatedAt: postedAt,
+      schemaVersion,
+      source: "card-statement",
+      correlationId: statement.id,
+      sync: this.sync(postedAt, 0, [statement.sync.changeId, transaction.sync.changeId]),
+      transactionId,
+      entries: [entry],
+      idempotencyKey,
+    };
+    return this.postJournalBatch(batch, transaction);
+  }
+
+  public async applyCreditCardStatementCharges(
+    request: CreditCardStatementChargeRequest,
+  ): Promise<CreditCardStatementChargeResult> {
+    await this.ready();
+    assertUuid(request.statementId, "statementId");
+    assertFinancialDate(request.asOfDate, "asOfDate");
+
+    const statement = await this.getCreditCardStatement(request.statementId);
+    if (statement === null) throw new NotFoundError("credit card statement", request.statementId);
+    const card = await this.getCreditCard(statement.creditCardId);
+    if (card === null) throw new NotFoundError("credit card", statement.creditCardId);
+
+    if (
+      (request.interestAmount === undefined) !== (request.interestExpenseAccountId === undefined)
+    ) {
+      throw new ConflictError("Interest posting requires both an expense account and amount");
+    }
+    if (
+      (request.lateFeeAmount === undefined) !== (request.lateFeeExpenseAccountId === undefined)
+    ) {
+      throw new ConflictError("Late-fee posting requires both an expense account and amount");
+    }
+
+    const through = request.asOfDate < statement.dueDate ? request.asOfDate : statement.dueDate;
+    const paymentEntries = await this.getJournalEntries(
+      statement.workspaceId,
+      this.dayAfter(statement.statementDate),
+      through,
+    );
+    const paidMinor = paymentEntries.reduce((sum, entry) => {
+      let total = sum;
+      for (const posting of entry.postings) {
+        if (posting.accountId !== statement.liabilityAccountId || posting.side !== "DEBIT") continue;
+        total += posting.accountAmount.amountMinor;
+      }
+      return total;
+    }, 0);
+    const progress = calculateCreditCardPaymentProgress(
+      statement.minimumPaymentDue,
+      paidMinor,
+      statement.dueDate,
+      request.asOfDate,
+    );
+
+    const interestEligible = progress.isLate && statement.closingBalance.amountMinor > 0;
+    const lateFeeEligible = interestEligible;
+
+    if (!interestEligible && request.interestAmount !== undefined) {
+      throw new ConflictError("Interest may only be posted after an overdue minimum-payment shortfall");
+    }
+    if (!lateFeeEligible && request.lateFeeAmount !== undefined) {
+      throw new ConflictError("Late fees may only be posted after an overdue minimum-payment shortfall");
+    }
+
+    let interestPosting: PostJournalResult | undefined;
+    let lateFeePosting: PostJournalResult | undefined;
+    if (request.interestAmount !== undefined && request.interestExpenseAccountId !== undefined) {
+      assertMoney(request.interestAmount, "interestAmount");
+      if (
+        request.interestAmount.amountMinor <= 0 ||
+        request.interestAmount.currency !== statement.closingBalance.currency ||
+        request.interestAmount.scale !== statement.closingBalance.scale
+      ) {
+        throw new ConflictError("Interest amount must be positive and match the statement currency and scale");
+      }
+      interestPosting = await this.postStatementCharge(
+        statement,
+        "CARD_INTEREST",
+        request.asOfDate,
+        request.interestExpenseAccountId,
+        request.interestAmount,
+      );
+    }
+    if (request.lateFeeAmount !== undefined && request.lateFeeExpenseAccountId !== undefined) {
+      assertMoney(request.lateFeeAmount, "lateFeeAmount");
+      if (
+        request.lateFeeAmount.amountMinor <= 0 ||
+        request.lateFeeAmount.currency !== statement.closingBalance.currency ||
+        request.lateFeeAmount.scale !== statement.closingBalance.scale
+      ) {
+        throw new ConflictError("Late-fee amount must be positive and match the statement currency and scale");
+      }
+      lateFeePosting = await this.postStatementCharge(
+        statement,
+        "CARD_FEE",
+        request.asOfDate,
+        request.lateFeeExpenseAccountId,
+        request.lateFeeAmount,
+      );
+    }
+
+    return {
+      statement,
+      assessedAt: request.asOfDate,
+      paidByDueDate: this.money(paidMinor, statement.closingBalance.currency),
+      minimumPaymentShortfall: this.money(progress.shortfallMinor, statement.closingBalance.currency),
+      interestEligible,
+      lateFeeEligible,
+      ...(interestPosting === undefined ? {} : { interestPosting }),
+      ...(lateFeePosting === undefined ? {} : { lateFeePosting }),
+    };
   }
 
   public async commitImportBatch(request: ImportCommitRequest): Promise<ImportCommitResult> {
@@ -2928,6 +3316,7 @@ export class SqliteExpenseRepository implements ExpenseRepository {
     const tables = await Promise.all([
       this.readAll<Account>("accounts"),
       this.readAll<CreditCard>("credit_cards"),
+      this.readAll<CreditCardStatement>("credit_card_statements"),
       this.readAll<Category>("categories"),
       this.readAll<PaymentMode>("payment_modes"),
       this.readAll<Transaction>("transactions"),
@@ -2949,12 +3338,13 @@ export class SqliteExpenseRepository implements ExpenseRepository {
       workspaces,
       accounts: tables[0],
       creditCards: tables[1],
-      categories: tables[2],
-      paymentModes: tables[3],
-      transactions: tables[4],
-      journalBatches: tables[5],
-      entries: tables[6],
-      budgets: tables[7],
+      creditCardStatements: tables[2],
+      categories: tables[3],
+      paymentModes: tables[4],
+      transactions: tables[5],
+      journalBatches: tables[6],
+      entries: tables[7],
+      budgets: tables[8],
       savingsGoals: (await Promise.all(
         workspaces.map((workspace) => this.listSavingsGoals(workspace.id, true)),
       )).flat(),
@@ -3071,6 +3461,7 @@ export class SqliteExpenseRepository implements ExpenseRepository {
       || (contents["attachments"] !== undefined && !Array.isArray(contents["attachments"]))
       || (contents["csvProfiles"] !== undefined && !Array.isArray(contents["csvProfiles"]))
       || (contents["budgets"] !== undefined && !Array.isArray(contents["budgets"]))
+      || (contents["creditCardStatements"] !== undefined && !Array.isArray(contents["creditCardStatements"]))
     ) {
       throw new BackupValidationError("Backup import, refund relation, or reconciliation collections are invalid");
     }
@@ -3087,6 +3478,9 @@ export class SqliteExpenseRepository implements ExpenseRepository {
     }
     if (contents["budgets"] !== undefined && Number(snapshot["schemaVersion"]) < 12) {
       throw new BackupValidationError("Budget collections require backup schema version 12 or newer");
+    }
+    if (contents["creditCardStatements"] !== undefined && Number(snapshot["schemaVersion"]) < 13) {
+      throw new BackupValidationError("Credit-card statement collections require backup schema version 13 or newer");
     }
     if (typeof snapshot["checksum"] !== "string" || !/^[0-9a-f]{16}$/.test(snapshot["checksum"])) {
       throw new BackupValidationError("Backup checksum is invalid");
@@ -3143,6 +3537,30 @@ export class SqliteExpenseRepository implements ExpenseRepository {
             throw new Error(`Account ${account.id} has an invalid credit card relationship`);
           }
         }
+      }
+      const creditCardStatementMap = new Map<string, CreditCardStatement>();
+      const creditCardStatementKeys = new Set<string>();
+      for (const statement of value.contents.creditCardStatements ?? []) {
+        assertCreditCardStatement(statement);
+        const card = creditCardMap.get(statement.creditCardId);
+        const account = accountMap.get(statement.liabilityAccountId);
+        const statementKey = `${statement.creditCardId}:${statement.statementDate}`;
+        if (
+          creditCardStatementMap.has(statement.id) ||
+          creditCardStatementKeys.has(statementKey) ||
+          card === undefined ||
+          account === undefined ||
+          card.workspaceId !== statement.workspaceId ||
+          account.workspaceId !== statement.workspaceId ||
+          account.id !== card.linkedLiabilityAccountId ||
+          account.currency !== statement.closingBalance.currency ||
+          account.scale !== statement.closingBalance.scale ||
+          statement.statementDate !== statement.cycleEndDate
+        ) {
+          throw new Error(`Credit card statement ${statement.id} has an invalid card or account relationship`);
+        }
+        creditCardStatementMap.set(statement.id, statement);
+        creditCardStatementKeys.add(statementKey);
       }
 
       const savingsGoalIds = new Set<string>();
@@ -3390,6 +3808,55 @@ export class SqliteExpenseRepository implements ExpenseRepository {
         throw new Error("Backup contains a journal entry outside a journal batch");
       }
       const entryById = new Map(value.contents.entries.map((entry) => [entry.id, entry]));
+      for (const statement of creditCardStatementMap.values()) {
+        const account = accountMap.get(statement.liabilityAccountId);
+        if (account === undefined) {
+          throw new Error(`Credit card statement ${statement.id} references a missing liability account`);
+        }
+        const lateEntryIds = new Set(statement.lateJournalEntryIds);
+        let debit = 0n;
+        let credit = 0n;
+        for (const entryId of statement.includedJournalEntryIds) {
+          const entry = entryById.get(entryId);
+          if (
+            entry === undefined ||
+            entry.workspaceId !== statement.workspaceId ||
+            entry.financialDate > statement.cycleEndDate ||
+            entry.postedAt > statement.postedAtCutoff
+          ) {
+            throw new Error(`Credit card statement ${statement.id} references an invalid included entry`);
+          }
+          const postings = entry.postings.filter((posting) => posting.accountId === statement.liabilityAccountId);
+          if (postings.length === 0) {
+            throw new Error(`Credit card statement ${statement.id} references an entry without a liability posting`);
+          }
+          if (lateEntryIds.has(entryId) && entry.financialDate >= statement.cycleStartDate) {
+            throw new Error(`Credit card statement ${statement.id} marks a non-late entry as late`);
+          }
+          if (!lateEntryIds.has(entryId) && entry.financialDate < statement.cycleStartDate) {
+            throw new Error(`Credit card statement ${statement.id} missed a late posting flag`);
+          }
+          for (const posting of postings) {
+            if (
+              posting.accountAmount.currency !== account.currency ||
+              posting.accountAmount.scale !== account.scale
+            ) {
+              throw new Error(`Credit card statement ${statement.id} includes a currency-mismatched posting`);
+            }
+            const amount = BigInt(posting.accountAmount.amountMinor);
+            if (posting.side === "DEBIT") debit += amount;
+            else credit += amount;
+          }
+        }
+        const net = credit - debit;
+        if (
+          net !== BigInt(statement.cycleNetChange.amountMinor) ||
+          debit !== BigInt(statement.cycleDebitTotal.amountMinor) ||
+          credit !== BigInt(statement.cycleCreditTotal.amountMinor)
+        ) {
+          throw new Error(`Credit card statement ${statement.id} totals do not reconcile to included postings`);
+        }
+      }
       const reconciliationIds = new Set<string>();
       for (const reconciliation of value.contents.reconciliations ?? []) {
         assertReconciliation(reconciliation);
@@ -3600,6 +4067,7 @@ export class SqliteExpenseRepository implements ExpenseRepository {
           "transaction_receipts",
           "import_rows",
           "import_batches",
+          "credit_card_statements",
           "reconciliation_sessions",
           "goal_allocations",
           "savings_goals",
@@ -3779,6 +4247,37 @@ export class SqliteExpenseRepository implements ExpenseRepository {
               ],
             );
           }
+        }
+        for (const statement of staged.contents.creditCardStatements ?? []) {
+          await this.database.runAsync(
+            `INSERT INTO credit_card_statements
+             (id, workspace_id, credit_card_id, liability_account_id, statement_date, cycle_start_date, cycle_end_date,
+              due_date, posted_at_cutoff, opening_balance_minor, closing_balance_minor, minimum_payment_minor,
+              cycle_debit_minor, cycle_credit_minor, cycle_net_minor, currency, scale, included_entry_ids, late_entry_ids, payload)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              statement.id,
+              statement.workspaceId,
+              statement.creditCardId,
+              statement.liabilityAccountId,
+              statement.statementDate,
+              statement.cycleStartDate,
+              statement.cycleEndDate,
+              statement.dueDate,
+              statement.postedAtCutoff,
+              statement.openingBalance.amountMinor,
+              statement.closingBalance.amountMinor,
+              statement.minimumPaymentDue.amountMinor,
+              statement.cycleDebitTotal.amountMinor,
+              statement.cycleCreditTotal.amountMinor,
+              statement.cycleNetChange.amountMinor,
+              statement.closingBalance.currency,
+              statement.closingBalance.scale,
+              canonicalJson(statement.includedJournalEntryIds),
+              canonicalJson(statement.lateJournalEntryIds),
+              serializeRecord(statement),
+            ],
+          );
         }
         for (const batch of staged.contents.importBatches ?? []) {
           await this.database.runAsync(

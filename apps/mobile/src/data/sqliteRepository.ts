@@ -91,6 +91,9 @@ import type {
   AccountActivityView,
   BudgetView,
   CategoryView,
+  CreditCardRepaymentHistoryView,
+  CreditCardStatementsView,
+  CreditCardStatementView,
   CorrectTransactionInput,
   DashboardView,
   EntryOption,
@@ -157,6 +160,35 @@ function reconciliationDifferenceExplanation(
     return `The statement balance is ${differenceLabel} lower than the ledger balance.`;
   }
   return "The statement balance matches the ledger balance.";
+}
+
+function financialDateToday(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function minimumPaymentStatusLabel(
+  shortfallMinor: number,
+  shortfallLabel: string,
+  dueDate: string,
+  asOfDate: string,
+): string {
+  if (shortfallMinor <= 0) {
+    return "Minimum payment met for this statement.";
+  }
+  if (asOfDate > dueDate) {
+    return `Minimum payment is overdue by ${shortfallLabel}.`;
+  }
+  return `${shortfallLabel} remains before the due date (${dueDate}).`;
+}
+
+function chargeEligibilityLabel(
+  eligible: boolean,
+  kind: "interest" | "late fee",
+): string {
+  if (eligible) {
+    return `${kind[0]!.toUpperCase()}${kind.slice(1)} may be posted because the minimum-payment shortfall is overdue.`;
+  }
+  return `${kind[0]!.toUpperCase()}${kind.slice(1)} is not eligible as of today.`;
 }
 
 class ExpoSqliteAdapter implements SqliteDatabase {
@@ -2270,6 +2302,154 @@ export class SqliteFinanceRepository implements FinanceRepository {
           };
         }),
     );
+  }
+
+  async creditCardStatements(
+    accountId: string,
+  ): Promise<CreditCardStatementsView> {
+    const repository = await this.expenseRepository();
+    const account = await repository.getAccount(accountId);
+    if (
+      account === null ||
+      account.active === false ||
+      account.classification !== "LIABILITY" ||
+      account.type !== "CREDIT_CARD"
+    ) {
+      throw new Error("This credit-card liability account is unavailable.");
+    }
+
+    const card = (await repository.listCreditCards(account.workspaceId, true))
+      .find(
+        (candidate) =>
+          candidate.linkedLiabilityAccountId === account.id &&
+          candidate.archivedAt === undefined,
+      );
+    if (card === undefined) {
+      throw new Error(
+        "Credit-card settings for this liability account are unavailable.",
+      );
+    }
+
+    const asOfDate = financialDateToday();
+    const [statements, balance, repaymentTransactions] = await Promise.all([
+      repository.listCreditCardStatements(card.id),
+      repository.getAccountBalance(account.id, asOfDate),
+      this.transactions(account.workspaceId, {
+        ...ALL_TRANSACTIONS_QUERY,
+        accountId: account.id,
+        types: ["repayment"],
+        sort: "newest",
+      }),
+    ]);
+
+    const statementViews = await Promise.all(
+      [...statements]
+        .sort(
+          (left, right) =>
+            right.statementDate.localeCompare(left.statementDate) ||
+            right.createdAt.localeCompare(left.createdAt),
+        )
+        .map(async (statement): Promise<CreditCardStatementView> => {
+          const chargeResult = await repository.applyCreditCardStatementCharges({
+            statementId: statement.id,
+            asOfDate,
+          });
+          const shortfallMinor = Math.max(
+            0,
+            chargeResult.minimumPaymentShortfall.amountMinor,
+          );
+          const shortfallLabel = formatMoney(
+            shortfallMinor,
+            chargeResult.minimumPaymentShortfall.currency,
+            chargeResult.minimumPaymentShortfall.scale,
+          );
+          return {
+            id: statement.id,
+            statementDate: statement.statementDate,
+            dueDate: statement.dueDate,
+            statementAmountLabel: formatMoney(
+              statement.closingBalance.amountMinor,
+              statement.closingBalance.currency,
+              statement.closingBalance.scale,
+            ),
+            minimumPaymentLabel: formatMoney(
+              statement.minimumPaymentDue.amountMinor,
+              statement.minimumPaymentDue.currency,
+              statement.minimumPaymentDue.scale,
+            ),
+            openingBalanceLabel: formatMoney(
+              statement.openingBalance.amountMinor,
+              statement.openingBalance.currency,
+              statement.openingBalance.scale,
+            ),
+            cycleDebitTotalLabel: formatMoney(
+              statement.cycleDebitTotal.amountMinor,
+              statement.cycleDebitTotal.currency,
+              statement.cycleDebitTotal.scale,
+            ),
+            cycleCreditTotalLabel: formatMoney(
+              statement.cycleCreditTotal.amountMinor,
+              statement.cycleCreditTotal.currency,
+              statement.cycleCreditTotal.scale,
+            ),
+            cycleNetChangeLabel: formatMoney(
+              statement.cycleNetChange.amountMinor,
+              statement.cycleNetChange.currency,
+              statement.cycleNetChange.scale,
+            ),
+            paidByDueDateLabel: formatMoney(
+              chargeResult.paidByDueDate.amountMinor,
+              chargeResult.paidByDueDate.currency,
+              chargeResult.paidByDueDate.scale,
+            ),
+            minimumPaymentShortfallLabel: shortfallLabel,
+            minimumPaymentStatus: minimumPaymentStatusLabel(
+              shortfallMinor,
+              shortfallLabel,
+              statement.dueDate,
+              asOfDate,
+            ),
+            interestChargeStatus: chargeEligibilityLabel(
+              chargeResult.interestEligible,
+              "interest",
+            ),
+            lateFeeStatus: chargeEligibilityLabel(
+              chargeResult.lateFeeEligible,
+              "late fee",
+            ),
+            includedChargeCount: statement.includedJournalEntryIds.length,
+            lateChargeCount: statement.lateJournalEntryIds.length,
+          };
+        }),
+    );
+
+    const repaymentHistory: readonly CreditCardRepaymentHistoryView[] =
+      repaymentTransactions
+        .filter((transaction) => transaction.type === "repayment")
+        .map((transaction) => ({
+          id: transaction.id,
+          financialDate: transaction.date,
+          amountLabel: transaction.amountLabel,
+          payingAccountLabel: transaction.account,
+          description: transaction.merchant,
+        }))
+        .slice(0, 20);
+
+    return {
+      cardId: card.id,
+      cardName: card.name,
+      issuerName: card.issuer ?? null,
+      liabilityAccountId: account.id,
+      liabilityAccountName: account.name,
+      remainingLiabilityLabel: formatMoney(
+        balance.amountMinor,
+        balance.currency,
+        currencyScale(balance.currency),
+      ),
+      asOfDate,
+      statements: statementViews,
+      repaymentHistory,
+    };
   }
 
   async accountActivity(accountId: string): Promise<readonly AccountActivityView[]> {

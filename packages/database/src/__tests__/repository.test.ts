@@ -316,7 +316,7 @@ function categoryRecord(
 describe("SqliteExpenseRepository", () => {
   it("migrates once and seeds exact ledger accounts, categories and payment modes", async () => {
     const data = await fixture();
-    expect(await data.repository.getSchemaVersion()).toBe(12);
+    expect(await data.repository.getSchemaVersion()).toBe(13);
     expect(data.workspace.reportingCurrency).toBe("INR");
     expect(data.cashAccount.currency).toBe("INR");
     expect(data.categories).toHaveLength(10);
@@ -330,10 +330,13 @@ describe("SqliteExpenseRepository", () => {
       expect(ledgerAccount?.currency).toBe("INR");
     }
     await data.repository.initialize();
-    expect(await data.repository.getSchemaVersion()).toBe(12);
+    expect(await data.repository.getSchemaVersion()).toBe(13);
     expect(data.sqlite.native.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('recurring_rules','recurring_occurrences')",
     ).all()).toHaveLength(2);
+    expect(data.sqlite.native.prepare(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'credit_card_statements'",
+    ).get()).toEqual({ name: "credit_card_statements" });
   });
 
   it("generates recurring expense occurrences once and respects pause and limit", async () => {
@@ -396,7 +399,7 @@ describe("SqliteExpenseRepository", () => {
       clientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     });
     await upgraded.initialize();
-    expect(await upgraded.getSchemaVersion()).toBe(12);
+    expect(await upgraded.getSchemaVersion()).toBe(13);
     expect(await upgraded.getTransaction(original.transaction.id)).toEqual(original.transaction);
     expect(await upgraded.listTransactions(data.workspace.id)).toEqual([original.transaction]);
   });
@@ -414,7 +417,7 @@ describe("SqliteExpenseRepository", () => {
 
     await upgraded.initialize();
 
-    expect(await upgraded.getSchemaVersion()).toBe(12);
+    expect(await upgraded.getSchemaVersion()).toBe(13);
     expect(data.sqlite.native.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'reconciliation_sessions'",
     ).get()).toEqual({ name: "reconciliation_sessions" });
@@ -431,7 +434,7 @@ describe("SqliteExpenseRepository", () => {
       clientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     });
     await upgraded.initialize();
-    expect(await upgraded.getSchemaVersion()).toBe(12);
+    expect(await upgraded.getSchemaVersion()).toBe(13);
     expect(data.sqlite.native.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('savings_goals', 'goal_allocations', 'debt_goals')",
     ).all()).toHaveLength(3);
@@ -448,7 +451,7 @@ describe("SqliteExpenseRepository", () => {
       clientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     });
     await upgraded.initialize();
-    expect(await upgraded.getSchemaVersion()).toBe(12);
+    expect(await upgraded.getSchemaVersion()).toBe(13);
     expect(data.sqlite.native.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'transaction_receipts'",
     ).get()).toEqual({ name: "transaction_receipts" });
@@ -465,10 +468,27 @@ describe("SqliteExpenseRepository", () => {
       clientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     });
     await upgraded.initialize();
-    expect(await upgraded.getSchemaVersion()).toBe(12);
+    expect(await upgraded.getSchemaVersion()).toBe(13);
     expect(data.sqlite.native.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'csv_profiles'",
     ).get()).toEqual({ name: "csv_profiles" });
+  });
+
+  it("migrates schema version 12 additively to credit-card statements", async () => {
+    const data = await fixture();
+    data.sqlite.native.exec(
+      "DROP TABLE credit_card_statements; DELETE FROM schema_migrations WHERE version = 13; PRAGMA user_version = 12;",
+    );
+    const upgraded = createSqliteRepository(data.sqlite, {
+      id: ids(),
+      now: () => NOW,
+      clientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    });
+    await upgraded.initialize();
+    expect(await upgraded.getSchemaVersion()).toBe(13);
+    expect(data.sqlite.native.prepare(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'credit_card_statements'",
+    ).get()).toEqual({ name: "credit_card_statements" });
   });
 
   it("persists, updates, archives, and logs workspace CSV profiles", async () => {
@@ -619,7 +639,7 @@ describe("SqliteExpenseRepository", () => {
       workspaceId: data.workspace.id,
       createdAt: NOW,
       updatedAt: NOW,
-      schemaVersion: 12,
+      schemaVersion: 13,
       source: "test",
       sync: {
         revision: 0,
@@ -680,7 +700,7 @@ describe("SqliteExpenseRepository", () => {
       workspaceId: data.workspace.id,
       createdAt: NOW,
       updatedAt: NOW,
-      schemaVersion: 12,
+      schemaVersion: 13,
       source: "test",
       sync: {
         revision: 0,
@@ -1334,6 +1354,224 @@ describe("SqliteExpenseRepository", () => {
       await data.repository.getJournalEntries(data.workspace.id),
     );
     expect(cashFlow.expenseMinor).toBe(12345);
+  });
+
+  it("generates immutable statement snapshots, carries late postings, and applies overdue charges", async () => {
+    const data = await fixture();
+    const cardIds = ids();
+    const expense = data.categories.find((category) => category.name === "Food & dining")!;
+    const feeCategory = data.categories.find((category) => category.name === "Other expense")!;
+    const cardId = "61000000-0000-4000-8000-000000000001";
+    const cardAccountId = "61000000-0000-4000-8000-000000000002";
+    const accountSync = {
+      revision: 0,
+      originClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      updatedByClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      changeId: "61000000-0000-4000-8000-000000000003",
+      status: "local-only" as const,
+      dependsOnChangeIds: [],
+    };
+    await data.repository.createAccount({
+      id: cardAccountId,
+      workspaceId: data.workspace.id,
+      createdAt: NOW,
+      updatedAt: NOW,
+      schemaVersion: 1,
+      source: "statement-test",
+      sync: accountSync,
+      name: "Cycle card",
+      type: "CREDIT_CARD",
+      classification: "LIABILITY",
+      currency: "INR",
+      scale: 2,
+      active: true,
+      creditCardId: cardId,
+    });
+    const card = await data.repository.createCreditCard({
+      id: cardId,
+      workspaceId: data.workspace.id,
+      createdAt: NOW,
+      updatedAt: NOW,
+      schemaVersion: 1,
+      source: "statement-test",
+      sync: { ...accountSync, changeId: "61000000-0000-4000-8000-000000000004" },
+      name: "Cycle card",
+      linkedLiabilityAccountId: cardAccountId,
+      issuer: "Test issuer",
+      currency: "INR",
+      creditLimit: { amountMinor: 5000000, currency: "INR", scale: 2 },
+      billingCycleStartDay: 26,
+      statementGenerationDay: 25,
+      paymentDueDay: 5,
+      minimumPayment: { basisPoints: 1000 },
+    });
+    const accounts = await data.repository.listAccounts(data.workspace.id, true);
+
+    const postBatch = async (entry: JournalBatch["entries"][number], transactionId: string, key: string) => {
+      const batch: JournalBatch = {
+        id: cardIds(),
+        workspaceId: data.workspace.id,
+        createdAt: entry.postedAt,
+        updatedAt: entry.postedAt,
+        schemaVersion: 1,
+        source: "statement-test",
+        sync: { ...accountSync, changeId: cardIds() },
+        transactionId,
+        entries: [entry],
+        idempotencyKey: key,
+      };
+      await data.repository.postJournalBatch(batch);
+    };
+
+    const purchase = buildCreditCardPurchase(
+      {
+        workspaceId: data.workspace.id,
+        reportingCurrency: "INR",
+        financialDate: "2026-01-27",
+        postedAt: "2026-01-27T09:00:00.000Z",
+        clientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        source: "statement-test",
+        id: cardIds,
+      },
+      accounts,
+      {
+        transactionId: "61000000-0000-4000-8000-000000000010",
+        memo: "Purchase in cycle",
+        cardLiabilityAccountId: cardAccountId,
+        expenseAllocations: [{
+          categoryAccountId: expense.id,
+          amount: { amountMinor: 10000, currency: "INR", scale: 2 },
+        }],
+        rates: {},
+      },
+    );
+    await postBatch(purchase, "61000000-0000-4000-8000-000000000010", "statement:purchase:1");
+
+    const repayment = buildCreditCardRepayment(
+      {
+        workspaceId: data.workspace.id,
+        reportingCurrency: "INR",
+        financialDate: "2026-02-02",
+        postedAt: "2026-02-02T09:00:00.000Z",
+        clientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        source: "statement-test",
+        id: cardIds,
+      },
+      accounts,
+      {
+        transactionId: "61000000-0000-4000-8000-000000000011",
+        memo: "Repayment in cycle",
+        cardLiabilityAccountId: cardAccountId,
+        payingAccountId: data.cashAccount.id,
+        amount: { amountMinor: 2000, currency: "INR", scale: 2 },
+        rates: {},
+        outstandingMinor: 10000,
+        allowOverpayment: false,
+      },
+    );
+    await postBatch(repayment, "61000000-0000-4000-8000-000000000011", "statement:repayment:1");
+
+    const latePurchase = buildCreditCardPurchase(
+      {
+        workspaceId: data.workspace.id,
+        reportingCurrency: "INR",
+        financialDate: "2026-02-10",
+        postedAt: "2026-02-26T09:00:00.000Z",
+        clientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        source: "statement-test",
+        id: cardIds,
+      },
+      accounts,
+      {
+        transactionId: "61000000-0000-4000-8000-000000000012",
+        memo: "Late-posted purchase",
+        cardLiabilityAccountId: cardAccountId,
+        expenseAllocations: [{
+          categoryAccountId: expense.id,
+          amount: { amountMinor: 3000, currency: "INR", scale: 2 },
+        }],
+        rates: {},
+      },
+    );
+    await postBatch(latePurchase, "61000000-0000-4000-8000-000000000012", "statement:purchase:late");
+
+    const first = await data.repository.generateCreditCardStatement({
+      creditCardId: card.id,
+      statementDate: "2026-02-25",
+      postedAtCutoff: "2026-02-25T23:59:59.000Z",
+    });
+    expect(first).toMatchObject({
+      cycleStartDate: "2026-01-26",
+      cycleEndDate: "2026-02-25",
+      dueDate: "2026-03-05",
+      openingBalance: { amountMinor: 0, currency: "INR", scale: 2 },
+      closingBalance: { amountMinor: 8000, currency: "INR", scale: 2 },
+      cycleDebitTotal: { amountMinor: 2000, currency: "INR", scale: 2 },
+      cycleCreditTotal: { amountMinor: 10000, currency: "INR", scale: 2 },
+      cycleNetChange: { amountMinor: 8000, currency: "INR", scale: 2 },
+      minimumPaymentDue: { amountMinor: 800, currency: "INR", scale: 2 },
+      lateJournalEntryIds: [],
+    });
+    expect(first.includedJournalEntryIds).toEqual([purchase.id, repayment.id]);
+    await expect(data.sqlite.runAsync(
+      "UPDATE credit_card_statements SET due_date = ? WHERE id = ?",
+      ["2026-03-06", first.id],
+    )).rejects.toThrow(/immutable/);
+    await expect(data.sqlite.runAsync(
+      "DELETE FROM credit_card_statements WHERE id = ?",
+      [first.id],
+    )).rejects.toThrow(/immutable/);
+
+    const second = await data.repository.generateCreditCardStatement({
+      creditCardId: card.id,
+      statementDate: "2026-03-25",
+      postedAtCutoff: "2026-03-25T23:59:59.000Z",
+    });
+    expect(second).toMatchObject({
+      cycleStartDate: "2026-02-26",
+      cycleEndDate: "2026-03-25",
+      dueDate: "2026-04-05",
+      openingBalance: { amountMinor: 8000, currency: "INR", scale: 2 },
+      closingBalance: { amountMinor: 11000, currency: "INR", scale: 2 },
+      cycleDebitTotal: { amountMinor: 0, currency: "INR", scale: 2 },
+      cycleCreditTotal: { amountMinor: 3000, currency: "INR", scale: 2 },
+      cycleNetChange: { amountMinor: 3000, currency: "INR", scale: 2 },
+      minimumPaymentDue: { amountMinor: 1100, currency: "INR", scale: 2 },
+      lateJournalEntryIds: [latePurchase.id],
+    });
+    expect(second.includedJournalEntryIds).toEqual([latePurchase.id]);
+    expect(await data.repository.getCreditCardStatement(first.id)).toEqual(first);
+    expect((await data.repository.listCreditCardStatements(card.id)).map((item) => item.id))
+      .toEqual([first.id, second.id]);
+
+    const chargeResult = await data.repository.applyCreditCardStatementCharges({
+      statementId: first.id,
+      asOfDate: "2026-03-10",
+      interestExpenseAccountId: feeCategory.id,
+      interestAmount: { amountMinor: 120, currency: "INR", scale: 2 },
+      lateFeeExpenseAccountId: feeCategory.id,
+      lateFeeAmount: { amountMinor: 50, currency: "INR", scale: 2 },
+    });
+    expect(chargeResult).toMatchObject({
+      assessedAt: "2026-03-10",
+      paidByDueDate: { amountMinor: 0, currency: "INR", scale: 2 },
+      minimumPaymentShortfall: { amountMinor: 800, currency: "INR", scale: 2 },
+      interestEligible: true,
+      lateFeeEligible: true,
+      interestPosting: { posted: true, duplicate: false },
+      lateFeePosting: { posted: true, duplicate: false },
+    });
+
+    const repeatChargeResult = await data.repository.applyCreditCardStatementCharges({
+      statementId: first.id,
+      asOfDate: "2026-03-10",
+      interestExpenseAccountId: feeCategory.id,
+      interestAmount: { amountMinor: 120, currency: "INR", scale: 2 },
+      lateFeeExpenseAccountId: feeCategory.id,
+      lateFeeAmount: { amountMinor: 50, currency: "INR", scale: 2 },
+    });
+    expect(repeatChargeResult.interestPosting).toMatchObject({ duplicate: true });
+    expect(repeatChargeResult.lateFeePosting).toMatchObject({ duplicate: true });
   });
 
   it("persists stable split allocations atomically and retries idempotently", async () => {
@@ -2142,7 +2380,7 @@ describe("SqliteExpenseRepository", () => {
 
     const columns = await data.sqlite.getAllAsync<{ name: string }>("PRAGMA table_info(payment_modes)");
     expect(columns.map((column) => column.name)).not.toContain("code");
-    expect(await data.repository.getSchemaVersion()).toBe(12);
+    expect(await data.repository.getSchemaVersion()).toBe(13);
 
     const row = await data.sqlite.getFirstAsync<{
       id: string;

@@ -23,6 +23,7 @@ import { TransactionDetailScreen } from "./screens/TransactionDetailScreen";
 import { TransactionsScreen } from "./screens/TransactionsScreen";
 import { GuidedCsvImportScreen } from "./screens/GuidedCsvImportScreen";
 import { ReconciliationScreen } from "./screens/ReconciliationScreen";
+import { CreditCardStatementsScreen } from "./screens/CreditCardStatementsScreen";
 import { GoalsScreen } from "./screens/GoalsScreen";
 import { RecurringTransactionsScreen } from "./screens/RecurringTransactionsScreen";
 import { FinanceProvider, useFinance } from "./state/FinanceProvider";
@@ -245,6 +246,11 @@ function AppNavigation(): React.JSX.Element {
           name="Reconciliation"
           component={ReconciliationScreen}
           options={{ title: "Account reconciliation" }}
+        />
+        <Stack.Screen
+          name="CreditCardStatements"
+          component={CreditCardStatementsScreen}
+          options={{ title: "Card statements and reminders" }}
         />
         <Stack.Screen
           name="Goals"

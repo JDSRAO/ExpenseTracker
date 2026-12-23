@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type {
   Account,
   Budget,
+  CreditCard,
   DebtGoal,
   DurableRecord,
   Money,
@@ -29,8 +30,12 @@ import {
   calculateBudget,
   calculateCashFlow,
   calculateDebtGoalProgress,
+  calculateCreditCardMinimumPayment,
+  calculateCreditCardPaymentProgress,
   calculateNetWorth,
   resolveBudgetPeriod,
+  resolveCreditCardStatementWindow,
+  sumLiabilityPostingTotals,
   calculateSavingsAllocationCoverage,
   validateJournalEntry,
   validateSavingsAllocationIncrease,
@@ -470,6 +475,105 @@ describe("account movements", () => {
         allowOverpayment: false,
       }),
     ).toThrow(/outstanding balance/);
+  });
+
+  it("resolves month-end statement windows and minimum-payment lateness deterministically", () => {
+    const statementCard: CreditCard = {
+      ...record(),
+      name: "Month-end card",
+      linkedLiabilityAccountId: card.id,
+      currency: "USD",
+      creditLimit: usd(500000),
+      billingCycleStartDay: 31,
+      statementGenerationDay: 31,
+      paymentDueDay: 31,
+      minimumPayment: { basisPoints: 250 },
+    };
+    const window = resolveCreditCardStatementWindow(
+      statementCard,
+      "2026-02-28",
+      "2026-01-31",
+    );
+    expect(window).toEqual({
+      cycleStartDate: "2026-02-01",
+      cycleEndDate: "2026-02-28",
+      dueDate: "2026-03-31",
+    });
+
+    const minimum = calculateCreditCardMinimumPayment(
+      statementCard,
+      { amountMinor: 12345, currency: "USD", scale: 2 },
+    );
+    expect(minimum.amountMinor).toBe(309);
+
+    const onTime = calculateCreditCardPaymentProgress(
+      minimum,
+      309,
+      window.dueDate,
+      "2026-03-31",
+    );
+    expect(onTime).toMatchObject({ shortfallMinor: 0, isLate: false });
+
+    const late = calculateCreditCardPaymentProgress(
+      minimum,
+      100,
+      window.dueDate,
+      "2026-04-01",
+    );
+    expect(late).toMatchObject({ shortfallMinor: 209, isLate: true });
+  });
+
+  it("reconciles statement liability movement from debit and credit posting totals", () => {
+    const purchase = buildCreditCardPurchase(context(), accounts, {
+      ...common(uuid()),
+      cardLiabilityAccountId: card.id,
+      expenseAllocations: [{ categoryAccountId: food.id, amount: usd(1000) }],
+      rates: { toReporting: one },
+      memo: "Purchase",
+    });
+    const payment = buildCreditCardRepayment(context(3000), accounts, {
+      ...common(uuid()),
+      cardLiabilityAccountId: card.id,
+      payingAccountId: bank.id,
+      amount: usd(400),
+      rates: { toReporting: one },
+      outstandingMinor: 1000,
+      allowOverpayment: false,
+    });
+    const cardInterest = buildCreditCardInterest(context(5000), accounts, {
+      ...common(uuid()),
+      cardLiabilityAccountId: card.id,
+      expenseAccountId: interest.id,
+      amount: usd(75),
+      rates: { toReporting: one },
+    });
+    const lateFee = buildCreditCardFee(context(7000), accounts, {
+      ...common(uuid()),
+      cardLiabilityAccountId: card.id,
+      expenseAccountId: fees.id,
+      amount: usd(25),
+      rates: { toReporting: one },
+    });
+    const totals = sumLiabilityPostingTotals(card, [purchase, payment, cardInterest, lateFee]);
+    expect(totals).toEqual({
+      debitMinor: 400,
+      creditMinor: 1100,
+      netMinor: 700,
+    });
+    expect(calculateCreditCardMinimumPayment(
+      {
+        ...record(),
+        name: "Overpaid card",
+        linkedLiabilityAccountId: card.id,
+        currency: "USD",
+        creditLimit: usd(1000),
+        billingCycleStartDay: 1,
+        statementGenerationDay: 1,
+        paymentDueDay: 10,
+        minimumPayment: { basisPoints: 500 },
+      },
+      { amountMinor: -10, currency: "USD", scale: 2 },
+    ).amountMinor).toBe(0);
   });
 });
 

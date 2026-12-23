@@ -3,8 +3,10 @@ import type {
   Budget,
   Category,
   CreditCard,
+  CreditCardStatement,
   DebtGoal,
   DurableRecord,
+  Money,
   PaymentMode,
   Reconciliation,
   RefundRelation,
@@ -174,10 +176,37 @@ export interface NewReconciliation {
   readonly includedJournalEntryIds: readonly string[];
 }
 
+export interface CreditCardStatementGenerationInput {
+  readonly creditCardId: string;
+  readonly statementDate: string;
+  readonly postedAtCutoff?: string;
+}
+
+export interface CreditCardStatementChargeRequest {
+  readonly statementId: string;
+  readonly asOfDate: string;
+  readonly interestExpenseAccountId?: string;
+  readonly interestAmount?: Money;
+  readonly lateFeeExpenseAccountId?: string;
+  readonly lateFeeAmount?: Money;
+}
+
+export interface CreditCardStatementChargeResult {
+  readonly statement: CreditCardStatement;
+  readonly assessedAt: string;
+  readonly paidByDueDate: Money;
+  readonly minimumPaymentShortfall: Money;
+  readonly interestEligible: boolean;
+  readonly lateFeeEligible: boolean;
+  readonly interestPosting?: PostJournalResult;
+  readonly lateFeePosting?: PostJournalResult;
+}
+
 export interface BackupContents {
   readonly workspaces: readonly Workspace[];
   readonly accounts: readonly Account[];
   readonly creditCards: readonly CreditCard[];
+  readonly creditCardStatements?: readonly CreditCardStatement[];
   readonly budgets?: readonly Budget[];
   readonly categories: readonly Category[];
   readonly paymentModes: readonly PaymentMode[];
@@ -245,6 +274,12 @@ export interface ExpenseRepository {
   listCreditCards(workspaceId: string, includeArchived?: boolean): Promise<readonly CreditCard[]>;
   updateCreditCard(card: CreditCard): Promise<CreditCard>;
   archiveCreditCard(id: string, archivedAt: string): Promise<void>;
+  getCreditCardStatement(id: string): Promise<CreditCardStatement | null>;
+  listCreditCardStatements(creditCardId: string): Promise<readonly CreditCardStatement[]>;
+  generateCreditCardStatement(input: CreditCardStatementGenerationInput): Promise<CreditCardStatement>;
+  applyCreditCardStatementCharges(
+    request: CreditCardStatementChargeRequest,
+  ): Promise<CreditCardStatementChargeResult>;
 
   createCategory(category: Category): Promise<Category>;
   getCategory(id: string): Promise<Category | null>;

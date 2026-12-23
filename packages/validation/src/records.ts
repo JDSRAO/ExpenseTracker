@@ -3,6 +3,7 @@ import type {
   Budget,
   Category,
   CreditCard,
+  CreditCardStatement,
   DebtGoal,
   DurableRecord,
   Reconciliation,
@@ -116,6 +117,78 @@ export function assertCreditCard(card: CreditCard): void {
     }
   } else {
     assertMoney(card.minimumPayment, "minimumPayment");
+  }
+}
+
+export function assertCreditCardStatement(statement: CreditCardStatement): void {
+  assertDurableRecord(statement);
+  assertUuid(statement.creditCardId, "creditCardId");
+  assertUuid(statement.liabilityAccountId, "liabilityAccountId");
+  assertFinancialDate(statement.statementDate, "statementDate");
+  assertFinancialDate(statement.cycleStartDate, "cycleStartDate");
+  assertFinancialDate(statement.cycleEndDate, "cycleEndDate");
+  assertFinancialDate(statement.dueDate, "dueDate");
+  assertUtcTimestamp(statement.postedAtCutoff, "postedAtCutoff");
+  if (statement.cycleStartDate > statement.cycleEndDate) {
+    fail("credit card statement cycleStartDate may not follow cycleEndDate");
+  }
+  if (statement.cycleEndDate !== statement.statementDate) {
+    fail("credit card statement cycleEndDate must equal statementDate");
+  }
+
+  assertMoney(statement.openingBalance, "openingBalance", false);
+  assertMoney(statement.closingBalance, "closingBalance", false);
+  assertMoney(statement.minimumPaymentDue, "minimumPaymentDue");
+  assertMoney(statement.cycleDebitTotal, "cycleDebitTotal");
+  assertMoney(statement.cycleCreditTotal, "cycleCreditTotal");
+  assertMoney(statement.cycleNetChange, "cycleNetChange", false);
+
+  const monies = [
+    statement.openingBalance,
+    statement.closingBalance,
+    statement.minimumPaymentDue,
+    statement.cycleDebitTotal,
+    statement.cycleCreditTotal,
+    statement.cycleNetChange,
+  ];
+  const first = monies[0];
+  if (first === undefined) fail("credit card statement money fields are missing");
+  if (
+    monies.some((money) => money.currency !== first.currency || money.scale !== first.scale)
+  ) {
+    fail("credit card statement money values must use one currency and scale");
+  }
+  const net = BigInt(statement.cycleCreditTotal.amountMinor) - BigInt(statement.cycleDebitTotal.amountMinor);
+  if (net !== BigInt(statement.cycleNetChange.amountMinor)) {
+    fail("credit card statement cycleNetChange must equal credits minus debits");
+  }
+  if (
+    BigInt(statement.openingBalance.amountMinor) + BigInt(statement.cycleNetChange.amountMinor) !==
+    BigInt(statement.closingBalance.amountMinor)
+  ) {
+    fail("credit card statement closingBalance must equal openingBalance plus cycleNetChange");
+  }
+  const maximumMinimum = statement.closingBalance.amountMinor > 0
+    ? BigInt(statement.closingBalance.amountMinor)
+    : 0n;
+  if (BigInt(statement.minimumPaymentDue.amountMinor) > maximumMinimum) {
+    fail("credit card statement minimum payment cannot exceed the payable closing balance");
+  }
+
+  const included = new Set<string>();
+  for (const entryId of statement.includedJournalEntryIds) {
+    assertUuid(entryId, "includedJournalEntryId");
+    if (included.has(entryId)) fail("credit card statement includedJournalEntryIds must be unique");
+    included.add(entryId);
+  }
+  const late = new Set<string>();
+  for (const entryId of statement.lateJournalEntryIds) {
+    assertUuid(entryId, "lateJournalEntryId");
+    if (!included.has(entryId)) {
+      fail("credit card statement lateJournalEntryIds must reference included entries");
+    }
+    if (late.has(entryId)) fail("credit card statement lateJournalEntryIds must be unique");
+    late.add(entryId);
   }
 }
 

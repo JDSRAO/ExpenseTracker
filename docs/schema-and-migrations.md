@@ -81,6 +81,13 @@ The table has workspace/period and category indexes plus workspace/category trig
 updates the operation log in the same SQLite transaction. Budget totals derive from posted expense
 category postings and refund corrections; the stored record never copies a mutable actual or balance.
 
+Schema version 13 adds immutable `credit_card_statements`. Each snapshot stores card/account links,
+cycle start/end dates, statement date, due date, a posted-at cutoff timestamp, exact opening and
+closing liability balances, minimum-payment due, debit/credit/net liability movement totals, and the
+included/late journal-entry IDs used for reconciliation. Card/date uniqueness prevents duplicate
+snapshots; update/delete triggers enforce immutability. Late-posted entries are captured in a later
+statement without mutating earlier snapshots.
+
 Financial operations insert a transaction and all its journals/postings inside one
 `withTransactionAsync` scope. Triggers reject posting updates/deletes after insertion. Corrections
 use additional rows. The database contains the complete migration history and never auto-resets.

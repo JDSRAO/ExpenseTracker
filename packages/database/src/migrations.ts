@@ -570,6 +570,63 @@ BEGIN
 END;
 `,
   },
+  {
+    version: 13,
+    name: "add-credit-card-statements",
+    sql: `
+CREATE TABLE IF NOT EXISTS credit_card_statements (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  credit_card_id TEXT NOT NULL,
+  liability_account_id TEXT NOT NULL,
+  statement_date TEXT NOT NULL,
+  cycle_start_date TEXT NOT NULL,
+  cycle_end_date TEXT NOT NULL,
+  due_date TEXT NOT NULL,
+  posted_at_cutoff TEXT NOT NULL,
+  opening_balance_minor INTEGER NOT NULL,
+  closing_balance_minor INTEGER NOT NULL,
+  minimum_payment_minor INTEGER NOT NULL CHECK (minimum_payment_minor >= 0),
+  cycle_debit_minor INTEGER NOT NULL CHECK (cycle_debit_minor >= 0),
+  cycle_credit_minor INTEGER NOT NULL CHECK (cycle_credit_minor >= 0),
+  cycle_net_minor INTEGER NOT NULL,
+  currency TEXT NOT NULL,
+  scale INTEGER NOT NULL,
+  included_entry_ids TEXT NOT NULL,
+  late_entry_ids TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id),
+  FOREIGN KEY (credit_card_id) REFERENCES credit_cards(id),
+  FOREIGN KEY (liability_account_id) REFERENCES accounts(id),
+  UNIQUE (credit_card_id, statement_date)
+);
+CREATE INDEX IF NOT EXISTS credit_card_statements_card_idx
+  ON credit_card_statements(credit_card_id, statement_date DESC);
+CREATE INDEX IF NOT EXISTS credit_card_statements_workspace_due_idx
+  ON credit_card_statements(workspace_id, due_date, statement_date DESC);
+CREATE TRIGGER IF NOT EXISTS credit_card_statements_no_update
+BEFORE UPDATE ON credit_card_statements
+BEGIN
+  SELECT RAISE(ABORT, 'credit card statements are immutable');
+END;
+CREATE TRIGGER IF NOT EXISTS credit_card_statements_no_delete
+BEFORE DELETE ON credit_card_statements
+BEGIN
+  SELECT RAISE(ABORT, 'credit card statements are immutable');
+END;
+CREATE TRIGGER IF NOT EXISTS credit_card_statements_workspace_match_insert
+BEFORE INSERT ON credit_card_statements
+BEGIN
+  SELECT RAISE(ABORT, 'credit card statement card must belong to the same workspace')
+  WHERE NOT EXISTS (
+    SELECT 1 FROM credit_cards
+    WHERE credit_cards.id = NEW.credit_card_id
+      AND credit_cards.workspace_id = NEW.workspace_id
+      AND credit_cards.liability_account_id = NEW.liability_account_id
+  );
+END;
+`,
+  },
 ] as const;
 export const CURRENT_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]?.version ?? 0;
 
