@@ -27,9 +27,11 @@ date range, reporting currency, account IDs, category IDs, payment-mode IDs, and
 when applicable. Results expose their effective parameters, generation timestamp, filter summary,
 original and converted amounts, source entry IDs, and an explicit empty flag.
 
-The Reports screen exposes date, account, category, payment-mode, and report-kind filters. The
-dashboard and report screen consume the same reporting service and do not calculate money in mobile
-code.
+The Reports screen leads with quick categories for cash flow, category spending, account balances,
+card outstanding, net worth, and monthly comparison. It also keeps less common report kinds in a
+More reports section. Date, account, category, payment-mode, and refund-policy filters are staged
+in an explicit filter sheet and applied together. The Overview and Reports screens consume the same
+reporting service and do not calculate money in mobile code.
 
 CSV, XLSX, and PDF export are implemented in the MVP. All builders consume the same report contract.
 The approved workbook, PDF, money, filter, limit, platform, and failure contracts are in

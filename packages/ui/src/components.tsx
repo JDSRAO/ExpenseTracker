@@ -156,6 +156,75 @@ export function Card({
   );
 }
 
+export function FloatingActionButton({
+  onPress,
+  bottom,
+  right,
+  accessibilityLabel = "Add transaction",
+}: {
+  onPress: () => void;
+  bottom: number;
+  right?: number;
+  accessibilityLabel?: string;
+}): React.JSX.Element {
+  const { theme } = useTheme();
+  const [reduceMotion, setReduceMotion] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    void AccessibilityInfo.isReduceMotionEnabled().then((enabled) => {
+      if (mounted) setReduceMotion(enabled);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityHint="Opens the fast transaction entry form"
+      onPress={onPress}
+      style={({ pressed }) => ({
+        position: "absolute",
+        right: right ?? theme.spacing.lg,
+        bottom,
+        width: 56,
+        height: 56,
+        minWidth: 56,
+        minHeight: 56,
+        borderRadius: theme.radius.pill,
+        backgroundColor: theme.colors.primary,
+        alignItems: "center",
+        justifyContent: "center",
+        opacity: pressed ? 0.84 : 1,
+        transform: pressed && !reduceMotion ? [{ scale: 0.96 }] : undefined,
+        elevation: 5,
+        shadowColor: "#000000",
+        shadowOpacity: 0.18,
+        shadowRadius: 6,
+        shadowOffset: { width: 0, height: 3 },
+      })}
+    >
+      <Text
+        accessible={false}
+        allowFontScaling
+        style={{
+          color: theme.colors.onPrimary,
+          fontSize: 30,
+          lineHeight: 34,
+          fontWeight: "700",
+          textAlign: "center",
+          includeFontPadding: false,
+        }}
+      >
+        +
+      </Text>
+    </Pressable>
+  );
+}
+
 export function Button({
   label,
   onPress,

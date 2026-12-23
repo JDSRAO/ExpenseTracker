@@ -71,6 +71,7 @@ import {
   generateMonthlyComparison,
   generateNetWorthReport,
   type ExecutableReportEnvelope,
+  type DateRange,
   type ReportKind,
   type ReportParameters,
   type ReportingInput,
@@ -88,6 +89,7 @@ import { formatMoney, formatMoneyInput, parseExactMoney } from "./money";
 import { validateAccountDetails } from "./accounts";
 import { queryTransactions } from "./query";
 import { ALL_TRANSACTIONS_QUERY } from "./types";
+import { resolveMobilePeriod } from "./period";
 import type {
   AccountView,
   AccountActivityView,
@@ -101,6 +103,7 @@ import type {
   EntryOption,
   EntryOptions,
   FinanceRepository,
+  MobilePeriod,
   NewAccountInput,
   NewBudgetInput,
   NewCategoryInput,
@@ -291,11 +294,15 @@ function direction(type: Transaction["type"]): TransactionView["direction"] {
   return "out";
 }
 
-function reportParameters(workspace: Workspace, kind: ReportKind) {
+function reportParameters(
+  workspace: Workspace,
+  kind: ReportKind,
+  dateRange: DateRange = { preset: "ALL_TIME" },
+) {
   return {
     workspaceId: workspace.id,
     kind,
-    dateRange: { preset: "ALL_TIME" as const },
+    dateRange,
     reportingCurrency: workspace.reportingCurrency,
     refundPolicy: "ORIGINAL_DATE" as const,
   };
@@ -2169,18 +2176,22 @@ export class SqliteFinanceRepository implements FinanceRepository {
     await repository.archiveDebtGoal(id, new Date().toISOString());
   }
 
-  async dashboard(workspaceId: string): Promise<DashboardView> {
+  async dashboard(
+    workspaceId: string,
+    period?: MobilePeriod,
+  ): Promise<DashboardView> {
+    const dateRange = resolveMobilePeriod(period);
     const { workspace, input } = await this.reportInput(workspaceId);
     const cashFlow = generateCashFlowReport(
-      reportParameters(workspace, "CASH_FLOW"),
+      reportParameters(workspace, "CASH_FLOW", dateRange),
       input,
     );
     const netWorth = generateNetWorthReport(
-      reportParameters(workspace, "NET_WORTH"),
+      reportParameters(workspace, "NET_WORTH", dateRange),
       input,
     );
     const categories = generateExpenseReport(
-      reportParameters(workspace, "EXPENSES"),
+      reportParameters(workspace, "EXPENSES", dateRange),
       input,
     );
     const cardAccountIds = input.accounts
@@ -2191,28 +2202,43 @@ export class SqliteFinanceRepository implements FinanceRepository {
       .map((account) => account.id);
     const cards = generateAccountReport(
       {
-        ...reportParameters(workspace, "ACCOUNT_BALANCE"),
+        ...reportParameters(workspace, "ACCOUNT_BALANCE", dateRange),
         accountIds: cardAccountIds,
       },
       input,
     );
     const monthly = generateMonthlyComparison(
-      reportParameters(workspace, "MONTHLY_COMPARISON"),
+      reportParameters(workspace, "MONTHLY_COMPARISON", dateRange),
       input,
     );
     const budget = generateBudgetActualReport(
-      reportParameters(workspace, "BUDGET_VS_ACTUAL"),
+      reportParameters(workspace, "BUDGET_VS_ACTUAL", dateRange),
       input,
     );
     const recent = (
       await this.transactions(workspaceId, {
         ...ALL_TRANSACTIONS_QUERY,
         sort: "newest",
+        ...(dateRange.preset === "CUSTOM"
+          ? { from: dateRange.from, through: dateRange.through }
+          : {}),
       })
     ).slice(0, 5);
     return {
       filterSummary: cashFlow.filterSummary,
       generatedAt: cashFlow.generatedAt,
+      empty:
+        cashFlow.empty &&
+        netWorth.empty &&
+        budget.empty &&
+        cards.empty &&
+        categories.empty &&
+        monthly.empty &&
+        recent.length === 0,
+      budgetEmpty: budget.empty,
+      cardOutstandingEmpty: cards.empty,
+      netWorthEmpty: netWorth.empty,
+      monthlyEmpty: monthly.empty,
       incomeLabel: formatMoney(
         cashFlow.summary.income?.amountMinor ?? 0,
         workspace.reportingCurrency,

@@ -1,6 +1,6 @@
 # 006 - Complete verification and archive the plan
 
-**Status:** pending
+**Status:** done
 
 ## Plan and prerequisites
 
@@ -30,6 +30,16 @@ Verify:
 - `pnpm typecheck` passes.
 - `pnpm lint` passes.
 - Android/iOS or text-scaling verification is complete, or the remaining gap is explicitly documented.
+
+## Verification audit
+
+- Mobile: 24 test files passed, 139 tests passed.
+- Accounting: ledger 26 tests passed; database 42 tests passed.
+- Typecheck: 9 tasks passed.
+- Lint: 9 tasks passed.
+- Workspace test: passed.
+- **Blocked:** Android/iOS physical-device or emulator layout and text-scaling verification remains
+  incomplete and is not claimed as complete.
 
 ## Archive action
 

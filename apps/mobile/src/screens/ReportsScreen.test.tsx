@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("react-native", () => ({
   ActivityIndicator: "ActivityIndicator",
+  Modal: "Modal",
   Pressable: "Pressable",
   ScrollView: "ScrollView",
   Text: "Text",
@@ -104,6 +105,19 @@ vi.mock("@expense/ui", async () => {
       ),
     Card: ({ children }: { children?: React.ReactNode }) =>
       ReactModule.createElement(Native.View, null, children),
+    Field: ({ label, value, onChangeText, error }: {
+      label: string;
+      value: string;
+      onChangeText: (value: string) => void;
+      error?: string;
+    }) =>
+      ReactModule.createElement(
+        Native.View,
+        null,
+        ReactModule.createElement(Native.Text, null, label),
+        ReactModule.createElement(Native.TextInput, { value, onChangeText, accessibilityLabel: label }),
+        error ? ReactModule.createElement(Native.Text, null, error) : null,
+      ),
     EmptyState: ({ title, description }: { title: string; description?: string }) =>
       ReactModule.createElement(Native.View, null, title, description),
     Row: ({ children }: { children?: React.ReactNode }) =>
@@ -116,8 +130,10 @@ vi.mock("@expense/ui", async () => {
           text: "#111",
           muted: "#777",
           border: "#ddd",
+          background: "#fff",
+          danger: "#c00",
         },
-        spacing: { lg: 20, sm: 8 },
+        spacing: { lg: 20, md: 12, sm: 8 },
       },
     }),
   };
@@ -281,12 +297,40 @@ afterEach(() => {
 });
 
 describe("ReportsScreen", () => {
+  it("renders all six quick report categories", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<ReportsScreen />);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    const text = renderedText(renderer as TestRenderer.ReactTestRenderer);
+    expect(text).toContain("Cash flow");
+    expect(text).toContain("Category spending");
+    expect(text).toContain("Account balances");
+    expect(text).toContain("Card outstanding");
+    expect(text).toContain("Net worth");
+    expect(text).toContain("Monthly comparison");
+  });
+
   it("renders ledger report rows with filter context", async () => {
     await act(async () => {
       renderer = TestRenderer.create(<ReportsScreen />);
       await new Promise((resolve) => setTimeout(resolve, 10));
     });
-    expect(mocks.reports).toHaveBeenCalled();
+    const [workspaceId, parameters] = mocks.reports.mock.calls.at(-1) as [
+      string,
+      {
+        kind: string;
+        dateRange: { preset: string; from?: string; through?: string };
+        refundPolicy: string;
+      },
+    ];
+    expect(workspaceId).toBe("workspace-1");
+    expect(Object.keys(parameters).sort()).toEqual(["dateRange", "kind", "refundPolicy"]);
+    expect(parameters.kind).toBe("CASH_FLOW");
+    expect(parameters.dateRange.preset).toBe("CUSTOM");
+    expect(parameters.dateRange.from).toMatch(/^\d{4}-\d{2}-01$/);
+    expect(parameters.dateRange.through).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(parameters.refundPolicy).toBe("ORIGINAL_DATE");
     const view = (renderer as TestRenderer.ReactTestRenderer).root
       .findAll((item) => item.props.accessibilityLabel === "View local summary")
       .find((item) => String(item.type) === "Pressable");
@@ -315,6 +359,57 @@ describe("ReportsScreen", () => {
       "workspace-1",
       expect.objectContaining({ kind: "CASH_FLOW" }),
     );
+  });
+
+  it("stages filters and cancels draft changes", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<ReportsScreen />);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    mocks.reports.mockClear();
+    const filters = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Filters")
+      .find((item) => String(item.type) === "Pressable");
+    await act(async () => { filters?.props.onPress(); });
+    const refund = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Refund date")
+      .find((item) => String(item.type) === "Pressable");
+    await act(async () => { refund?.props.onPress(); });
+    const cancel = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Cancel")
+      .find((item) => String(item.type) === "Pressable");
+    await act(async () => { cancel?.props.onPress(); });
+    expect(mocks.reports).not.toHaveBeenCalledWith(
+      "workspace-1",
+      expect.objectContaining({ refundPolicy: "REFUND_DATE" }),
+    );
+  });
+
+  it("blocks invalid custom ranges", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<ReportsScreen />);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    const filters = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Filters")
+      .find((item) => String(item.type) === "Pressable");
+    await act(async () => { filters?.props.onPress(); });
+    const custom = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Custom range")
+      .find((item) => String(item.type) === "Pressable");
+    await act(async () => { custom?.props.onPress(); });
+    const start = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Start date")
+      .find((item) => String(item.type) === "TextInput");
+    await act(async () => { start?.props.onChangeText("2026-12-31"); });
+    const end = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "End date")
+      .find((item) => String(item.type) === "TextInput");
+    await act(async () => { end?.props.onChangeText("2026-12-01"); });
+    const apply = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Apply filters")
+      .find((item) => String(item.type) === "Pressable");
+    expect(apply?.props.disabled).toBe(true);
   });
 
   it("creates and shares an XLSX export from the report DTO", async () => {
@@ -352,11 +447,24 @@ describe("ReportsScreen", () => {
       renderer = TestRenderer.create(<ReportsScreen />);
       await new Promise((resolve) => setTimeout(resolve, 10));
     });
+    const filters = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Filters")
+      .find((item) => String(item.type) === "Pressable");
+    await act(async () => {
+      filters?.props.onPress();
+    });
     const control = (renderer as TestRenderer.ReactTestRenderer).root
       .findAll((item) => item.props.accessibilityLabel === "Refund date")
       .find((item) => String(item.type) === "Pressable");
     await act(async () => {
       control?.props.onPress();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    const apply = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Apply filters")
+      .find((item) => String(item.type) === "Pressable");
+    await act(async () => {
+      apply?.props.onPress();
       await new Promise((resolve) => setTimeout(resolve, 10));
     });
     expect(mocks.reports).toHaveBeenCalledWith(

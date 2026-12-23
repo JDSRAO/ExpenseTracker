@@ -1,6 +1,6 @@
 # 003 - Add the reusable floating add-transaction action
 
-**Status:** pending
+**Status:** done
 
 ## Plan and prerequisites
 

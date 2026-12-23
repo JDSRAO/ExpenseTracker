@@ -3,6 +3,7 @@ import {
   Button,
   Card,
   EmptyState,
+  Field,
   Row,
   Screen,
   useTheme,
@@ -17,64 +18,64 @@ import { File, Paths } from "expo-file-system";
 import * as FileSystemLegacy from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import { useCallback, useRef, useState } from "react";
-import { ActivityIndicator, Platform, ScrollView, TextInput, View } from "react-native";
+import { ActivityIndicator, Modal, Platform, ScrollView, View } from "react-native";
 import type { ReportKind } from "@expense/reporting";
-import type { ReportView } from "../data/types";
+import type { EntryOptions, ReportView } from "../data/types";
 import { formatMoney } from "../data/money";
 import { base64ToBytes } from "../data/mediaBackup";
 import { WorkspaceHeader } from "../components/WorkspaceHeader";
 import { useRepositoryData } from "../hooks/useRepositoryData";
 import { useFinance } from "../state/FinanceProvider";
+import { mobilePeriodHeading, resolveMobilePeriod, validateCustomRange } from "../data/period";
 
 export function ReportsScreen(): React.JSX.Element {
   const { repository, workspaceId, refreshToken } = useFinance();
   const { theme } = useTheme();
   const [expanded, setExpanded] = useState<string | null>(null);
-  const [selectedKind, setSelectedKind] = useState<ReportKind | null>(null);
-  const [datePreset, setDatePreset] = useState<"ALL_TIME" | "CUSTOM">("ALL_TIME");
-  const [from, setFrom] = useState("");
-  const [through, setThrough] = useState("");
-  const [accountIds, setAccountIds] = useState<string[]>([]);
-  const [categoryIds, setCategoryIds] = useState<string[]>([]);
-  const [paymentModeIds, setPaymentModeIds] = useState<string[]>([]);
-  const [refundPolicy, setRefundPolicy] = useState<"ORIGINAL_DATE" | "REFUND_DATE">("ORIGINAL_DATE");
+  const [selectedKind, setSelectedKind] = useState<ReportKind>("CASH_FLOW");
+  const [filterSheetOpen, setFilterSheetOpen] = useState(false);
+  const [appliedFilters, setAppliedFilters] = useState<AppliedReportFilters>({
+    date: { preset: "CURRENT_MONTH" },
+    accountIds: [],
+    categoryIds: [],
+    paymentModeIds: [],
+    refundPolicy: "ORIGINAL_DATE",
+  });
+  const [draftFilters, setDraftFilters] = useState<AppliedReportFilters>(appliedFilters);
   const [exportPhase, setExportPhase] = useState<"idle" | "generating" | "writing" | "sharing">("idle");
   const [exportMessage, setExportMessage] = useState("");
   const [exportError, setExportError] = useState("");
   const exportAttempt = useRef(0);
   const load = useCallback(
     () => {
-      if (datePreset === "CUSTOM" && (!from || !through)) {
-        throw new Error("Enter both a start date and end date.");
-      }
-      if (datePreset === "CUSTOM" && from > through) {
-        throw new Error("Start date must not be after end date.");
-      }
+      const dateRange = appliedFilters.date.preset === "ALL_TIME"
+        ? { preset: "ALL_TIME" as const }
+        : appliedFilters.date.preset === "CURRENT_MONTH"
+          ? resolveMobilePeriod({ kind: "CURRENT_MONTH" })
+          : appliedFilters.date.preset === "LAST_MONTH"
+            ? resolveMobilePeriod({ kind: "LAST_MONTH" })
+            : resolveMobilePeriod({
+                kind: "CUSTOM",
+                from: appliedFilters.date.from,
+                through: appliedFilters.date.through,
+              });
       return repository.reports(workspaceId, {
-        ...(selectedKind ? { kind: selectedKind } : {}),
-        dateRange: datePreset === "CUSTOM"
-          ? { preset: "CUSTOM", from, through }
-          : { preset: "ALL_TIME" },
-        ...(accountIds.length ? { accountIds } : {}),
-        ...(categoryIds.length ? { categoryIds } : {}),
-        ...(paymentModeIds.length ? { paymentModeIds } : {}),
-        refundPolicy,
+        kind: selectedKind,
+        dateRange,
+        ...(appliedFilters.accountIds.length ? { accountIds: appliedFilters.accountIds } : {}),
+        ...(appliedFilters.categoryIds.length ? { categoryIds: appliedFilters.categoryIds } : {}),
+        ...(appliedFilters.paymentModeIds.length ? { paymentModeIds: appliedFilters.paymentModeIds } : {}),
+        refundPolicy: appliedFilters.refundPolicy,
       });
     },
     [
       repository,
       workspaceId,
       selectedKind,
-      datePreset,
-      from,
-      through,
-      accountIds,
-      categoryIds,
-      paymentModeIds,
-      refundPolicy,
+      appliedFilters,
     ],
   );
-  const { data, loading, error } = useRepositoryData(load, refreshToken);
+  const { data, loading, error, retry } = useRepositoryData(load, refreshToken);
   const optionsLoad = useCallback(
     () => repository.entryOptions(workspaceId),
     [repository, workspaceId],
@@ -209,6 +210,32 @@ export function ReportsScreen(): React.JSX.Element {
     setExportMessage("Export cancelled.");
     setExportError("");
   }, []);
+  let customRangeError = "";
+  if (draftFilters.date.preset === "CUSTOM") {
+    const validation = validateCustomRange({
+      kind: "CUSTOM",
+      from: draftFilters.date.from,
+      through: draftFilters.date.through,
+    });
+    if (!validation.valid) customRangeError = validation.error;
+  }
+  const openFilters = (): void => {
+    setDraftFilters(appliedFilters);
+    setFilterSheetOpen(true);
+  };
+  const cancelFilters = (): void => {
+    setDraftFilters(appliedFilters);
+    setFilterSheetOpen(false);
+  };
+  const applyFilters = (): void => {
+    if (draftFilters.date.preset === "CUSTOM" && customRangeError) return;
+    setAppliedFilters(draftFilters);
+    setFilterSheetOpen(false);
+  };
+  const periodLabel = reportPeriodLabel(appliedFilters.date);
+  const activeFilterSummary = reportFilterSummary(appliedFilters, options);
+  const selectedName = REPORT_OPTIONS.find((option) => option.kind === selectedKind)?.label
+    ?? "Report";
   return (
     <Screen padded={false}>
       <ScrollView
@@ -219,106 +246,51 @@ export function ReportsScreen(): React.JSX.Element {
       >
         <WorkspaceHeader title="Reports" />
         <Card>
-          <AppText variant="heading">Local report filters</AppText>
-          <FilterChoices
-            label="Date"
-            choices={[
-              { label: "All time", selected: datePreset === "ALL_TIME", onPress: () => setDatePreset("ALL_TIME") },
-              { label: "Custom range", selected: datePreset === "CUSTOM", onPress: () => setDatePreset("CUSTOM") },
-            ]}
-          />
-          {datePreset === "CUSTOM" ? (
-            <View style={{ gap: theme.spacing.sm, marginTop: theme.spacing.sm }}>
-              <TextInput
-                value={from}
-                onChangeText={setFrom}
-                placeholder="Start date YYYY-MM-DD"
-                placeholderTextColor={theme.colors.muted}
-                style={{ color: theme.colors.text, borderColor: theme.colors.border, borderWidth: 1, borderRadius: 10, padding: 10 }}
-                accessibilityLabel="Report start date"
-              />
-              <TextInput
-                value={through}
-                onChangeText={setThrough}
-                placeholder="End date YYYY-MM-DD"
-                placeholderTextColor={theme.colors.muted}
-                style={{ color: theme.colors.text, borderColor: theme.colors.border, borderWidth: 1, borderRadius: 10, padding: 10 }}
-                accessibilityLabel="Report end date"
-              />
-            </View>
-          ) : null}
-          {options ? (
-            <FilterChoices
-              label="Accounts"
-              choices={options.accounts.map((account) => ({
-                label: account.name,
-                selected: accountIds.includes(account.id),
-                onPress: () => setAccountIds((current) =>
-                  current.includes(account.id)
-                    ? current.filter((id) => id !== account.id)
-                    : [...current, account.id]),
-              }))}
-            />
-          ) : null}
-          {options ? (
-            <FilterChoices
-              label="Categories"
-              choices={[
-                ...options.incomeCategories,
-                ...options.expenseCategories,
-              ].map((category) => ({
-                label: category.name,
-                selected: categoryIds.includes(category.id),
-                onPress: () => setCategoryIds((current) =>
-                  current.includes(category.id)
-                    ? current.filter((id) => id !== category.id)
-                    : [...current, category.id]),
-              }))}
-            />
-          ) : null}
-          {paymentModes ? (
-            <FilterChoices
-              label="Payment modes"
-              choices={paymentModes.map((mode) => ({
-                label: mode.name,
-                selected: paymentModeIds.includes(mode.id),
-                onPress: () => setPaymentModeIds((current) =>
-                  current.includes(mode.id)
-                    ? current.filter((id) => id !== mode.id)
-                    : [...current, mode.id]),
-              }))}
-            />
-          ) : null}
-          <FilterChoices
-            label="Refund reporting"
-            choices={[
-              { label: "Original date", selected: refundPolicy === "ORIGINAL_DATE", onPress: () => setRefundPolicy("ORIGINAL_DATE") },
-              { label: "Refund date", selected: refundPolicy === "REFUND_DATE", onPress: () => setRefundPolicy("REFUND_DATE") },
-            ]}
-          />
+          <AppText variant="caption" color={theme.colors.muted}>Selected report</AppText>
+          <AppText variant="heading">{selectedName}</AppText>
+          <AppText variant="caption" color={theme.colors.muted}>
+            {periodLabel}
+          </AppText>
+          <AppText variant="caption">
+            {activeFilterSummary}
+          </AppText>
+          <View style={{ marginTop: theme.spacing.sm }}>
+            <Button label="Filters" variant="secondary" onPress={openFilters} />
+          </View>
         </Card>
-        <FilterChoices
-          label="Report"
-          choices={[
-            { label: "All reports", selected: selectedKind === null, onPress: () => setSelectedKind(null) },
-            { label: "Cash flow", selected: selectedKind === "CASH_FLOW", onPress: () => setSelectedKind("CASH_FLOW") },
-            { label: "Categories", selected: selectedKind === "CATEGORY", onPress: () => setSelectedKind("CATEGORY") },
-            { label: "Accounts", selected: selectedKind === "ACCOUNT_BALANCE", onPress: () => setSelectedKind("ACCOUNT_BALANCE") },
-            { label: "Account activity", selected: selectedKind === "ACCOUNT_ACTIVITY", onPress: () => setSelectedKind("ACCOUNT_ACTIVITY") },
-            { label: "Payment modes", selected: selectedKind === "PAYMENT_MODE", onPress: () => setSelectedKind("PAYMENT_MODE") },
-            { label: "Budget", selected: selectedKind === "BUDGET_VS_ACTUAL", onPress: () => setSelectedKind("BUDGET_VS_ACTUAL") },
-            { label: "Card outstanding", selected: selectedKind === "CREDIT_CARD_OUTSTANDING", onPress: () => setSelectedKind("CREDIT_CARD_OUTSTANDING") },
-            { label: "Net worth", selected: selectedKind === "NET_WORTH", onPress: () => setSelectedKind("NET_WORTH") },
-            { label: "Exposure", selected: selectedKind === "CURRENCY_EXPOSURE", onPress: () => setSelectedKind("CURRENCY_EXPOSURE") },
-            { label: "Monthly", selected: selectedKind === "MONTHLY_COMPARISON", onPress: () => setSelectedKind("MONTHLY_COMPARISON") },
-            { label: "Yearly", selected: selectedKind === "YEARLY_COMPARISON", onPress: () => setSelectedKind("YEARLY_COMPARISON") },
-            { label: "Income", selected: selectedKind === "INCOME", onPress: () => setSelectedKind("INCOME") },
-            { label: "Expenses", selected: selectedKind === "EXPENSES", onPress: () => setSelectedKind("EXPENSES") },
-          ]}
-        />
+        <Card>
+          <AppText variant="heading">Quick reports</AppText>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: theme.spacing.sm }}>
+            {QUICK_REPORT_OPTIONS.map((option) => (
+              <Choice
+                key={option.kind}
+                label={option.label}
+                selected={selectedKind === option.kind}
+                onPress={() => setSelectedKind(option.kind)}
+              />
+            ))}
+          </View>
+        </Card>
+        <Card>
+          <AppText variant="heading">More reports</AppText>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: theme.spacing.sm }}>
+            {MORE_REPORT_OPTIONS.map((option) => (
+              <Choice
+                key={option.kind}
+                label={option.label}
+                selected={selectedKind === option.kind}
+                onPress={() => setSelectedKind(option.kind)}
+              />
+            ))}
+          </View>
+        </Card>
         {loading ? <ActivityIndicator /> : null}
         {error ? (
-          <EmptyState title="Reports unavailable" description={error} />
+          <EmptyState
+            title="Reports unavailable"
+            description={error}
+            action={<Button label="Try again" onPress={retry} />}
+          />
         ) : null}
         {exportPhase !== "idle" ? (
           <Card>
@@ -430,8 +402,204 @@ export function ReportsScreen(): React.JSX.Element {
           </Card>
         ))}
       </ScrollView>
+      <Modal
+        animationType="slide"
+        presentationStyle="pageSheet"
+        visible={filterSheetOpen}
+        onRequestClose={cancelFilters}
+      >
+        <View
+          accessibilityViewIsModal
+          style={{
+            flex: 1,
+            backgroundColor: theme.colors.background,
+            paddingHorizontal: theme.spacing.lg,
+            paddingTop: theme.spacing.lg,
+            paddingBottom: theme.spacing.lg,
+          }}
+        >
+          <Row style={{ marginBottom: theme.spacing.md }}>
+            <AppText variant="heading" accessibilityRole="header">Report filters</AppText>
+            <Button label="Cancel" variant="secondary" onPress={cancelFilters} />
+          </Row>
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: theme.spacing.lg, paddingBottom: 8 }}>
+            <FilterChoices
+              label="Date"
+              choices={[
+                { label: "All time", selected: draftFilters.date.preset === "ALL_TIME", onPress: () => setDraftFilters((current) => ({ ...current, date: { preset: "ALL_TIME" } })) },
+                { label: "This month", selected: draftFilters.date.preset === "CURRENT_MONTH", onPress: () => setDraftFilters((current) => ({ ...current, date: { preset: "CURRENT_MONTH" } })) },
+                { label: "Last month", selected: draftFilters.date.preset === "LAST_MONTH", onPress: () => setDraftFilters((current) => ({ ...current, date: { preset: "LAST_MONTH" } })) },
+                { label: "Custom range", selected: draftFilters.date.preset === "CUSTOM", onPress: () => setDraftFilters((current) => ({
+                  ...current,
+                  date: current.date.preset === "CUSTOM"
+                    ? current.date
+                    : { preset: "CUSTOM", from: "", through: "" },
+                })) },
+              ]}
+            />
+            {draftFilters.date.preset === "CUSTOM" ? (
+              <View style={{ gap: theme.spacing.sm }}>
+                <Field
+                  label="Start date"
+                  value={draftFilters.date.from}
+                  onChangeText={(value) => setDraftFilters((current) => ({
+                    ...current,
+                    date: { preset: "CUSTOM", from: value, through: current.date.preset === "CUSTOM" ? current.date.through : "" },
+                  }))}
+                  placeholder="YYYY-MM-DD"
+                  autoCapitalize="none"
+                />
+                <Field
+                  label="End date"
+                  value={draftFilters.date.through}
+                  onChangeText={(value) => setDraftFilters((current) => ({
+                    ...current,
+                    date: { preset: "CUSTOM", from: current.date.preset === "CUSTOM" ? current.date.from : "", through: value },
+                  }))}
+                  placeholder="YYYY-MM-DD"
+                  autoCapitalize="none"
+                  error={customRangeError}
+                />
+              </View>
+            ) : null}
+            {options ? (
+              <FilterChoices
+                label="Accounts"
+                choices={[
+                  { label: "All accounts", selected: draftFilters.accountIds.length === 0, onPress: () => setDraftFilters((current) => ({ ...current, accountIds: [] })) },
+                  ...options.accounts.map((account) => ({
+                    label: account.name,
+                    selected: draftFilters.accountIds.includes(account.id),
+                    onPress: () => setDraftFilters((current) => ({
+                      ...current,
+                      accountIds: toggleFilterValue(current.accountIds, account.id),
+                    })),
+                  })),
+                ]}
+              />
+            ) : null}
+            {options ? (
+              <FilterChoices
+                label="Categories"
+                choices={[
+                  { label: "All categories", selected: draftFilters.categoryIds.length === 0, onPress: () => setDraftFilters((current) => ({ ...current, categoryIds: [] })) },
+                  ...[...options.incomeCategories, ...options.expenseCategories].map((category) => ({
+                    label: category.name,
+                    selected: draftFilters.categoryIds.includes(category.id),
+                    onPress: () => setDraftFilters((current) => ({
+                      ...current,
+                      categoryIds: toggleFilterValue(current.categoryIds, category.id),
+                    })),
+                  })),
+                ]}
+              />
+            ) : null}
+            {paymentModes ? (
+              <FilterChoices
+                label="Payment modes"
+                choices={[
+                  { label: "All payment modes", selected: draftFilters.paymentModeIds.length === 0, onPress: () => setDraftFilters((current) => ({ ...current, paymentModeIds: [] })) },
+                  ...paymentModes.map((mode) => ({
+                    label: mode.name,
+                    selected: draftFilters.paymentModeIds.includes(mode.id),
+                    onPress: () => setDraftFilters((current) => ({
+                      ...current,
+                      paymentModeIds: toggleFilterValue(current.paymentModeIds, mode.id),
+                    })),
+                  })),
+                ]}
+              />
+            ) : null}
+            <FilterChoices
+              label="Refund reporting"
+              choices={[
+                { label: "Original date", selected: draftFilters.refundPolicy === "ORIGINAL_DATE", onPress: () => setDraftFilters((current) => ({ ...current, refundPolicy: "ORIGINAL_DATE" })) },
+                { label: "Refund date", selected: draftFilters.refundPolicy === "REFUND_DATE", onPress: () => setDraftFilters((current) => ({ ...current, refundPolicy: "REFUND_DATE" })) },
+              ]}
+            />
+          </ScrollView>
+          <Row style={{ paddingTop: theme.spacing.md }}>
+            <Button
+              label="Apply filters"
+              disabled={Boolean(customRangeError)}
+              onPress={applyFilters}
+            />
+          </Row>
+        </View>
+      </Modal>
     </Screen>
   );
+}
+
+type ReportDateFilter =
+  | { readonly preset: "ALL_TIME" }
+  | { readonly preset: "CURRENT_MONTH" }
+  | { readonly preset: "LAST_MONTH" }
+  | { readonly preset: "CUSTOM"; readonly from: string; readonly through: string };
+
+type AppliedReportFilters = {
+  readonly date: ReportDateFilter;
+  readonly accountIds: readonly string[];
+  readonly categoryIds: readonly string[];
+  readonly paymentModeIds: readonly string[];
+  readonly refundPolicy: "ORIGINAL_DATE" | "REFUND_DATE";
+};
+
+const QUICK_REPORT_OPTIONS: readonly { kind: ReportKind; label: string }[] = [
+  { kind: "CASH_FLOW", label: "Cash flow" },
+  { kind: "CATEGORY", label: "Category spending" },
+  { kind: "ACCOUNT_BALANCE", label: "Account balances" },
+  { kind: "CREDIT_CARD_OUTSTANDING", label: "Card outstanding" },
+  { kind: "NET_WORTH", label: "Net worth" },
+  { kind: "MONTHLY_COMPARISON", label: "Monthly comparison" },
+];
+
+const MORE_REPORT_OPTIONS: readonly { kind: ReportKind; label: string }[] = [
+  { kind: "INCOME", label: "Income" },
+  { kind: "EXPENSES", label: "Expenses" },
+  { kind: "ACCOUNT_ACTIVITY", label: "Account activity" },
+  { kind: "PAYMENT_MODE", label: "Payment modes" },
+  { kind: "BUDGET_VS_ACTUAL", label: "Budget vs actual" },
+  { kind: "CURRENCY_EXPOSURE", label: "Currency exposure" },
+  { kind: "YEARLY_COMPARISON", label: "Yearly comparison" },
+];
+
+const REPORT_OPTIONS = [...QUICK_REPORT_OPTIONS, ...MORE_REPORT_OPTIONS];
+
+function toggleFilterValue(values: readonly string[], value: string): string[] {
+  return values.includes(value)
+    ? values.filter((item) => item !== value)
+    : [...values, value];
+}
+
+function reportPeriodLabel(date: ReportDateFilter): string {
+  if (date.preset === "ALL_TIME") return "All time";
+  if (date.preset === "CURRENT_MONTH") {
+    return mobilePeriodHeading({ kind: "CURRENT_MONTH" }).heading;
+  }
+  if (date.preset === "LAST_MONTH") {
+    return mobilePeriodHeading({ kind: "LAST_MONTH" }).heading;
+  }
+  return `${date.from} – ${date.through}`;
+}
+
+function reportFilterSummary(
+  filters: AppliedReportFilters,
+  options: EntryOptions | null | undefined,
+): string {
+  const accountLabel = filters.accountIds.length === 0
+    ? "All accounts"
+    : options?.accounts.filter((item) => filters.accountIds.includes(item.id)).map((item) => item.name).join(", ") ?? `${filters.accountIds.length} accounts`;
+  const categoryLabel = filters.categoryIds.length === 0
+    ? "All categories"
+    : options?.incomeCategories.concat(options.expenseCategories).filter((item) => filters.categoryIds.includes(item.id)).map((item) => item.name).join(", ") ?? `${filters.categoryIds.length} categories`;
+  const paymentLabel = filters.paymentModeIds.length === 0
+    ? "All payment modes"
+    : `${filters.paymentModeIds.length} payment modes`;
+  const refundLabel = filters.refundPolicy === "ORIGINAL_DATE"
+    ? "Refunds by original date"
+    : "Refunds by refund date";
+  return `${accountLabel} · ${categoryLabel} · ${paymentLabel} · ${refundLabel}`;
 }
 
 function FilterChoices({

@@ -6,6 +6,7 @@ export {
   DropdownField,
   EmptyState,
   Field,
+  FloatingActionButton,
   Row,
   Screen,
 } from "./components";

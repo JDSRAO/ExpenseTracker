@@ -3,6 +3,7 @@ import {
   Button,
   EmptyState,
   Field,
+  FloatingActionButton,
   Row,
   Screen,
   useTheme,
@@ -38,7 +39,6 @@ import {
   emptyTransactionFilters,
   pickerDateFromFinancialDate,
   removeTransactionFilter,
-  transactionFabProps,
   transactionFilterCount,
   transactionQueryFromFilters,
   toggleFilterValue,
@@ -109,8 +109,6 @@ export function TransactionsScreen(): React.JSX.Element {
   );
   const activeFilterCount = transactionFilterCount(applied);
   const customRangeError = dateRangeError(draft.date);
-  const fabProps = transactionFabProps((route) => navigation.navigate(route));
-
   useEffect(() => {
     setApplied(emptyTransactionFilters());
     setDraft(emptyTransactionFilters());
@@ -316,38 +314,13 @@ export function TransactionsScreen(): React.JSX.Element {
         />
       ) : null}
 
-      <Pressable
-        {...fabProps}
-        style={({ pressed }) => ({
-          position: "absolute",
-          right: theme.spacing.lg,
-          bottom: Math.max(theme.spacing.md, insets.bottom),
-          minHeight: 56,
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: theme.spacing.sm,
-          paddingHorizontal: theme.spacing.lg,
-          borderRadius: theme.radius.pill,
-          backgroundColor: theme.colors.primary,
-          opacity: pressed ? 0.84 : 1,
-          elevation: 5,
-          shadowColor: "#000000",
-          shadowOpacity: 0.18,
-          shadowRadius: 6,
-          shadowOffset: { width: 0, height: 3 },
-        })}
-      >
-        <MaterialCommunityIcons
-          name="plus"
-          size={22}
-          color={theme.colors.onPrimary}
-          accessible={false}
-        />
-        <Text style={{ color: theme.colors.onPrimary, fontWeight: "700" }}>
-          Add transaction
-        </Text>
-      </Pressable>
+      <FloatingActionButton
+        onPress={() => navigation.navigate("FastEntry")}
+        bottom={
+          tabBarHeight +
+          Math.max(theme.spacing.lg, insets.bottom)
+        }
+      />
 
       <Modal
         animationType="slide"

@@ -6,9 +6,9 @@ Native TypeScript workspace backed by local SQLite and an immutable double-entry
 ## Status
 
 The repository delivers a production-quality Phase 1 foundation described in `docs/roadmap.md`.
-Income/expense entry, card purchases and repayments, local workspaces, account balances, dashboard,
-reports, transaction history, CSV/XLSX/PDF export, exact double-entry accounting, backups, and a
-no-network sync boundary are executable.
+Income/expense entry, card purchases and repayments, local workspaces, account balances, the
+planning-focused Overview, reports, transaction history, CSV/XLSX/PDF export, exact double-entry
+accounting, backups, and a no-network sync boundary are executable.
 The plan's advanced workflows are retained as tested packages or contracts where a complete,
 reviewable mobile workflow is not yet connected; the roadmap identifies each status rather than
 presenting a placeholder control as complete.

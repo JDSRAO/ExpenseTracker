@@ -124,6 +124,11 @@ export type TransactionDetailView = TransactionView & {
 export type DashboardView = {
   filterSummary: string;
   generatedAt: string;
+  empty: boolean;
+  budgetEmpty: boolean;
+  cardOutstandingEmpty: boolean;
+  netWorthEmpty: boolean;
+  monthlyEmpty: boolean;
   incomeLabel: string;
   expensesLabel: string;
   netCashFlowLabel: string;
@@ -141,6 +146,15 @@ export type DashboardView = {
   }[];
   recentTransactions: readonly TransactionView[];
 };
+
+export type MobilePeriod =
+  | { readonly kind: "CURRENT_MONTH" }
+  | { readonly kind: "LAST_MONTH" }
+  | {
+      readonly kind: "CUSTOM";
+      readonly from: string;
+      readonly through: string;
+    };
 
 export type NewBudgetInput = {
   workspaceId: string;
@@ -706,7 +720,7 @@ export type FinanceRepository = {
   transactionFilterOptions(
     workspaceId: string,
   ): Promise<TransactionFilterOptions>;
-  dashboard(workspaceId: string): Promise<DashboardView>;
+  dashboard(workspaceId: string, period?: MobilePeriod): Promise<DashboardView>;
   goals(workspaceId: string): Promise<GoalsView>;
   createSavingsGoal(input: NewSavingsGoalInput): Promise<SavingsGoalView>;
   updateSavingsGoal(input: UpdateSavingsGoalInput): Promise<SavingsGoalView>;

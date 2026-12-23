@@ -1,6 +1,6 @@
 # 001 - Define period-aware Overview and shared layout contracts
 
-**Status:** pending
+**Status:** done
 
 ## Plan and prerequisites
 

@@ -56,6 +56,7 @@ function Tabs(): React.JSX.Element {
         name="Dashboard"
         component={DashboardScreen}
         options={{
+          tabBarLabel: "Overview",
           tabBarIcon: ({ color, size }) => (
             <MaterialCommunityIcons name="view-dashboard-outline" size={size} color={color} />
           ),

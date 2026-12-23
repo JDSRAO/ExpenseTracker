@@ -1,6 +1,6 @@
 # 002 - Redesign the Overview screen
 
-**Status:** pending
+**Status:** done
 
 ## Plan and prerequisites
 

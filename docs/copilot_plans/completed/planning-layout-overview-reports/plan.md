@@ -1,6 +1,6 @@
 # Planning-focused Overview and Reports layout
 
-**Status:** planned
+**Status:** completed
 
 ## Goal
 

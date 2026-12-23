@@ -1,6 +1,6 @@
 # 004 - Redesign the Reports screen
 
-**Status:** pending
+**Status:** done
 
 ## Plan and prerequisites
 

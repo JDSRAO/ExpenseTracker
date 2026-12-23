@@ -1,6 +1,6 @@
 # 005 - Add layout and interaction tests
 
-**Status:** pending
+**Status:** done
 
 ## Plan and prerequisites
 
