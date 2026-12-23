@@ -11,6 +11,8 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import * as Crypto from "expo-crypto";
+import { File } from "expo-file-system";
 import {
   Alert,
   Keyboard,
@@ -21,10 +23,12 @@ import {
   Text,
   View,
 } from "react-native";
+import { isReceiptAttachmentSizeAllowed, isSupportedReceiptAttachmentMimeType } from "@expense/import-export";
 import { currencyScale } from "@expense/validation";
 import type { EntryOption } from "../data/types";
 import type { AllocationFormRow } from "./entryFormValidation";
 import { formatMoney, formatMoneyInput } from "../data/money";
+import { ExpoReceiptAttachmentStore } from "../data/receiptAttachmentStore";
 import type { RootStackParamList } from "../navigation/types";
 import { useFinance } from "../state/FinanceProvider";
 import {
@@ -46,6 +50,13 @@ import {
 } from "./entryFormValidation";
 
 type Props = NativeStackScreenProps<RootStackParamList, "FastEntry">;
+
+type PendingReceipt = {
+  readonly id: string;
+  readonly fileName: string;
+  readonly sourceUri: string;
+  readonly contentType: string;
+};
 
 export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element {
   const { theme } = useTheme();
@@ -83,6 +94,9 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
   const [generalError, setGeneralError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<EntryFieldErrors>({});
   const [saving, setSaving] = useState(false);
+  const [pendingReceipts, setPendingReceipts] = useState<readonly PendingReceipt[]>([]);
+  const [attachmentLoading, setAttachmentLoading] = useState(false);
+  const [attachmentError, setAttachmentError] = useState("");
   const [loadingOptions, setLoadingOptions] = useState(true);
   const scrollRef = useRef<React.ElementRef<typeof ScrollView>>(null);
   const fieldAnchors = useRef<
@@ -374,6 +388,168 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
     transferDestination?.currency !== undefined &&
     transferSource.currency !== transferDestination.currency;
 
+  const stagePickedReceipt = (uri: string, fileName: string, contentType: string): void => {
+    setAttachmentError("");
+    try {
+      if (!isSupportedReceiptAttachmentMimeType(contentType)) {
+        setAttachmentError("Unsupported receipt type. Choose a JPEG, PNG, HEIC, HEIF, or PDF.");
+        return;
+      }
+      const source = new File(uri);
+      if (!source.exists) {
+        setAttachmentError("The selected receipt is unavailable. Choose it again.");
+        return;
+      }
+      if (!isReceiptAttachmentSizeAllowed(source.size)) {
+        setAttachmentError("Receipt attachment exceeds the 25 MiB limit.");
+        return;
+      }
+      setPendingReceipts((current) => [
+        ...current,
+        {
+          id: Crypto.randomUUID(),
+          fileName,
+          sourceUri: uri,
+          contentType,
+        },
+      ]);
+    } catch (cause) {
+      setAttachmentError(
+        cause instanceof Error
+          ? cause.message
+          : "The selected receipt could not be added.",
+      );
+    }
+  };
+
+  const addFromCamera = async (): Promise<void> => {
+    setAttachmentLoading(true);
+    setAttachmentError("");
+    try {
+      const ImagePicker = await import("expo-image-picker");
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      if (!permission.granted) {
+        setAttachmentError("Camera permission was denied. Enable it in device settings, then try again.");
+        return;
+      }
+      const picked = await ImagePicker.launchCameraAsync({
+        mediaTypes: ["images"],
+        quality: 0.9,
+        allowsEditing: false,
+      });
+      if (picked.canceled) return;
+      const asset = picked.assets[0];
+      if (asset) {
+        stagePickedReceipt(
+          asset.uri,
+          asset.fileName ?? `camera-${Date.now()}.jpg`,
+          asset.mimeType ?? "image/jpeg",
+        );
+      }
+    } catch (cause) {
+      setAttachmentError(
+        cause instanceof Error ? cause.message : "The camera could not open.",
+      );
+    } finally {
+      setAttachmentLoading(false);
+    }
+  };
+
+  const addFromPhotoLibrary = async (): Promise<void> => {
+    setAttachmentLoading(true);
+    setAttachmentError("");
+    try {
+      const ImagePicker = await import("expo-image-picker");
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        setAttachmentError("Photo library permission was denied. Enable it in device settings, then try again.");
+        return;
+      }
+      const picked = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        quality: 0.9,
+        allowsMultipleSelection: false,
+      });
+      if (picked.canceled) return;
+      const asset = picked.assets[0];
+      if (asset) {
+        stagePickedReceipt(
+          asset.uri,
+          asset.fileName ?? `photo-${Date.now()}.jpg`,
+          asset.mimeType ?? "image/jpeg",
+        );
+      }
+    } catch (cause) {
+      setAttachmentError(
+        cause instanceof Error ? cause.message : "The photo library could not open.",
+      );
+    } finally {
+      setAttachmentLoading(false);
+    }
+  };
+
+  const addFromDocument = async (): Promise<void> => {
+    setAttachmentLoading(true);
+    setAttachmentError("");
+    try {
+      const DocumentPicker = await import("expo-document-picker");
+      const picked = await DocumentPicker.getDocumentAsync({
+        type: ["application/pdf", "image/jpeg", "image/png", "image/heic", "image/heif"],
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
+      if (picked.canceled) return;
+      const asset = picked.assets[0];
+      if (asset) {
+        stagePickedReceipt(
+          asset.uri,
+          asset.name,
+          asset.mimeType ??
+            (asset.name.toLowerCase().endsWith(".pdf")
+              ? "application/pdf"
+              : "application/octet-stream"),
+        );
+      }
+    } catch (cause) {
+      setAttachmentError(
+        cause instanceof Error ? cause.message : "The document picker could not open.",
+      );
+    } finally {
+      setAttachmentLoading(false);
+    }
+  };
+
+  const attachPendingReceipts = async (transactionId: string): Promise<string | null> => {
+    if (pendingReceipts.length === 0) return null;
+    const store = new ExpoReceiptAttachmentStore();
+    const failures: string[] = [];
+    for (const receipt of pendingReceipts) {
+      try {
+        const attachment = await store.persist({
+          id: receipt.id,
+          workspaceId,
+          transactionId,
+          fileName: receipt.fileName,
+          sourceUri: receipt.sourceUri,
+          contentType: receipt.contentType,
+        });
+        await repository.upsertTransactionAttachment(attachment);
+      } catch (cause) {
+        failures.push(
+          `${receipt.fileName}: ${
+            cause instanceof Error
+              ? cause.message
+              : "The receipt could not be stored."
+          }`,
+        );
+      }
+    }
+    setPendingReceipts([]);
+    return failures.length > 0
+      ? `Transaction saved, but ${failures.join(" ")}`
+      : null;
+  };
+
   const submit = async (): Promise<void> => {
     setGeneralError("");
     if (type === "card-purchase" || type === "card-repayment") {
@@ -442,10 +618,14 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                       }
                     : {}),
                 })
-                .then((transaction) => {
+                .then(async (transaction) => {
+                  const receiptAttachmentError = await attachPendingReceipts(transaction.id);
                   refresh();
                   navigation.replace("TransactionDetail", {
                     transactionId: transaction.id,
+                    ...(receiptAttachmentError
+                      ? { receiptAttachmentError }
+                      : {}),
                   });
                 })
                 .catch((cause: unknown) => {
@@ -519,9 +699,11 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
               }),
         });
         setPreviewTransfer(false);
+        const receiptAttachmentError = await attachPendingReceipts(transaction.id);
         refresh();
         navigation.replace("TransactionDetail", {
           transactionId: transaction.id,
+          ...(receiptAttachmentError ? { receiptAttachmentError } : {}),
         });
       } catch (cause) {
         const failure = classifyEntryRepositoryError(cause);
@@ -580,9 +762,11 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
           ? { splits: validation.splits }
           : {}),
       });
+      const receiptAttachmentError = await attachPendingReceipts(transaction.id);
       refresh();
       navigation.replace("TransactionDetail", {
         transactionId: transaction.id,
+        ...(receiptAttachmentError ? { receiptAttachmentError } : {}),
       });
     } catch (cause) {
       const failure = classifyEntryRepositoryError(cause);
@@ -1288,6 +1472,66 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
           multiline
           numberOfLines={3}
         />
+        <AppText variant="heading" accessibilityRole="header">
+          Receipts
+        </AppText>
+        <AppText variant="caption">
+          Add receipts now, or after saving in transaction detail. Files stay on
+          this device and may contain sensitive information.
+        </AppText>
+        {attachmentError ? (
+          <Text
+            accessibilityRole="alert"
+            accessibilityLiveRegion="assertive"
+            style={{ color: theme.colors.danger }}
+          >
+            {attachmentError}
+          </Text>
+        ) : null}
+        <Button
+          label="Take receipt photo"
+          accessibilityLabel="Take receipt photo"
+          variant="secondary"
+          busy={attachmentLoading}
+          disabled={attachmentLoading || saving}
+          onPress={() => void addFromCamera()}
+        />
+        <Button
+          label="Choose receipt photo"
+          accessibilityLabel="Choose receipt photo"
+          variant="secondary"
+          busy={attachmentLoading}
+          disabled={attachmentLoading || saving}
+          onPress={() => void addFromPhotoLibrary()}
+        />
+        <Button
+          label="Choose receipt PDF or document"
+          accessibilityLabel="Choose receipt PDF or document"
+          variant="secondary"
+          busy={attachmentLoading}
+          disabled={attachmentLoading || saving}
+          onPress={() => void addFromDocument()}
+        />
+        {pendingReceipts.length === 0 ? (
+          <AppText variant="caption">No receipts selected.</AppText>
+        ) : (
+          pendingReceipts.map((receipt) => (
+            <View key={receipt.id}>
+              <AppText>{receipt.fileName}</AppText>
+              <Button
+                label="Remove selected receipt"
+                accessibilityLabel={`Remove selected receipt ${receipt.fileName}`}
+                variant="secondary"
+                disabled={saving}
+                onPress={() =>
+                  setPendingReceipts((current) =>
+                    current.filter((item) => item.id !== receipt.id),
+                  )
+                }
+              />
+            </View>
+          ))
+        )}
         {generalError ? (
           <Text
             accessibilityRole="alert"
@@ -1361,7 +1605,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
           label="Cancel"
           variant="secondary"
           onPress={() => {
-            if (amount || merchant || note) {
+            if (amount || merchant || note || pendingReceipts.length > 0) {
               Alert.alert(
                 "Discard entry?",
                 "Your unsaved transaction will be lost.",

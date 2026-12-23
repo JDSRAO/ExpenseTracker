@@ -9,6 +9,7 @@ import type {
   SavingsGoal,
   SyncMetadata,
   Transaction,
+  TransactionAttachment,
   Workspace,
 } from "@expense/domain";
 import {
@@ -21,6 +22,7 @@ import {
   assertRefundRelation,
   assertReconciliation,
   assertSavingsGoal,
+  assertTransactionAttachment,
   assertTransaction,
   assertUuid,
   assertUtcTimestamp,
@@ -2002,6 +2004,143 @@ export class SqliteExpenseRepository implements ExpenseRepository {
     });
   }
 
+  public async upsertTransactionAttachment(attachment: TransactionAttachment): Promise<TransactionAttachment> {
+    await this.ready();
+    return this.database.withTransactionAsync(async () => {
+      const transaction = await this.getTransaction(attachment.transactionId);
+      assertTransactionAttachment(attachment, transaction ?? undefined);
+      if (transaction === null) throw new NotFoundError("transaction", attachment.transactionId);
+      if (transaction.workspaceId !== attachment.workspaceId) {
+        throw new ConflictError("Attachment must belong to the transaction workspace");
+      }
+      const timestamp = this.now();
+      const next: TransactionAttachment = {
+        ...attachment,
+        sha256: attachment.sha256.toLowerCase(),
+        updatedAt: timestamp,
+        mediaKey: `media/${attachment.id}`,
+      };
+      const existing = await this.getTransactionAttachment(attachment.id);
+      const revision = existing === null ? 0 : existing.sync.revision + 1;
+      const sync = {
+        ...attachment.sync,
+        revision,
+        updatedByClientId: this.clientId,
+        changeId: existing === null ? attachment.sync.changeId : this.id(),
+        status: "local-only" as const,
+        dependsOnChangeIds: [
+          ...new Set([
+            ...attachment.sync.dependsOnChangeIds,
+            ...(existing ? [existing.sync.changeId] : []),
+          ]),
+        ],
+      };
+      const durable: TransactionAttachment = { ...next, sync };
+      await this.database.runAsync(
+        `INSERT INTO transaction_receipts
+         (id, workspace_id, transaction_id, file_name, content_type, byte_length, sha256, media_key, created_at, updated_at, archived_at, payload)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           workspace_id = excluded.workspace_id,
+           transaction_id = excluded.transaction_id,
+           file_name = excluded.file_name,
+           content_type = excluded.content_type,
+           byte_length = excluded.byte_length,
+           sha256 = excluded.sha256,
+           media_key = excluded.media_key,
+           updated_at = excluded.updated_at,
+           archived_at = excluded.archived_at,
+           payload = excluded.payload`,
+        [
+          durable.id,
+          durable.workspaceId,
+          durable.transactionId,
+          durable.fileName,
+          durable.contentType,
+          durable.byteLength,
+          durable.sha256,
+          durable.mediaKey,
+          durable.createdAt,
+          durable.updatedAt,
+          durable.archivedAt ?? null,
+          serializeRecord(durable),
+        ],
+      );
+      await this.logOperation(
+        "UPSERT",
+        durable.workspaceId,
+        "transaction_attachment",
+        durable.id,
+        durable.sync.revision,
+        durable.sync.dependsOnChangeIds,
+        canonicalJson(durable),
+      );
+      return durable;
+    });
+  }
+
+  public async getTransactionAttachment(id: string): Promise<TransactionAttachment | null> {
+    await this.ready();
+    const row = await this.database.getFirstAsync(
+      "SELECT payload FROM transaction_receipts WHERE id = ?",
+      [id],
+    );
+    return parseRecord<TransactionAttachment>(row, "transaction_receipts");
+  }
+
+  public async listTransactionAttachments(
+    transactionId: string,
+    includeArchived = false,
+  ): Promise<readonly TransactionAttachment[]> {
+    await this.ready();
+    const rows = await this.database.getAllAsync(
+      includeArchived
+        ? "SELECT payload FROM transaction_receipts WHERE transaction_id = ? ORDER BY created_at, id"
+        : "SELECT payload FROM transaction_receipts WHERE transaction_id = ? AND archived_at IS NULL ORDER BY created_at, id",
+      [transactionId],
+    );
+    return rows.map((row) => parseRecord<TransactionAttachment>(row, "transaction_receipts")).filter(
+      (attachment): attachment is TransactionAttachment => attachment !== null,
+    );
+  }
+
+  public async archiveTransactionAttachment(id: string, archivedAt = this.now()): Promise<void> {
+    await this.ready();
+    await this.database.withTransactionAsync(async () => {
+      const current = await this.getTransactionAttachment(id);
+      if (current === null) throw new NotFoundError("transaction attachment", id);
+      if (current.archivedAt !== undefined) return;
+      assertUtcTimestamp(archivedAt, "archivedAt");
+      const next: TransactionAttachment = {
+        ...current,
+        archivedAt,
+        updatedAt: archivedAt,
+        sync: {
+          ...current.sync,
+          revision: current.sync.revision + 1,
+          updatedByClientId: this.clientId,
+          changeId: this.id(),
+          status: "local-only",
+          dependsOnChangeIds: [...new Set([...current.sync.dependsOnChangeIds, current.sync.changeId])],
+        },
+      };
+      assertTransactionAttachment(next);
+      await this.database.runAsync(
+        "UPDATE transaction_receipts SET archived_at = ?, updated_at = ?, payload = ? WHERE id = ?",
+        [archivedAt, archivedAt, serializeRecord(next), id],
+      );
+      await this.logOperation(
+        "ARCHIVE",
+        next.workspaceId,
+        "transaction_attachment",
+        next.id,
+        next.sync.revision,
+        next.sync.dependsOnChangeIds,
+        canonicalJson(next),
+      );
+    });
+  }
+
   public async listOperationLog(workspaceId: string, afterRevision = -1): Promise<readonly OperationRecord[]> {
     await this.ready();
     const rows = await this.database.getAllAsync(
@@ -2067,6 +2206,17 @@ export class SqliteExpenseRepository implements ExpenseRepository {
       refundRelations: await this.listRefundRelations(),
       reconciliations: (await Promise.all(
         workspaces.map((workspace) => this.listReconciliations(workspace.id)),
+      )).flat(),
+      attachments: (await Promise.all(
+        workspaces.map(async (workspace) =>
+          (
+            await Promise.all(
+              (await this.listTransactions(workspace.id)).map((transaction) =>
+                this.listTransactionAttachments(transaction.id, true),
+              ),
+            )
+          ).flat(),
+        ),
       )).flat(),
     };
   }
@@ -2139,6 +2289,7 @@ export class SqliteExpenseRepository implements ExpenseRepository {
       (contents["savingsGoals"] !== undefined && !Array.isArray(contents["savingsGoals"])) ||
       (contents["goalAllocations"] !== undefined && !Array.isArray(contents["goalAllocations"])) ||
       (contents["debtGoals"] !== undefined && !Array.isArray(contents["debtGoals"]))
+      || (contents["attachments"] !== undefined && !Array.isArray(contents["attachments"]))
     ) {
       throw new BackupValidationError("Backup import, refund relation, or reconciliation collections are invalid");
     }
@@ -2345,6 +2496,24 @@ export class SqliteExpenseRepository implements ExpenseRepository {
           }
         }
         transactionMap.set(transaction.id, transaction);
+      }
+
+      const attachmentIds = new Set<string>();
+      const attachmentPaths = new Set<string>();
+      for (const attachment of value.contents.attachments ?? []) {
+        const transaction = transactionMap.get(attachment.transactionId);
+        assertTransactionAttachment(attachment, transaction);
+        if (
+          attachmentIds.has(attachment.id) ||
+          attachmentPaths.has(attachment.mediaKey) ||
+          transaction === undefined ||
+          transaction.workspaceId !== attachment.workspaceId ||
+          attachment.mediaKey !== `media/${attachment.id}`
+        ) {
+          throw new Error(`Attachment ${attachment.id} has an invalid transaction relationship`);
+        }
+        attachmentIds.add(attachment.id);
+        attachmentPaths.add(attachment.mediaKey);
       }
 
       const journalBatchMap = new Map<string, JournalBatch>();
@@ -2579,6 +2748,7 @@ export class SqliteExpenseRepository implements ExpenseRepository {
       await suspendImmutableLedger(this.database);
       try {
         for (const table of [
+          "transaction_receipts",
           "import_rows",
           "import_batches",
           "reconciliation_sessions",
@@ -2640,6 +2810,27 @@ export class SqliteExpenseRepository implements ExpenseRepository {
           await this.database.runAsync(
             "INSERT INTO transactions (id, workspace_id, idempotency_key, financial_date, payload) VALUES (?, ?, ?, ?, ?)",
             [transaction.id, transaction.workspaceId, transaction.idempotencyKey, transaction.financialDate, serializeRecord(transaction)],
+          );
+        }
+        for (const attachment of staged.contents.attachments ?? []) {
+          await this.database.runAsync(
+            `INSERT INTO transaction_receipts
+             (id, workspace_id, transaction_id, file_name, content_type, byte_length, sha256, media_key, created_at, updated_at, archived_at, payload)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              attachment.id,
+              attachment.workspaceId,
+              attachment.transactionId,
+              attachment.fileName,
+              attachment.contentType,
+              attachment.byteLength,
+              attachment.sha256,
+              attachment.mediaKey,
+              attachment.createdAt,
+              attachment.updatedAt,
+              attachment.archivedAt ?? null,
+              serializeRecord(attachment),
+            ],
           );
         }
         for (const relation of staged.contents.refundRelations ?? []) {

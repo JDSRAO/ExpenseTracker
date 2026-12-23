@@ -10,6 +10,14 @@ import {
   suggestColumnMappings,
   validateBackupSnapshot,
   validateCsvImport,
+  RECEIPT_ATTACHMENT_MAX_BYTES,
+  isSupportedReceiptAttachmentMimeType,
+  isReceiptAttachmentSizeAllowed,
+  isSafeReceiptAttachmentArchivePath,
+  validateReceiptAttachmentChecksum,
+  validateReceiptAttachmentManifestEntry,
+  validateReceiptMediaBackupManifest,
+  validateLegacyBackupCompatibility,
 } from "./index.js";
 
 describe("CSV import and export", () => {
@@ -150,5 +158,91 @@ describe("backup snapshots", () => {
       operationLog: snapshot.operationLog,
     });
     expect(expected).toEqual(snapshot.checksum);
+  });
+
+  it("supports the approved MIME types and exact 25 MiB limit", () => {
+    expect(isSupportedReceiptAttachmentMimeType("image/jpeg")).toBe(true);
+    expect(isSupportedReceiptAttachmentMimeType("image/png")).toBe(true);
+    expect(isSupportedReceiptAttachmentMimeType("image/heic")).toBe(true);
+    expect(isSupportedReceiptAttachmentMimeType("image/heif")).toBe(true);
+    expect(isSupportedReceiptAttachmentMimeType("application/pdf")).toBe(true);
+    expect(isSupportedReceiptAttachmentMimeType("text/plain")).toBe(false);
+    expect(isReceiptAttachmentSizeAllowed(RECEIPT_ATTACHMENT_MAX_BYTES)).toBe(true);
+    expect(isReceiptAttachmentSizeAllowed(RECEIPT_ATTACHMENT_MAX_BYTES + 1)).toBe(false);
+  });
+
+  it("validates stable IDs, safe paths, checksums, and attachment manifests", () => {
+    const validChecksum = `sha256:${"a".repeat(64)}`;
+    const entry = {
+      id: "attach_1234567890",
+      workspaceId: "workspace-1",
+      transactionId: "transaction-1",
+      fileName: "receipt.jpg",
+      contentType: "image/jpeg" as const,
+      byteLength: 1024,
+      sha256: validChecksum,
+      archivePath: "media/attach_1234567890",
+      createdAt: "2026-01-01T00:00:00.000Z",
+    };
+    expect(validateReceiptAttachmentManifestEntry(entry).valid).toBe(true);
+    expect(isSafeReceiptAttachmentArchivePath("media/../secret", entry.id)).toBe(false);
+    expect(isSafeReceiptAttachmentArchivePath("media/other", entry.id)).toBe(false);
+    expect(validateReceiptAttachmentChecksum(validChecksum, `sha256:${"b".repeat(64)}`).issues)
+      .toContain("Receipt attachment checksum mismatch");
+  });
+
+  it("rejects unsupported media backup versions and unsafe or duplicate entries", () => {
+    const validChecksum = `sha256:${"a".repeat(64)}`;
+    const entry = {
+      id: "attach_1234567890",
+      workspaceId: "workspace-1",
+      transactionId: "transaction-1",
+      fileName: "receipt.pdf",
+      contentType: "application/pdf" as const,
+      byteLength: 1024,
+      sha256: validChecksum,
+      archivePath: "media/attach_1234567890",
+      createdAt: "2026-01-01T00:00:00.000Z",
+    };
+    const manifest = {
+      format: "expense-tracker-media-backup" as const,
+      containerFormatVersion: 1 as const,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      database: {
+        archivePath: "database/backup.json" as const,
+        format: "expense-tracker-sqlite-snapshot" as const,
+        formatVersion: 1 as const,
+        schemaVersion: 12,
+        sha256: validChecksum,
+      },
+      attachments: [entry],
+    };
+    expect(validateReceiptMediaBackupManifest(manifest).valid).toBe(true);
+    expect(validateReceiptMediaBackupManifest({
+      ...manifest,
+      containerFormatVersion: 2 as never,
+    }).issues).toContain("Unsupported media backup container version");
+    expect(validateReceiptMediaBackupManifest({
+      ...manifest,
+      attachments: [entry, entry],
+    }).issues).toContain("Duplicate attachment ID");
+  });
+
+  it("accepts old JSON snapshot formats while rejecting unsupported legacy versions", () => {
+    expect(validateLegacyBackupCompatibility({
+      format: "expense-tracker-sqlite-snapshot",
+      formatVersion: 1,
+      contents: {},
+    })).toEqual({ legacy: true, compatible: true, issues: [] });
+    expect(validateLegacyBackupCompatibility({
+      format: "expense-tracker-backup",
+      formatVersion: 1,
+      data: {},
+    })).toEqual({ legacy: true, compatible: true, issues: [] });
+    expect(validateLegacyBackupCompatibility({
+      format: "expense-tracker-sqlite-snapshot",
+      formatVersion: 2,
+      contents: {},
+    }).compatible).toBe(false);
   });
 });

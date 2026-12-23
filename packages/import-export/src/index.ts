@@ -809,3 +809,216 @@ export function validateBackupSnapshot(
   return { valid: issues.length === 0, compatible, issues };
 }
 
+export const RECEIPT_ATTACHMENT_MAX_BYTES = 25 * 1024 * 1024;
+
+export const SUPPORTED_RECEIPT_ATTACHMENT_MIME_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/heic",
+  "image/heif",
+  "application/pdf",
+] as const;
+
+export type ReceiptAttachmentMimeType =
+  (typeof SUPPORTED_RECEIPT_ATTACHMENT_MIME_TYPES)[number];
+
+export interface ReceiptAttachmentManifestEntry {
+  readonly id: string;
+  readonly workspaceId: string;
+  readonly transactionId: string;
+  readonly fileName: string;
+  readonly contentType: ReceiptAttachmentMimeType;
+  readonly byteLength: number;
+  readonly sha256: string;
+  readonly archivePath: string;
+  readonly createdAt: string;
+}
+
+export interface ReceiptMediaBackupManifest {
+  readonly format: "expense-tracker-media-backup";
+  readonly containerFormatVersion: 1;
+  readonly createdAt: string;
+  readonly database: {
+    readonly archivePath: "database/backup.json";
+    readonly format: "expense-tracker-sqlite-snapshot";
+    readonly formatVersion: 1;
+    readonly schemaVersion: number;
+    readonly sha256: string;
+  };
+  readonly attachments: readonly ReceiptAttachmentManifestEntry[];
+}
+
+export interface ReceiptContractValidationResult {
+  readonly valid: boolean;
+  readonly issues: readonly string[];
+}
+
+export interface LegacyBackupCompatibilityResult {
+  readonly legacy: boolean;
+  readonly compatible: boolean;
+  readonly issues: readonly string[];
+}
+
+export type ReceiptRestoreStage =
+  | "preflight"
+  | "staging"
+  | "database-replacement"
+  | "media-replacement"
+  | "committed"
+  | "recovery";
+
+export interface ReceiptStagedRestorePlan {
+  readonly backupId: string;
+  readonly stages: readonly ReceiptRestoreStage[];
+  readonly activeDatabaseBackupPath: string;
+  readonly activeMediaBackupPath: string;
+  readonly stagedDatabasePath: string;
+  readonly stagedMediaPath: string;
+  /**
+   * SQLite and media are separate resources. A restore is recoverable, but is
+   * not represented or guaranteed as one native cross-resource transaction.
+   */
+  readonly crossResourceAtomicityClaim: false;
+  readonly recoveryOrder: readonly [
+    "restore-active-media",
+    "restore-active-database",
+  ];
+}
+
+export interface ReceiptRestoreRecoveryResult {
+  readonly recovered: boolean;
+  readonly activeDatabaseUsable: boolean;
+  readonly activeMediaUsable: boolean;
+  readonly detail: string;
+}
+
+export function isSupportedReceiptAttachmentMimeType(
+  contentType: string,
+): contentType is ReceiptAttachmentMimeType {
+  return (SUPPORTED_RECEIPT_ATTACHMENT_MIME_TYPES as readonly string[]).includes(contentType);
+}
+
+export function isReceiptAttachmentSizeAllowed(byteLength: number): boolean {
+  return Number.isSafeInteger(byteLength) &&
+    byteLength >= 0 &&
+    byteLength <= RECEIPT_ATTACHMENT_MAX_BYTES;
+}
+
+export function isSafeReceiptAttachmentArchivePath(
+  archivePath: string,
+  attachmentId: string,
+): boolean {
+  if (!/^[A-Za-z0-9][A-Za-z0-9_-]{15,127}$/.test(attachmentId)) return false;
+  return archivePath === `media/${attachmentId}`;
+}
+
+export function isValidSha256Checksum(checksum: string): boolean {
+  return /^sha256:[0-9a-f]{64}$/.test(checksum);
+}
+
+export function validateReceiptAttachmentChecksum(
+  expected: string,
+  actual: string,
+): ReceiptContractValidationResult {
+  const issues: string[] = [];
+  if (!isValidSha256Checksum(expected)) issues.push("Invalid SHA-256 checksum");
+  if (!isValidSha256Checksum(actual)) issues.push("Invalid actual SHA-256 checksum");
+  if (issues.length === 0 && expected !== actual) {
+    issues.push("Receipt attachment checksum mismatch");
+  }
+  return { valid: issues.length === 0, issues };
+}
+
+export function validateReceiptAttachmentManifestEntry(
+  entry: ReceiptAttachmentManifestEntry,
+): ReceiptContractValidationResult {
+  const issues: string[] = [];
+  if (!/^[A-Za-z0-9][A-Za-z0-9_-]{15,127}$/.test(entry.id)) {
+    issues.push("Attachment ID is not stable and safe");
+  }
+  if (!entry.workspaceId || !entry.transactionId) {
+    issues.push("Attachment must belong to a workspace and transaction");
+  }
+  if (!entry.fileName || entry.fileName.length > 255) {
+    issues.push("Attachment file name is invalid");
+  }
+  if (!isSupportedReceiptAttachmentMimeType(entry.contentType)) {
+    issues.push("Unsupported receipt attachment MIME type");
+  }
+  if (!isReceiptAttachmentSizeAllowed(entry.byteLength)) {
+    issues.push("Receipt attachment exceeds the 25 MiB limit");
+  }
+  if (!isValidSha256Checksum(entry.sha256)) {
+    issues.push("Invalid SHA-256 checksum");
+  }
+  if (!isSafeReceiptAttachmentArchivePath(entry.archivePath, entry.id)) {
+    issues.push("Unsafe attachment archive path");
+  }
+  return { valid: issues.length === 0, issues };
+}
+
+export function validateReceiptMediaBackupManifest(
+  manifest: ReceiptMediaBackupManifest,
+): ReceiptContractValidationResult {
+  const issues: string[] = [];
+  if (manifest.format !== "expense-tracker-media-backup") {
+    issues.push("Unknown media backup format");
+  }
+  if (manifest.containerFormatVersion !== 1) {
+    issues.push("Unsupported media backup container version");
+  }
+  if (!manifest.createdAt || Number.isNaN(Date.parse(manifest.createdAt))) {
+    issues.push("Invalid media backup creation timestamp");
+  }
+  if (manifest.database.archivePath !== "database/backup.json") {
+    issues.push("Unsafe database archive path");
+  }
+  if (manifest.database.format !== "expense-tracker-sqlite-snapshot" ||
+    manifest.database.formatVersion !== 1) {
+    issues.push("Unsupported database backup format");
+  }
+  if (!Number.isSafeInteger(manifest.database.schemaVersion) ||
+    manifest.database.schemaVersion < 1) {
+    issues.push("Invalid application schema version");
+  }
+  if (!isValidSha256Checksum(manifest.database.sha256)) {
+    issues.push("Invalid database backup checksum");
+  }
+  const ids = new Set<string>();
+  const paths = new Set<string>();
+  for (const entry of manifest.attachments) {
+    const entryResult = validateReceiptAttachmentManifestEntry(entry);
+    issues.push(...entryResult.issues);
+    if (ids.has(entry.id)) issues.push("Duplicate attachment ID");
+    if (paths.has(entry.archivePath)) issues.push("Duplicate attachment archive path");
+    ids.add(entry.id);
+    paths.add(entry.archivePath);
+  }
+  return { valid: issues.length === 0, issues };
+}
+
+export function validateLegacyBackupCompatibility(
+  snapshot: unknown,
+): LegacyBackupCompatibilityResult {
+  if (snapshot === null || typeof snapshot !== "object" || Array.isArray(snapshot)) {
+    return { legacy: false, compatible: false, issues: ["Legacy backup must be an object"] };
+  }
+  const value = snapshot as Record<string, unknown>;
+  if (value.format !== "expense-tracker-sqlite-snapshot" &&
+    value.format !== "expense-tracker-backup") {
+    return { legacy: false, compatible: false, issues: ["Unknown backup format"] };
+  }
+  if (value.formatVersion !== 1) {
+    return { legacy: true, compatible: false, issues: ["Unsupported legacy backup format version"] };
+  }
+  if (value.format === "expense-tracker-sqlite-snapshot") {
+    const hasLegacyContents = typeof value.contents === "object" &&
+      value.contents !== null &&
+      !Array.isArray(value.contents);
+    if (!hasLegacyContents) {
+      return { legacy: true, compatible: false, issues: ["Legacy SQLite backup contents are missing"] };
+    }
+  }
+  return { legacy: true, compatible: true, issues: [] };
+}
+

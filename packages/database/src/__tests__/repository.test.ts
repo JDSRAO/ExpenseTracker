@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import type { DebtGoal, SavingsGoal, Transaction } from "@expense/domain";
+import type { DebtGoal, SavingsGoal, Transaction, TransactionAttachment } from "@expense/domain";
 import {
   buildCorrectionBatch,
   buildCreditCardPurchase,
@@ -315,7 +315,7 @@ function categoryRecord(
 describe("SqliteExpenseRepository", () => {
   it("migrates once and seeds exact ledger accounts, categories and payment modes", async () => {
     const data = await fixture();
-    expect(await data.repository.getSchemaVersion()).toBe(8);
+    expect(await data.repository.getSchemaVersion()).toBe(9);
     expect(data.workspace.reportingCurrency).toBe("INR");
     expect(data.cashAccount.currency).toBe("INR");
     expect(data.categories).toHaveLength(10);
@@ -329,7 +329,7 @@ describe("SqliteExpenseRepository", () => {
       expect(ledgerAccount?.currency).toBe("INR");
     }
     await data.repository.initialize();
-    expect(await data.repository.getSchemaVersion()).toBe(8);
+    expect(await data.repository.getSchemaVersion()).toBe(9);
   });
 
   it("adds refund relation schema without changing existing transactions", async () => {
@@ -347,7 +347,7 @@ describe("SqliteExpenseRepository", () => {
       clientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     });
     await upgraded.initialize();
-    expect(await upgraded.getSchemaVersion()).toBe(8);
+    expect(await upgraded.getSchemaVersion()).toBe(9);
     expect(await upgraded.getTransaction(original.transaction.id)).toEqual(original.transaction);
     expect(await upgraded.listTransactions(data.workspace.id)).toEqual([original.transaction]);
   });
@@ -365,7 +365,7 @@ describe("SqliteExpenseRepository", () => {
 
     await upgraded.initialize();
 
-    expect(await upgraded.getSchemaVersion()).toBe(8);
+    expect(await upgraded.getSchemaVersion()).toBe(9);
     expect(data.sqlite.native.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'reconciliation_sessions'",
     ).get()).toEqual({ name: "reconciliation_sessions" });
@@ -381,13 +381,103 @@ describe("SqliteExpenseRepository", () => {
       now: () => NOW,
       clientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     });
-
     await upgraded.initialize();
-
-    expect(await upgraded.getSchemaVersion()).toBe(8);
+    expect(await upgraded.getSchemaVersion()).toBe(9);
     expect(data.sqlite.native.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('savings_goals', 'goal_allocations', 'debt_goals')",
     ).all()).toHaveLength(3);
+  });
+
+  it("migrates schema version 8 additively to transaction receipt metadata", async () => {
+    const data = await fixture();
+    data.sqlite.native.exec(
+      "DROP TABLE transaction_receipts; DELETE FROM schema_migrations WHERE version = 9; PRAGMA user_version = 8;",
+    );
+    const upgraded = createSqliteRepository(data.sqlite, {
+      id: ids(),
+      now: () => NOW,
+      clientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    });
+    await upgraded.initialize();
+    expect(await upgraded.getSchemaVersion()).toBe(9);
+    expect(data.sqlite.native.prepare(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'transaction_receipts'",
+    ).get()).toEqual({ name: "transaction_receipts" });
+  });
+
+  it("persists, lists, archives, and logs transaction attachment metadata", async () => {
+    const data = await fixture();
+    const expense = data.categories.find((category) => category.type === "EXPENSE")!;
+    const original = journalFixture(data.workspace.id, data.accounts, data.cashAccount.id, expense.id);
+    await data.repository.postJournalBatch(original.batch, original.transaction);
+    const attachment: TransactionAttachment = {
+      id: "00000000-0000-4000-8000-000000000099",
+      workspaceId: data.workspace.id,
+      transactionId: original.transaction.id,
+      fileName: "receipt.pdf",
+      contentType: "application/pdf",
+      byteLength: 1024,
+      sha256: `sha256:${"a".repeat(64)}`,
+      mediaKey: "media/00000000-0000-4000-8000-000000000099",
+      createdAt: NOW,
+      updatedAt: NOW,
+      schemaVersion: 9,
+      source: "test",
+      sync: {
+        revision: 0,
+        originClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        updatedByClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        changeId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa9",
+        status: "local-only",
+        dependsOnChangeIds: [],
+      },
+    };
+    const stored = await data.repository.upsertTransactionAttachment(attachment);
+    expect(await data.repository.getTransactionAttachment(attachment.id)).toEqual(stored);
+    expect(await data.repository.listTransactionAttachments(original.transaction.id)).toEqual([stored]);
+    await data.repository.archiveTransactionAttachment(attachment.id, NOW);
+    expect(await data.repository.listTransactionAttachments(original.transaction.id)).toEqual([]);
+    expect((await data.repository.listTransactionAttachments(original.transaction.id, true))[0]?.archivedAt).toBe(NOW);
+    expect((await data.repository.listOperationLog(data.workspace.id))
+      .filter((row) => row.entityType === "transaction_attachment")
+      .map((row) => row.operation)).toEqual(["UPSERT", "ARCHIVE"]);
+  });
+
+  it("rejects transaction attachments from another workspace", async () => {
+    const data = await fixture();
+    const second = await data.repository.createWorkspace({
+      name: "Other",
+      reportingCurrency: "INR",
+      locale: "en-IN",
+      timeZone: "UTC",
+    });
+    const expense = data.categories.find((category) => category.type === "EXPENSE")!;
+    const original = journalFixture(data.workspace.id, data.accounts, data.cashAccount.id, expense.id);
+    await data.repository.postJournalBatch(original.batch, original.transaction);
+    const attachment: TransactionAttachment = {
+      id: "00000000-0000-4000-8000-000000000098",
+      workspaceId: second.workspace.id,
+      transactionId: original.transaction.id,
+      fileName: "wrong.pdf",
+      contentType: "application/pdf",
+      byteLength: 12,
+      sha256: `sha256:${"b".repeat(64)}`,
+      mediaKey: "media/00000000-0000-4000-8000-000000000098",
+      createdAt: NOW,
+      updatedAt: NOW,
+      schemaVersion: 9,
+      source: "test",
+      sync: {
+        revision: 0,
+        originClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        updatedByClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        changeId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa8",
+        status: "local-only",
+        dependsOnChangeIds: [],
+      },
+    };
+    await expect(data.repository.upsertTransactionAttachment(attachment)).rejects.toThrow();
+    expect(await data.repository.listTransactionAttachments(original.transaction.id)).toEqual([]);
   });
 
   it("persists goal metadata atomically and rejects allocation and relationship violations", async () => {
@@ -396,7 +486,7 @@ describe("SqliteExpenseRepository", () => {
       workspaceId: data.workspace.id,
       createdAt: NOW,
       updatedAt: NOW,
-      schemaVersion: 8,
+      schemaVersion: 9,
       source: "test",
       sync: {
         revision: 0,
@@ -457,7 +547,7 @@ describe("SqliteExpenseRepository", () => {
       workspaceId: data.workspace.id,
       createdAt: NOW,
       updatedAt: NOW,
-      schemaVersion: 8,
+      schemaVersion: 9,
       source: "test",
       sync: {
         revision: 0,
@@ -1919,7 +2009,7 @@ describe("SqliteExpenseRepository", () => {
 
     const columns = await data.sqlite.getAllAsync<{ name: string }>("PRAGMA table_info(payment_modes)");
     expect(columns.map((column) => column.name)).not.toContain("code");
-    expect(await data.repository.getSchemaVersion()).toBe(8);
+    expect(await data.repository.getSchemaVersion()).toBe(9);
 
     const row = await data.sqlite.getFirstAsync<{
       id: string;

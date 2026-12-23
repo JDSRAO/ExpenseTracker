@@ -9,6 +9,7 @@ import type {
   RefundRelation,
   SavingsGoal,
   Transaction,
+  TransactionAttachment,
   Workspace,
 } from "@expense/domain";
 import {
@@ -352,6 +353,22 @@ export class SqliteFinanceRepository implements FinanceRepository {
     await (await this.expenseRepository()).restoreBackup(snapshot);
   }
 
+  async listTransactionAttachments(
+    transactionId: string,
+  ): Promise<readonly TransactionAttachment[]> {
+    return (await this.expenseRepository()).listTransactionAttachments(transactionId);
+  }
+
+  async upsertTransactionAttachment(
+    attachment: TransactionAttachment,
+  ): Promise<TransactionAttachment> {
+    return (await this.expenseRepository()).upsertTransactionAttachment(attachment);
+  }
+
+  async archiveTransactionAttachment(id: string): Promise<void> {
+    await (await this.expenseRepository()).archiveTransactionAttachment(id);
+  }
+
   async workspaces(): Promise<readonly WorkspaceView[]> {
     return (await (await this.expenseRepository()).listWorkspaces()).map(
       workspaceView,
@@ -594,14 +611,16 @@ export class SqliteFinanceRepository implements FinanceRepository {
     const transaction = await repository.getTransaction(id);
     if (transaction === null || transaction.workspaceId !== workspaceId)
       return null;
-    const [persisted, refundRelations] = await Promise.all([
+    const [persisted, refundRelations, attachments] = await Promise.all([
       this.persistedTransactions(workspaceId),
       repository.listRefundRelations(),
+      repository.listTransactionAttachments(id),
     ]);
     return this.transactionDetailView(
       transaction,
       persisted,
       refundRelations,
+      attachments,
     );
   }
 
@@ -609,6 +628,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
     transaction: Transaction,
     persisted: Awaited<ReturnType<SqliteFinanceRepository["persistedTransactions"]>>,
     allRefundRelations: readonly RefundRelation[],
+    attachments: readonly TransactionAttachment[],
   ): TransactionDetailView {
     const view = this.transactionView(
       transaction,
@@ -882,6 +902,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
     return {
       ...view,
       originalType: view.type,
+      attachments,
       amountMinor: transaction.amount.amountMinor,
       currency: transaction.amount.currency,
       scale: transaction.amount.scale,

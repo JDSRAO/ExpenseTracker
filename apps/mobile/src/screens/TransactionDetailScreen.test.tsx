@@ -8,19 +8,28 @@ import { TransactionDetailScreen } from "./TransactionDetailScreen";
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const mocks = vi.hoisted(() => ({
+  alert: vi.fn(),
   repository: {
     transaction: vi.fn(),
     entryOptions: vi.fn(),
     postRefund: vi.fn(),
     correctTransaction: vi.fn(),
+    listTransactionAttachments: vi.fn(),
+    upsertTransactionAttachment: vi.fn(),
+    archiveTransactionAttachment: vi.fn(),
   },
   refresh: vi.fn(),
   detail: null as TransactionDetailView | null,
   navigate: vi.fn(),
+  attachmentPersist: vi.fn(),
+  attachmentRemove: vi.fn(),
+  attachmentRead: vi.fn(),
 }));
 
 vi.mock("react-native", () => ({
   ActivityIndicator: "ActivityIndicator",
+  Alert: { alert: mocks.alert },
+  Image: "Image",
   Pressable: "Pressable",
   ScrollView: "ScrollView",
   Text: "Text",
@@ -44,6 +53,35 @@ vi.mock("../hooks/useRepositoryData", () => ({
     error: "",
     retry: vi.fn(),
   }),
+}));
+
+vi.mock("expo-crypto", () => ({
+  randomUUID: () => "00000000-0000-4000-8000-000000000099",
+}));
+vi.mock("expo-file-system", () => ({
+  File: class {
+    public exists = true;
+  },
+}));
+vi.mock("expo-sharing", () => ({
+  shareAsync: vi.fn(),
+}));
+vi.mock("expo-image-picker", () => ({
+  requestCameraPermissionsAsync: vi.fn(),
+  launchCameraAsync: vi.fn(),
+  requestMediaLibraryPermissionsAsync: vi.fn(),
+  launchImageLibraryAsync: vi.fn(),
+}));
+vi.mock("expo-document-picker", () => ({
+  getDocumentAsync: vi.fn(),
+}));
+
+vi.mock("../data/receiptAttachmentStore", () => ({
+  ExpoReceiptAttachmentStore: class {
+    public persist = mocks.attachmentPersist;
+    public remove = mocks.attachmentRemove;
+    public read = mocks.attachmentRead;
+  },
 }));
 
 vi.mock("@expense/ui", async () => {
@@ -274,11 +312,15 @@ function textContent(root: TestRenderer.ReactTestRenderer): string {
 }
 
 beforeEach(() => {
+  mocks.alert.mockReset();
   mocks.detail = detailFixture();
   mocks.repository.transaction.mockReset();
   mocks.repository.entryOptions.mockReset();
   mocks.repository.postRefund.mockReset();
   mocks.repository.correctTransaction.mockReset();
+  mocks.repository.listTransactionAttachments.mockReset();
+  mocks.repository.upsertTransactionAttachment.mockReset();
+  mocks.repository.archiveTransactionAttachment.mockReset();
   mocks.refresh.mockReset();
   mocks.repository.postRefund.mockResolvedValue(undefined);
   mocks.repository.correctTransaction.mockResolvedValue(undefined);
@@ -289,10 +331,57 @@ beforeEach(() => {
     paymentModes: [{ id: "card-mode", name: "Card", active: true }],
   });
   mocks.navigate.mockReset();
+  mocks.attachmentPersist.mockReset();
+  mocks.attachmentRemove.mockReset();
+  mocks.attachmentRead.mockReset();
 });
 
 afterEach(() => {
   vi.clearAllMocks();
+});
+
+describe("TransactionDetailScreen receipts", () => {
+  it("shows attachments and confirms removal without changing transaction history", async () => {
+    mocks.detail = {
+      ...detailFixture(),
+      attachments: [{
+        id: "00000000-0000-4000-8000-000000000099",
+        workspaceId: "workspace-1",
+        transactionId: "transaction-1",
+        fileName: "receipt.pdf",
+        contentType: "application/pdf",
+        byteLength: 100,
+        sha256: `sha256:${"a".repeat(64)}`,
+        mediaKey: "media/00000000-0000-4000-8000-000000000099",
+        createdAt: "2026-12-19T00:00:00.000Z",
+        updatedAt: "2026-12-19T00:00:00.000Z",
+        schemaVersion: 9,
+        source: "local",
+        sync: {
+          revision: 0,
+          originClientId: "00000000-0000-4000-8000-000000000000",
+          updatedByClientId: "00000000-0000-4000-8000-000000000000",
+          changeId: "00000000-0000-4000-8000-000000000098",
+          status: "local-only",
+          dependsOnChangeIds: [],
+        },
+      }],
+    };
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = renderScreen();
+    });
+    expect(textContent(renderer)).toContain("receipt.pdf");
+    expect(textContent(renderer)).toContain("25 MiB");
+
+    pressByLabel(renderer, "Remove receipt receipt.pdf");
+    expect(mocks.alert).toHaveBeenCalledWith(
+      "Remove receipt?",
+      expect.any(String),
+      expect.any(Array),
+      expect.objectContaining({ cancelable: true }),
+    );
+  });
 });
 
 describe("TransactionDetailScreen repeat action", () => {

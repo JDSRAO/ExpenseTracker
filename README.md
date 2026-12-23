@@ -73,7 +73,11 @@ boundary without claiming network behavior.
 - User edits to posted transactions are represented by reversal and replacement journals.
 - Refunds reduce expense in the original transaction period by default; report filters can request
   refund-date attribution.
-- Backups are unencrypted and are explicitly labeled as such. Encrypt storage externally.
+- Backups are unencrypted versioned ZIP packages and include database records plus receipt bytes.
+  They are explicitly labeled as such; encrypt storage externally.
+- Receipt files remain app-private and can include sensitive information. Camera, photo, and PDF
+  permissions are requested only when the user chooses an attachment action. Receipts can be
+  staged while creating a transaction or added later from transaction detail.
 - The MVP uses one device and does not provide authentication, cloud backup, or multi-device conflict
   resolution.
 

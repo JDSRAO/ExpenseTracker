@@ -1,6 +1,6 @@
 # 003 - Add transaction UI and media-aware backup/restore
 
-**Status:** pending
+**Status:** done
 
 Plan: [Transaction receipt attachments](../plan.md)
 
@@ -14,7 +14,7 @@ Depends on [001 - Define media and backup container contract](001-media-and-back
 
 ## Outcomes and invariants
 
-- Support attach, accessible list/preview/open, and confirmed removal from transaction detail.
+- Support attach, accessible list/preview/open, and confirmed removal from transaction detail, plus staged receipt selection during transaction creation.
 - Preserve screen content and drafts across picker/auth interruptions; surface permission, unsupported, missing, and storage failures.
 - Export a versioned package containing all included attachment bytes and validated metadata.
 - Stage and validate restore before replacing active data; recover to the previous usable dataset on media or database failure.

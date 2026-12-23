@@ -1,6 +1,6 @@
 # 002 - Persist attachment metadata and local files
 
-**Status:** pending
+**Status:** done
 
 Plan: [Transaction receipt attachments](../plan.md)
 

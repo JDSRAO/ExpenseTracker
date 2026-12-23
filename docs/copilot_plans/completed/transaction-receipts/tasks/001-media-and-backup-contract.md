@@ -1,6 +1,6 @@
 # 001 - Define media and backup container contract
 
-**Status:** pending
+**Status:** done
 
 Plan: [Transaction receipt attachments](../plan.md)
 

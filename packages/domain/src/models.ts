@@ -73,6 +73,15 @@ export interface Transaction extends DurableRecord {
   readonly refundedTransactionId?: string;
 }
 
+export interface TransactionAttachment extends DurableRecord {
+  readonly transactionId: string;
+  readonly fileName: string;
+  readonly contentType: "image/jpeg" | "image/png" | "image/heic" | "image/heif" | "application/pdf";
+  readonly byteLength: number;
+  readonly sha256: string;
+  readonly mediaKey: string;
+}
+
 export interface RefundRelation extends DurableRecord {
   readonly originalTransactionId: string;
   readonly refundTransactionId: string;

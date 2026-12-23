@@ -4,12 +4,20 @@ import type { ThemeMode } from "@expense/ui";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import * as DocumentPicker from "expo-document-picker";
-import { File, Paths } from "expo-file-system";
+import { Directory, File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import { useState } from "react";
 import { Alert, ScrollView, Share } from "react-native";
 import { WorkspaceHeader } from "../components/WorkspaceHeader";
 import { localOnlySyncAdapter } from "../data/sqliteRepository";
+import { ExpoReceiptAttachmentStore } from "../data/receiptAttachmentStore";
+import {
+  base64ToBytes,
+  buildReceiptMediaBackupPackage,
+  detectLegacyBackupJson,
+  validateReceiptMediaPackage,
+  type ValidatedMediaBackup,
+} from "../data/mediaBackup";
 import type { RootStackParamList } from "../navigation/types";
 import { useFinance } from "../state/FinanceProvider";
 
@@ -26,7 +34,7 @@ function errorText(cause: unknown, fallback: string): string {
 
 function backupFileName(createdAt: string): string {
   const timestamp = createdAt.replace(/[^0-9TZ]/g, "");
-  return `expense-tracker-backup-${timestamp}.json`;
+  return `expense-tracker-backup-${timestamp}.zip`;
 }
 
 function backupWarnings(snapshot: BackupSnapshot): readonly string[] {
@@ -55,6 +63,8 @@ export function SettingsScreen(): React.JSX.Element {
   const [restoreMessage, setRestoreMessage] = useState("");
   const [selectedFileName, setSelectedFileName] = useState("");
   const [preview, setPreview] = useState<BackupSnapshot | null>(null);
+  const [mediaPreview, setMediaPreview] = useState<ValidatedMediaBackup | null>(null);
+  const [legacyPreview, setLegacyPreview] = useState(false);
   const modes: readonly ThemeMode[] = ["system", "light", "dark"];
   const busy = exporting || restorePhase !== "idle";
 
@@ -66,13 +76,15 @@ export function SettingsScreen(): React.JSX.Element {
     let cleanupFailed = false;
     try {
       const snapshot = await repository.createBackup();
+      const store = new ExpoReceiptAttachmentStore();
+      const mediaPackage = await buildReceiptMediaBackupPackage(snapshot, store);
       temporaryFile = new File(Paths.cache, backupFileName(snapshot.createdAt));
       temporaryFile.create({ overwrite: true });
-      temporaryFile.write(JSON.stringify(snapshot, null, 2));
+      temporaryFile.write(mediaPackage.bytes);
       await Sharing.shareAsync(temporaryFile.uri, {
         dialogTitle: "Save unencrypted Expense Tracker backup",
-        mimeType: "application/json",
-        UTI: "public.json",
+        mimeType: "application/zip",
+        UTI: "public.zip-archive",
       });
       setBackupMessage(
         "Backup file prepared. Confirm that you saved it to a secure location; Expense Tracker cannot verify the share destination.",
@@ -104,10 +116,12 @@ export function SettingsScreen(): React.JSX.Element {
     setRestoreError("");
     setRestoreMessage("");
     setPreview(null);
+    setMediaPreview(null);
+    setLegacyPreview(false);
     setRestorePhase("choosing");
     try {
       const picked = await DocumentPicker.getDocumentAsync({
-        type: ["application/json", "text/plain"],
+        type: ["application/zip", "application/json", "text/plain"],
         copyToCacheDirectory: true,
         multiple: false,
       });
@@ -123,17 +137,39 @@ export function SettingsScreen(): React.JSX.Element {
 
       setSelectedFileName(asset.name);
       setRestorePhase("validating");
-      const fileContents = await new File(asset.uri).text();
-      let rawSnapshot: unknown;
-      try {
-        rawSnapshot = JSON.parse(fileContents) as unknown;
-      } catch {
-        throw new Error(
-          "The selected file is not valid JSON. Choose an Expense Tracker backup file.",
+      const pickedFile = new File(asset.uri);
+      if (
+        asset.name.toLowerCase().endsWith(".zip") ||
+        asset.mimeType === "application/zip"
+      ) {
+        if (typeof pickedFile.base64 !== "function") {
+          throw new Error("This device file API cannot read ZIP backup contents.");
+        }
+        const packageBytes = base64ToBytes(await pickedFile.base64());
+        const validatedPackage = await validateReceiptMediaPackage(
+          packageBytes,
+          (snapshot) => repository.validateBackup(snapshot),
         );
+        setPreview(validatedPackage.snapshot);
+        setMediaPreview(validatedPackage);
+      } else {
+        const fileContents = await pickedFile.text();
+        let rawSnapshot: unknown;
+        try {
+          rawSnapshot = JSON.parse(fileContents) as unknown;
+        } catch {
+          throw new Error(
+            "The selected file is not valid JSON or ZIP. Choose an Expense Tracker backup file.",
+          );
+        }
+        const legacy = detectLegacyBackupJson(rawSnapshot);
+        if (!legacy.compatible) {
+          throw new Error(legacy.issues.join("; ") || "This legacy backup is not supported.");
+        }
+        const validated = await repository.validateBackup(rawSnapshot);
+        setPreview(validated);
+        setLegacyPreview(true);
       }
-      const validated = await repository.validateBackup(rawSnapshot);
-      setPreview(validated);
       setRestorePhase("preview");
     } catch (cause) {
       setRestoreError(
@@ -148,6 +184,8 @@ export function SettingsScreen(): React.JSX.Element {
 
   const cancelRestore = (): void => {
     setPreview(null);
+    setMediaPreview(null);
+    setLegacyPreview(false);
     setSelectedFileName("");
     setRestoreError("");
     setRestoreMessage("");
@@ -161,7 +199,86 @@ export function SettingsScreen(): React.JSX.Element {
     setRestoreMessage("");
     let restored = false;
     try {
-      await repository.restoreBackup(preview);
+      if (mediaPreview === null) {
+        await repository.restoreBackup(preview);
+      } else {
+        const store = new ExpoReceiptAttachmentStore();
+        const activeSnapshot = await repository.createBackup();
+        const activeAttachments = activeSnapshot.contents.attachments ?? [];
+        const recoveryDirectory = new Directory(Paths.cache, "receipt-restore-recovery");
+        if (recoveryDirectory.exists) recoveryDirectory.delete();
+        recoveryDirectory.create({ intermediates: true });
+        for (const attachment of activeAttachments) {
+          try {
+            const source = await store.read(attachment.mediaKey);
+            source.copy(new File(recoveryDirectory, attachment.id));
+          } catch (cause) {
+            throw new Error(
+              `Could not protect active receipt ${attachment.fileName} before replacement. ${errorText(cause, "The restore was stopped.")}`,
+            );
+          }
+        }
+        const stagedDirectory = new Directory(Paths.cache, "receipt-restore-staging");
+        if (stagedDirectory.exists) stagedDirectory.delete();
+        stagedDirectory.create({ intermediates: true });
+        for (const [mediaKey, bytes] of mediaPreview.stagedMedia) {
+          const id = mediaKey.slice("media/".length);
+          const stagedFile = new File(stagedDirectory, id);
+          stagedFile.write(bytes);
+        }
+        await repository.restoreBackup(preview);
+        restored = true;
+        try {
+          const mediaDirectory = new Directory(Paths.document, "receipts");
+          if (mediaDirectory.exists) mediaDirectory.delete();
+          mediaDirectory.create({ intermediates: true });
+          for (const [mediaKey] of mediaPreview.stagedMedia) {
+            const id = mediaKey.slice("media/".length);
+            const stagedFile = new File(stagedDirectory, id);
+            if (!stagedFile.exists) throw new Error(`Missing staged receipt ${id}`);
+            stagedFile.copy(new File(mediaDirectory, id));
+          }
+        } catch (cause) {
+          try {
+            await repository.restoreBackup(activeSnapshot);
+            const mediaDirectory = new Directory(Paths.document, "receipts");
+            if (mediaDirectory.exists) mediaDirectory.delete();
+            mediaDirectory.create({ intermediates: true });
+            for (const attachment of activeAttachments) {
+              const recoveryFile = new File(recoveryDirectory, attachment.id);
+              if (recoveryFile.exists) {
+                recoveryFile.copy(new File(mediaDirectory, attachment.id));
+              }
+            }
+            restored = false;
+          } catch (recoveryCause) {
+            throw new Error(
+              `Media replacement failed and prior-dataset recovery also failed. Protected backup: ${selectedFileName}. ${errorText(recoveryCause, "Restore the protected backup manually.")}`,
+            );
+          }
+          throw new Error(
+            `Receipt media replacement failed. The prior database and available active receipts were recovered. ${errorText(cause, "Choose another backup and retry.")}`,
+          );
+        }
+        if (recoveryDirectory.exists) {
+          try {
+            recoveryDirectory.delete();
+          } catch {
+            setRestoreMessage(
+              "Backup restored, but the temporary prior-media recovery copy could not be removed. Review app storage and keep your backup secure.",
+            );
+          }
+        }
+        if (stagedDirectory.exists) {
+          try {
+            stagedDirectory.delete();
+          } catch {
+            setRestoreMessage(
+              "Backup restored, but the temporary staged receipt copy could not be removed. Review app storage and keep your backup secure.",
+            );
+          }
+        }
+      }
       restored = true;
       await reload();
       setPreview(null);
@@ -182,12 +299,14 @@ export function SettingsScreen(): React.JSX.Element {
         );
         setRestorePhase("idle");
       } else {
-        setRestoreError(
-          `Restore failed. The active database was not changed. You can retry this validated backup or choose another file. ${errorText(
-            cause,
-            "Try again after checking the backup file.",
-          )}`,
-        );
+        const message = errorText(cause, "Try again after checking the backup file.");
+        if (message.includes("prior database") || message.includes("prior-dataset")) {
+          setRestoreError(`Restore failed and the prior usable dataset was recovered. ${message}`);
+        } else {
+          setRestoreError(
+            `Restore failed. The active database was not changed. You can retry this validated backup or choose another file. ${message}`,
+          );
+        }
         setRestorePhase("preview");
       }
     }
@@ -293,8 +412,10 @@ export function SettingsScreen(): React.JSX.Element {
             }}
           />
           <AppText variant="caption">
-            Backups are unencrypted JSON files containing sensitive financial
-            data. Protect exported files and choose a secure destination.
+            Backups are unencrypted versioned ZIP packages containing sensitive
+            financial data and receipt file bytes. Legacy JSON restores remain
+            supported but contain no receipts. Protect exported files and choose
+            a secure destination.
           </AppText>
           {backupError ? (
             <AppText variant="caption" accessibilityRole="alert">
@@ -357,6 +478,11 @@ export function SettingsScreen(): React.JSX.Element {
                 {"\n"}Accounts: {preview.contents.accounts.length}
                 {"\n"}Transactions: {preview.contents.transactions.length}
                 {"\n"}Journal entries: {preview.contents.entries.length}
+                {"\n"}Receipt attachments: {
+                  mediaPreview?.manifest.attachments.length ??
+                  preview.contents.attachments?.length ??
+                  0
+                }
               </AppText>
               <AppText variant="caption">
                 Compatibility checks passed. The checksum detects accidental
@@ -371,6 +497,12 @@ export function SettingsScreen(): React.JSX.Element {
                   Warning: {warning}
                 </AppText>
               ))}
+              {legacyPreview ? (
+                <AppText variant="caption" accessibilityRole="alert">
+                  Warning: this is a legacy JSON backup and contains no receipt file bytes.
+                  Any existing receipt files will not be recovered from this backup.
+                </AppText>
+              ) : null}
               <AppText variant="caption" accessibilityRole="alert">
                 Warning: this is unencrypted and replaces all current local
                 workspaces and data.

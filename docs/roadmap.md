@@ -1,6 +1,6 @@
 # MVP roadmap and implementation status
 
-**Live status:** 12 completed / 18 planned
+**Live status:** 13 completed / 17 planned
 
 This is the canonical MVP roadmap and implementation-status index. Update it whenever a plan moves
 between `planned`, `in progress`, `completed`, or `archived`, and whenever an implemented feature
@@ -28,7 +28,7 @@ control.
 | Card purchase/repayment | implemented | linked liability ledger, mobile purchase/repayment entry, history, outstanding, and available credit |
 | Account balances, dashboard, core reports | implemented | ledger-derived |
 | CSV import/export | implemented | guided local CSV import, durable row audit/retry, and mobile CSV export |
-| Backup and restore | implemented | unencrypted local JSON export/share and validated, confirmed atomic restore in Settings |
+| Backup and restore | implemented | unencrypted versioned ZIP export/share with media, legacy JSON compatibility, staged media restore, and confirmed destructive replacement |
 | Themes/accessibility | implemented | mobile design system and semantic labels |
 | Future sync boundary | implemented | durable local queue and disabled no-network adapter |
 | Crash/retry/restore integrations | stubbed | deterministic database tests; device end-to-end tests remain planned |
@@ -46,7 +46,7 @@ control.
 | Bank-specific import adapters | planned |
 | Repeat past transaction | planned |
 | Saved CSV import profiles | planned |
-| Transaction receipt attachments | planned |
+| Transaction receipt attachments | implemented |
 | On-device privacy controls | planned |
 | Savings allocations and debt goals | implemented |
 
@@ -70,6 +70,8 @@ controls and shared workspaces remain a separate product decision.
 - Account transfers, fees, and FX persistence and mobile entry support.
 - Transaction entry, search, sorting, date/type/account/category/payment filters,
   transaction detail, dashboard summaries, and ledger-derived reports.
+- Transaction receipt attachments, including staged Fast Entry selection, app-private storage,
+  transaction-detail management, and media-aware backup/restore.
 - A durable, idempotent SQLite sync operation queue with a disabled network
   adapter. Cloud synchronization is not active.
 - CSV parsing/export, retry-safe import batches, the guided local import
@@ -107,7 +109,7 @@ its plan document and archive status say so.
 | Reports and export | Bank-specific import adapters | Planned | [Guided CSV import](copilot_plans/completed/guided-csv-import/plan.md); approved format list | [plan](copilot_plans/new/bank-import-adapters/plan.md) |
 | Core workflow | Repeat past transactions | Planned | Existing income/expense detail and Fast Entry; no schema change | [plan](copilot_plans/completed/repeat-transactions/plan.md) |
 | Core workflow | Saved CSV import profiles | Planned | [Guided CSV import](copilot_plans/completed/guided-csv-import/plan.md); extend local backup coverage | [plan](copilot_plans/new/csv-import-profiles/plan.md) |
-| Core workflow | Transaction receipt attachments | Planned | Existing transaction detail; extend [local backup and restore](copilot_plans/completed/backup-restore-workflow/plan.md) for media | [plan](copilot_plans/new/transaction-receipts/plan.md) |
+| Core workflow | Transaction receipt attachments | Completed | Camera/photo/PDF receipts can be staged in Fast Entry and attached after save, or added later in transaction detail; media-aware backup/restore | [plan](copilot_plans/completed/transaction-receipts/plan.md) |
 | Cloud and devices | On-device privacy controls | Planned | Platform authentication and lifecycle decision; independent of cloud authentication | [plan](copilot_plans/new/local-privacy-controls/plan.md) |
 | Ledger workflow | Savings allocations and debt goals | Completed | [Account management](copilot_plans/completed/account-management/plan.md), [basic card purchases and repayments](copilot_plans/completed/basic-card-purchase-repayment/plan.md); extend backup coverage | [plan](copilot_plans/completed/savings-debt-goals/plan.md) |
 | Cloud and devices | Authentication | Planned | Approved identity provider and local-data ownership/recovery decision | [plan](copilot_plans/new/authentication/plan.md) |
@@ -203,7 +205,7 @@ privacy, and security decisions are approved:
 | Bank-specific import adapters | Guided CSV import and approved formats |
 | Repeat past transactions | Existing transaction detail and Fast Entry; no new plan prerequisite |
 | Saved CSV import profiles | Guided CSV import; extend backup/restore for the new durable profile |
-| Transaction receipt attachments | Transaction detail; extend backup/restore to include validated media files |
+| Transaction receipt attachments | Fast Entry and transaction detail; extend backup/restore to include validated media files |
 | On-device privacy controls | Approved platform authentication/lifecycle behavior; no cloud authentication dependency |
 | Savings allocations and debt goals | Accounts and ledger-derived balances; extend backup/restore; budget workflows are not a prerequisite |
 | Authentication | Approved identity and local-data ownership decision |

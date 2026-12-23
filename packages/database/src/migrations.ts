@@ -327,6 +327,56 @@ CREATE INDEX IF NOT EXISTS debt_goals_workspace_account_idx
   ON debt_goals(workspace_id, account_id, archived_at);
 `,
   },
+  {
+    version: 9,
+    name: "add-transaction-receipts",
+    sql: `
+CREATE TABLE IF NOT EXISTS transaction_receipts (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  transaction_id TEXT NOT NULL,
+  file_name TEXT NOT NULL,
+  content_type TEXT NOT NULL CHECK (content_type IN ('image/jpeg','image/png','image/heic','image/heif','application/pdf')),
+  byte_length INTEGER NOT NULL CHECK (byte_length >= 0 AND byte_length <= 26214400),
+  sha256 TEXT NOT NULL,
+  media_key TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  archived_at TEXT,
+  payload TEXT NOT NULL,
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id),
+  FOREIGN KEY (transaction_id) REFERENCES transactions(id)
+);
+CREATE INDEX IF NOT EXISTS transaction_receipts_workspace_idx
+  ON transaction_receipts(workspace_id, transaction_id, archived_at);
+CREATE INDEX IF NOT EXISTS transaction_receipts_transaction_idx
+  ON transaction_receipts(transaction_id, archived_at);
+CREATE TRIGGER IF NOT EXISTS transaction_receipts_workspace_match_insert
+BEFORE INSERT ON transaction_receipts
+BEGIN
+  SELECT RAISE(ABORT, 'attachment workspace must match transaction workspace')
+  WHERE NOT EXISTS (
+    SELECT 1 FROM transactions
+    WHERE transactions.id = NEW.transaction_id
+      AND transactions.workspace_id = NEW.workspace_id
+  );
+  SELECT RAISE(ABORT, 'attachment media key is unsafe')
+  WHERE NEW.media_key != ('media/' || NEW.id);
+END;
+CREATE TRIGGER IF NOT EXISTS transaction_receipts_workspace_match_update
+BEFORE UPDATE ON transaction_receipts
+BEGIN
+  SELECT RAISE(ABORT, 'attachment workspace must match transaction workspace')
+  WHERE NOT EXISTS (
+    SELECT 1 FROM transactions
+    WHERE transactions.id = NEW.transaction_id
+      AND transactions.workspace_id = NEW.workspace_id
+  );
+  SELECT RAISE(ABORT, 'attachment media key is unsafe')
+  WHERE NEW.media_key != ('media/' || NEW.id);
+END;
+`,
+  },
 ] as const;
 export const CURRENT_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]?.version ?? 0;
 

@@ -11,9 +11,13 @@ import {
 } from "@expense/ui";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useCallback, useState } from "react";
-import { ActivityIndicator, ScrollView, View } from "react-native";
+import { ActivityIndicator, Alert, Image, ScrollView, View } from "react-native";
+import * as Crypto from "expo-crypto";
+import { File } from "expo-file-system";
+import * as Sharing from "expo-sharing";
 import type { RefundPolicy } from "../data/types";
 import { useRepositoryData } from "../hooks/useRepositoryData";
+import { ExpoReceiptAttachmentStore } from "../data/receiptAttachmentStore";
 import type { RootStackParamList } from "../navigation/types";
 import { useFinance } from "../state/FinanceProvider";
 import { createRepeatDraft, formatLocalFinancialDate } from "./entryForm";
@@ -43,6 +47,13 @@ export function TransactionDetailScreen({
   const [repeatLoading, setRepeatLoading] = useState(false);
   const [formError, setFormError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
+  const [attachmentLoading, setAttachmentLoading] = useState(false);
+  const [attachmentError, setAttachmentError] = useState(
+    route.params.receiptAttachmentError ?? "",
+  );
+  const [attachmentSuccess, setAttachmentSuccess] = useState("");
+  const [previewAttachmentId, setPreviewAttachmentId] = useState("");
+  const [previewUri, setPreviewUri] = useState("");
   const [refundDraft, setRefundDraft] = useState({
     amount: "",
     originalSplitId: "",
@@ -215,6 +226,208 @@ export function TransactionDetailScreen({
     }
   };
 
+  const attachmentStore = new ExpoReceiptAttachmentStore();
+
+  const persistPickedAttachment = async (
+    uri: string,
+    fileName: string,
+    contentType: string,
+  ): Promise<void> => {
+    if (!data) return;
+    setAttachmentLoading(true);
+    setAttachmentError("");
+    setAttachmentSuccess("");
+    try {
+      const file = new File(uri);
+      if (!file.exists) throw new Error("The selected receipt file is unavailable. Choose it again.");
+      const attachment = await attachmentStore.persist({
+        id: Crypto.randomUUID(),
+        workspaceId: data.workspaceId,
+        transactionId: data.id,
+        fileName,
+        sourceUri: uri,
+        contentType,
+      });
+      await repository.upsertTransactionAttachment(attachment);
+      setAttachmentSuccess(`${fileName} attached successfully.`);
+      refresh();
+    } catch (cause) {
+      setAttachmentError(
+        cause instanceof Error
+          ? cause.message
+          : "The receipt could not be attached. Check permission and available storage, then try again.",
+      );
+    } finally {
+      setAttachmentLoading(false);
+    }
+  };
+
+  const addFromCamera = async (): Promise<void> => {
+    setAttachmentError("");
+    try {
+      const ImagePicker = await import("expo-image-picker");
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      if (!permission.granted) {
+        setAttachmentError("Camera permission was denied. Enable it in device settings, then try again.");
+        return;
+      }
+      const picked = await ImagePicker.launchCameraAsync({
+        mediaTypes: ["images"],
+        quality: 0.9,
+        allowsEditing: false,
+      });
+      if (picked.canceled) return;
+      const asset = picked.assets[0];
+      if (!asset) return;
+      await persistPickedAttachment(
+        asset.uri,
+        asset.fileName ?? `camera-${Date.now()}.jpg`,
+        asset.mimeType ?? "image/jpeg",
+      );
+    } catch (cause) {
+      setAttachmentError(
+        cause instanceof Error
+          ? `Camera could not be opened. ${cause.message}`
+          : "Camera could not be opened. Check permission and try again.",
+      );
+    }
+  };
+
+  const addFromPhotoLibrary = async (): Promise<void> => {
+    setAttachmentError("");
+    try {
+      const ImagePicker = await import("expo-image-picker");
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        setAttachmentError("Photo library permission was denied. Enable it in device settings, then try again.");
+        return;
+      }
+      const picked = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        quality: 0.9,
+        allowsMultipleSelection: false,
+      });
+      if (picked.canceled) return;
+      const asset = picked.assets[0];
+      if (!asset) return;
+      await persistPickedAttachment(
+        asset.uri,
+        asset.fileName ?? `photo-${Date.now()}.jpg`,
+        asset.mimeType ?? "image/jpeg",
+      );
+    } catch (cause) {
+      setAttachmentError(
+        cause instanceof Error
+          ? `Photo library could not be opened. ${cause.message}`
+          : "Photo library could not be opened. Check permission and try again.",
+      );
+    }
+  };
+
+  const addFromDocument = async (): Promise<void> => {
+    setAttachmentError("");
+    try {
+      const DocumentPicker = await import("expo-document-picker");
+      const picked = await DocumentPicker.getDocumentAsync({
+        type: ["application/pdf", "image/jpeg", "image/png", "image/heic", "image/heif"],
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
+      if (picked.canceled) return;
+      const asset = picked.assets[0];
+      if (!asset) return;
+      await persistPickedAttachment(
+        asset.uri,
+        asset.name,
+        asset.mimeType ?? (
+          asset.name.toLowerCase().endsWith(".pdf")
+            ? "application/pdf"
+            : "application/octet-stream"
+        ),
+      );
+    } catch (cause) {
+      setAttachmentError(
+        cause instanceof Error
+          ? `Document could not be selected. ${cause.message}`
+          : "Document could not be selected. Try again.",
+      );
+    }
+  };
+
+  const previewAttachment = async (id: string, mediaKey: string): Promise<void> => {
+    setAttachmentError("");
+    try {
+      const file = await attachmentStore.read(mediaKey);
+      setPreviewAttachmentId(id);
+      setPreviewUri(file.uri);
+    } catch (cause) {
+      setPreviewAttachmentId("");
+      setPreviewUri("");
+      setAttachmentError(
+        cause instanceof Error
+          ? `Receipt preview is unavailable. ${cause.message}`
+          : "Receipt file is missing. Restore or reattach the receipt.",
+      );
+    }
+  };
+
+  const openAttachment = async (mediaKey: string): Promise<void> => {
+    setAttachmentError("");
+    try {
+      const file = await attachmentStore.read(mediaKey);
+      await Sharing.shareAsync(file.uri, {
+        dialogTitle: "Open receipt",
+      });
+    } catch (cause) {
+      setAttachmentError(
+        cause instanceof Error
+          ? `Receipt could not be opened. ${cause.message}`
+          : "Receipt could not be opened. Check available file storage.",
+      );
+    }
+  };
+
+  const removeAttachment = (id: string, fileName: string, mediaKey: string): void => {
+    Alert.alert(
+      "Remove receipt?",
+      `Remove ${fileName} from this transaction? The transaction itself will not change.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Remove receipt",
+          style: "destructive",
+          onPress: () => {
+            void (async () => {
+              setAttachmentLoading(true);
+              setAttachmentError("");
+              setAttachmentSuccess("");
+              try {
+                await repository.archiveTransactionAttachment(id);
+                await attachmentStore.remove(mediaKey);
+                if (previewAttachmentId === id) {
+                  setPreviewAttachmentId("");
+                  setPreviewUri("");
+                }
+                setAttachmentSuccess(`${fileName} removed.`);
+                refresh();
+              } catch (cause) {
+                setAttachmentError(
+                  cause instanceof Error
+                    ? `Receipt metadata was handled, but cleanup may be incomplete. ${cause.message}`
+                    : "Receipt removal was not complete. The transaction was not changed.",
+                );
+                refresh();
+              } finally {
+                setAttachmentLoading(false);
+              }
+            })();
+          },
+        },
+      ],
+      { cancelable: true },
+    );
+  };
+
   const selectedSplit = data?.refundAllocations.find(
     (allocation) => allocation.originalSplitId === refundDraft.originalSplitId,
   );
@@ -285,6 +498,116 @@ export function TransactionDetailScreen({
               <Detail label="Payment mode" value={data.paymentMode} />
               <Detail label="Status" value={data.status} />
               {data.note ? <Detail label="Note" value={data.note} /> : null}
+            </Card>
+
+            <Card accessibilityLabel="Receipt attachments">
+              <AppText variant="heading" accessibilityRole="header">
+                Receipts
+              </AppText>
+              <AppText variant="caption">
+                Attach up to 25 MiB per JPEG, PNG, HEIC, HEIF, or PDF. Receipts stay
+                on this device and may contain sensitive information.
+              </AppText>
+              {attachmentError ? (
+                <AppText accessibilityRole="alert" color={theme.colors.danger}>
+                  {attachmentError}
+                </AppText>
+              ) : null}
+              {attachmentSuccess ? (
+                <AppText accessibilityRole="alert" color={theme.colors.primary}>
+                  {attachmentSuccess}
+                </AppText>
+              ) : null}
+              <Button
+                label="Take receipt photo"
+                accessibilityLabel="Take receipt photo"
+                variant="secondary"
+                busy={attachmentLoading}
+                disabled={attachmentLoading}
+                onPress={() => void addFromCamera()}
+              />
+              <Button
+                label="Choose photo"
+                accessibilityLabel="Choose receipt photo"
+                variant="secondary"
+                busy={attachmentLoading}
+                disabled={attachmentLoading}
+                onPress={() => void addFromPhotoLibrary()}
+              />
+              <Button
+                label="Choose PDF or document"
+                accessibilityLabel="Choose receipt PDF or document"
+                variant="secondary"
+                busy={attachmentLoading}
+                disabled={attachmentLoading}
+                onPress={() => void addFromDocument()}
+              />
+              {(data.attachments ?? []).length === 0 ? (
+                <EmptyState
+                  title="No receipts attached"
+                  description="No receipt files are stored for this transaction."
+                />
+              ) : (
+                (data.attachments ?? []).map((attachment) => (
+                  <Card
+                    key={attachment.id}
+                    accessibilityLabel={`Receipt ${attachment.fileName}`}
+                  >
+                    <AppText>{attachment.fileName}</AppText>
+                    <AppText variant="caption">
+                      {attachment.contentType} ·{" "}
+                      {Math.ceil(attachment.byteLength / 1024)} KiB
+                    </AppText>
+                    <Button
+                      label="Preview receipt"
+                      accessibilityLabel={`Preview receipt ${attachment.fileName}`}
+                      variant="secondary"
+                      onPress={() =>
+                        void previewAttachment(attachment.id, attachment.mediaKey)
+                      }
+                    />
+                    <Button
+                      label="Open receipt"
+                      accessibilityLabel={`Open receipt ${attachment.fileName}`}
+                      variant="secondary"
+                      onPress={() => void openAttachment(attachment.mediaKey)}
+                    />
+                    <Button
+                      label="Remove receipt"
+                      accessibilityLabel={`Remove receipt ${attachment.fileName}`}
+                      variant="secondary"
+                      onPress={() =>
+                        removeAttachment(
+                          attachment.id,
+                          attachment.fileName,
+                          attachment.mediaKey,
+                        )
+                      }
+                    />
+                  </Card>
+                ))
+              )}
+              {previewAttachmentId && previewUri ? (
+                <Card accessibilityLabel="Receipt preview">
+                  <AppText variant="heading" accessibilityRole="header">
+                    Receipt preview
+                  </AppText>
+                  {(data.attachments ?? []).find(
+                    (attachment) => attachment.id === previewAttachmentId,
+                  )?.contentType.startsWith("image/") ? (
+                    <Image
+                      source={{ uri: previewUri }}
+                      accessibilityLabel="Receipt image preview"
+                      style={{ width: "100%", height: 260, resizeMode: "contain" }}
+                    />
+                  ) : (
+                    <AppText>
+                      PDF preview is not embedded. Use Open receipt to share or open
+                      it in a device PDF viewer.
+                    </AppText>
+                  )}
+                </Card>
+              ) : null}
             </Card>
 
             {data.refundOf ? (

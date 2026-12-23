@@ -13,7 +13,7 @@ export type TabsParamList = {
 export type RootStackParamList = {
   Tabs: NavigatorScreenParams<TabsParamList>;
   FastEntry: { repeatDraft: RepeatDraft } | undefined;
-  TransactionDetail: { transactionId: string };
+  TransactionDetail: { transactionId: string; receiptAttachmentError?: string };
   Categories: undefined;
   PaymentModes: undefined;
   GuidedCsvImport: undefined;

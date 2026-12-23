@@ -9,6 +9,7 @@ import type {
   RefundRelation,
   SavingsGoal,
   Transaction,
+  TransactionAttachment,
   Workspace,
 } from "@expense/domain";
 import type { AccountBalance, JournalBatch, JournalEntry } from "@expense/ledger";
@@ -186,6 +187,7 @@ export interface BackupContents {
   readonly importRows?: readonly ImportRowAudit[];
   readonly refundRelations?: readonly RefundRelation[];
   readonly reconciliations?: readonly Reconciliation[];
+  readonly attachments?: readonly TransactionAttachment[];
 }
 
 export interface BackupSnapshot {
@@ -276,6 +278,11 @@ export interface ExpenseRepository {
   completeReconciliation(id: string): Promise<Reconciliation>;
   reopenReconciliation(id: string): Promise<Reconciliation>;
   listOperationLog(workspaceId: string, afterRevision?: number): Promise<readonly OperationRecord[]>;
+
+  upsertTransactionAttachment(attachment: TransactionAttachment): Promise<TransactionAttachment>;
+  getTransactionAttachment(id: string): Promise<TransactionAttachment | null>;
+  listTransactionAttachments(transactionId: string, includeArchived?: boolean): Promise<readonly TransactionAttachment[]>;
+  archiveTransactionAttachment(id: string, archivedAt?: string): Promise<void>;
 
   createSavingsGoal(goal: SavingsGoal): Promise<SavingsGoal>;
   getSavingsGoal(id: string): Promise<SavingsGoal | null>;

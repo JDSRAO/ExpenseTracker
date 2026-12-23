@@ -4,6 +4,7 @@ import type {
   Money,
   PaymentMode,
   Reconciliation,
+  TransactionAttachment,
   UserAccountType,
 } from "@expense/domain";
 import type { JournalEntry } from "@expense/ledger";
@@ -86,6 +87,7 @@ export type JournalHistoryView = {
 
 export type TransactionDetailView = TransactionView & {
   originalType: TransactionType;
+  attachments?: readonly TransactionAttachment[];
   amountMinor: number;
   currency: string;
   scale: number;
@@ -562,6 +564,9 @@ export type FinanceRepository = {
   createBackup(): Promise<BackupSnapshot>;
   validateBackup(snapshot: unknown): Promise<BackupSnapshot>;
   restoreBackup(snapshot: unknown): Promise<void>;
+  listTransactionAttachments(transactionId: string): Promise<readonly TransactionAttachment[]>;
+  upsertTransactionAttachment(attachment: TransactionAttachment): Promise<TransactionAttachment>;
+  archiveTransactionAttachment(id: string): Promise<void>;
   workspaces(): Promise<readonly WorkspaceView[]>;
   activeWorkspaceId(): Promise<string>;
   selectWorkspace(id: string): Promise<void>;

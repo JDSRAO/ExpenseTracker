@@ -8,6 +8,7 @@ import type {
   RefundRelation,
   SavingsGoal,
   Transaction,
+  TransactionAttachment,
   Workspace,
 } from "@expense/domain";
 import { ACCOUNT_CLASSIFICATIONS } from "@expense/domain";
@@ -150,6 +151,7 @@ export function assertTransaction(transaction: Transaction): void {
     if (split.amount.currency !== transaction.amount.currency) {
       fail("split currency must match transaction currency");
     }
+
   }
 
   if (transaction.splits.length > 0 && splitTotal !== BigInt(transaction.amount.amountMinor)) {
@@ -168,6 +170,44 @@ export function assertTransaction(transaction: Transaction): void {
       if (split.categoryType !== expectedCategoryType) {
         fail(`all splits must be ${expectedCategoryType}`);
       }
+    }
+  }
+}
+
+export function assertTransactionAttachment(
+  attachment: TransactionAttachment,
+  transaction?: Transaction,
+): void {
+  assertDurableRecord(attachment);
+  assertUuid(attachment.transactionId, "transactionId");
+  if (!attachment.fileName.trim() || attachment.fileName.length > 255) {
+    fail("attachment fileName must contain 1 to 255 characters");
+  }
+  if (
+    attachment.contentType !== "image/jpeg" &&
+    attachment.contentType !== "image/png" &&
+    attachment.contentType !== "image/heic" &&
+    attachment.contentType !== "image/heif" &&
+    attachment.contentType !== "application/pdf"
+  ) {
+    fail("Unsupported receipt attachment MIME type");
+  }
+  if (!Number.isSafeInteger(attachment.byteLength) || attachment.byteLength < 0 || attachment.byteLength > 25 * 1024 * 1024) {
+    fail("Receipt attachment exceeds the 25 MiB limit");
+  }
+  if (!/^sha256:[0-9a-f]{64}$/i.test(attachment.sha256)) {
+    fail("attachment sha256 must be a sha256-prefixed hexadecimal checksum");
+  }
+  if (attachment.mediaKey !== `media/${attachment.id}`) {
+    fail("attachment mediaKey must be a safe relative media path");
+  }
+  if (transaction !== undefined) {
+    assertTransaction(transaction);
+    if (transaction.id !== attachment.transactionId) {
+      fail("Attachment transactionId must match the transaction");
+    }
+    if (transaction.workspaceId !== attachment.workspaceId) {
+      fail("Attachment must belong to the transaction workspace");
     }
   }
 }

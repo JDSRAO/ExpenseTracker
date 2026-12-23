@@ -90,7 +90,31 @@ vi.mock("expo-document-picker", () => ({
   getDocumentAsync: mocks.picker,
 }));
 
+vi.mock("../data/receiptAttachmentStore", () => ({
+  ExpoReceiptAttachmentStore: class {},
+}));
+
+vi.mock("../data/mediaBackup", () => ({
+  base64ToBytes: (base64: string) => new TextEncoder().encode(base64),
+  buildReceiptMediaBackupPackage: vi.fn(async () => ({
+    bytes: new Uint8Array([1, 2, 3]),
+    manifest: { format: "expense-tracker-media-backup" },
+  })),
+  detectLegacyBackupJson: () => ({
+    legacy: true,
+    compatible: true,
+    issues: [],
+  }),
+  validateReceiptMediaPackage: vi.fn(),
+}));
+
 vi.mock("expo-file-system", () => ({
+  Directory: class {
+    public readonly exists = true;
+    public constructor(public readonly parent: unknown, public readonly name?: string) {}
+    public create(): void {}
+    public delete(): void {}
+  },
   File: class {
     public readonly uri: string;
     public readonly exists = true;
@@ -103,10 +127,11 @@ vi.mock("expo-file-system", () => ({
     }
 
     public create(options: unknown): void {
+      void options;
       mocks.fileCreate(options);
     }
 
-    public write(contents: string): void {
+    public write(contents: string | Uint8Array): void {
       mocks.fileWrite(contents);
     }
 
@@ -118,7 +143,10 @@ vi.mock("expo-file-system", () => ({
       mocks.fileDelete();
     }
   },
-  Paths: { cache: { uri: "file://cache" } },
+  Paths: {
+    cache: { uri: "file://cache" },
+    document: { uri: "file://document" },
+  },
 }));
 
 vi.mock("expo-sharing", () => ({
@@ -237,7 +265,7 @@ describe("Settings backup and restore", () => {
     await act(async () => {
       renderer = TestRenderer.create(<SettingsScreen />);
     });
-    expect(renderedText(renderer!)).toContain("Backups are unencrypted JSON files");
+    expect(renderedText(renderer!)).toContain("unencrypted versioned ZIP packages");
 
     await act(async () => {
       pressByLabel(renderer!, "Create and share unencrypted backup");
@@ -247,11 +275,11 @@ describe("Settings backup and restore", () => {
     expect(mocks.createBackup).toHaveBeenCalledOnce();
     expect(mocks.fileCreate).toHaveBeenCalledWith({ overwrite: true });
     expect(mocks.fileWrite).toHaveBeenCalledWith(
-      JSON.stringify(snapshot, null, 2),
+      expect.any(Uint8Array),
     );
     expect(mocks.shareAsync).toHaveBeenCalledWith(
-      "file://cache/expense-tracker-backup-20261220T120000000Z.json",
-      expect.objectContaining({ mimeType: "application/json" }),
+      "file://cache/expense-tracker-backup-20261220T120000000Z.zip",
+      expect.objectContaining({ mimeType: "application/zip" }),
     );
     expect(mocks.fileDelete).toHaveBeenCalledOnce();
     expect(renderedText(renderer!)).toContain(

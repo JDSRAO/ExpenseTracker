@@ -52,6 +52,13 @@ and persist starting normalized balances as metadata only. Goal and allocation u
 state, and operation-log rows commit atomically. Allocation increases are checked against a fresh
 ledger-derived account balance inside the write transaction.
 
+Schema version 9 adds `transaction_receipts` for validated local transaction attachment metadata.
+Each row is keyed by a stable attachment ID and links one workspace and one transaction; archive
+state and UTC timestamps are persisted without changing transaction or journal payloads. The
+`media_key` is a safe relative `media/<id>` path, and the row records MIME type, byte length,
+SHA-256 checksum, and original file name. Cross-workspace links are rejected at validation and
+SQLite trigger boundaries. Metadata UPSERT/ARCHIVE changes append operation-log records.
+
 Financial operations insert a transaction and all its journals/postings inside one
 `withTransactionAsync` scope. Triggers reject posting updates/deletes after insertion. Corrections
 use additional rows. The database contains the complete migration history and never auto-resets.

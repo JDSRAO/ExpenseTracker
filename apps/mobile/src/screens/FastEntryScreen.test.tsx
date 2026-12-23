@@ -15,11 +15,13 @@ const mocks = vi.hoisted(() => ({
   repository: {
     entryOptions: vi.fn(),
     addTransaction: vi.fn(),
+    upsertTransactionAttachment: vi.fn(),
   },
   refresh: vi.fn(),
   replace: vi.fn(),
   goBack: vi.fn(),
   alert: vi.fn(),
+  persistReceipt: vi.fn(),
 }));
 
 vi.mock("react-native", () => ({
@@ -39,6 +41,42 @@ vi.mock("react-native", () => ({
 
 vi.mock("@react-native-community/datetimepicker", () => ({
   default: "DateTimePicker",
+}));
+
+vi.mock("expo-crypto", () => ({
+  randomUUID: () => "00000000-0000-4000-8000-000000000001",
+}));
+
+vi.mock("expo-file-system", () => ({
+  File: class {
+    readonly exists = true;
+    readonly size = 1024;
+  },
+}));
+
+vi.mock("expo-image-picker", () => ({
+  requestCameraPermissionsAsync: vi.fn(async () => ({ granted: true })),
+  requestMediaLibraryPermissionsAsync: vi.fn(async () => ({ granted: true })),
+  launchCameraAsync: vi.fn(async () => ({ canceled: true, assets: [] })),
+  launchImageLibraryAsync: vi.fn(async () => ({ canceled: true, assets: [] })),
+}));
+
+vi.mock("expo-document-picker", () => ({
+  getDocumentAsync: vi.fn(async () => ({
+    canceled: false,
+    assets: [{
+      uri: "file:///cache/receipt.pdf",
+      name: "receipt.pdf",
+      mimeType: "application/pdf",
+      size: 1024,
+    }],
+  })),
+}));
+
+vi.mock("../data/receiptAttachmentStore", () => ({
+  ExpoReceiptAttachmentStore: class {
+    persist = mocks.persistReceipt;
+  },
 }));
 
 vi.mock("@expo/vector-icons", () => ({
@@ -204,6 +242,8 @@ function textContent(root: TestRenderer.ReactTestRenderer): string {
 beforeEach(() => {
   mocks.repository.entryOptions.mockReset();
   mocks.repository.addTransaction.mockReset();
+  mocks.repository.upsertTransactionAttachment.mockReset();
+  mocks.persistReceipt.mockReset();
   mocks.refresh.mockReset();
   mocks.replace.mockReset();
   mocks.goBack.mockReset();
@@ -217,6 +257,104 @@ beforeEach(() => {
 });
 
 describe("FastEntry repeat handoff", () => {
+  it("stages and lists a receipt while adding a transaction", async () => {
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = renderScreen();
+    });
+
+    expect(textContent(renderer)).toContain("Receipts");
+    expect(textContent(renderer)).toContain("No receipts selected.");
+    await act(async () => {
+      pressByLabel(renderer, "Choose receipt PDF or document");
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(textContent(renderer)).toContain("receipt.pdf");
+    expect(textContent(renderer)).toContain("Remove selected receipt");
+  });
+
+  it("persists staged receipts after the transaction is created", async () => {
+    mocks.repository.addTransaction.mockResolvedValue({ id: "new-transaction" });
+    mocks.persistReceipt.mockResolvedValue({
+      id: "00000000-0000-4000-8000-000000000001",
+      workspaceId: "workspace-1",
+      transactionId: "new-transaction",
+      fileName: "receipt.pdf",
+      contentType: "application/pdf",
+      byteLength: 1024,
+      sha256: `sha256:${"a".repeat(64)}`,
+      mediaKey: "media/00000000-0000-4000-8000-000000000001",
+      createdAt: "2026-12-23T00:00:00.000Z",
+      updatedAt: "2026-12-23T00:00:00.000Z",
+      schemaVersion: 9,
+      source: "local",
+      sync: {
+        revision: 0,
+        originClientId: "00000000-0000-4000-8000-000000000001",
+        updatedByClientId: "00000000-0000-4000-8000-000000000001",
+        changeId: "00000000-0000-4000-8000-000000000002",
+        status: "local-only",
+        dependsOnChangeIds: [],
+      },
+    });
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = renderScreen();
+    });
+    await act(async () => {
+      pressByLabel(renderer, "Choose receipt PDF or document");
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    pressByLabel(renderer, "Save transaction offline");
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(mocks.persistReceipt).toHaveBeenCalledWith(
+      expect.objectContaining({
+        workspaceId: "workspace-1",
+        transactionId: "new-transaction",
+        fileName: "receipt.pdf",
+        contentType: "application/pdf",
+      }),
+    );
+    expect(mocks.repository.upsertTransactionAttachment).toHaveBeenCalledOnce();
+    expect(mocks.replace).toHaveBeenCalledWith("TransactionDetail", {
+      transactionId: "new-transaction",
+    });
+  });
+
+  it("keeps the saved transaction and reports receipt persistence failure", async () => {
+    mocks.repository.addTransaction.mockResolvedValue({ id: "new-transaction" });
+    mocks.persistReceipt.mockRejectedValue(new Error("Storage is full"));
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = renderScreen();
+    });
+    await act(async () => {
+      pressByLabel(renderer, "Choose receipt PDF or document");
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    pressByLabel(renderer, "Save transaction offline");
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(mocks.repository.upsertTransactionAttachment).not.toHaveBeenCalled();
+    expect(mocks.replace).toHaveBeenCalledWith("TransactionDetail", {
+      transactionId: "new-transaction",
+      receiptAttachmentError: expect.stringContaining("Transaction saved"),
+    });
+  });
+
   it("prefills the repeat draft and saves edited values through addTransaction", async () => {
     mocks.repository.addTransaction.mockResolvedValue({ id: "new-transaction" });
     let renderer!: TestRenderer.ReactTestRenderer;
