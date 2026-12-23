@@ -30,6 +30,11 @@ dispatch. Supervise it, inspect task-related diffs, and do not edit concurrently
 narrowest relevant validation, including `pnpm test:accounting` and deterministic invariant tests
 for accounting, transfer, refund, card, import, budget, or migration changes.
 
+Perform a documentation audit before every task is marked done: identify directly related README,
+package README, report/export, architecture/ADR, schema/data-dictionary, accounting-rule, and
+roadmap surfaces; update only those whose behavior or assumptions changed. Record the audit result
+in the task report. Repeat the audit across the final plan before completion.
+
 Update only status metadata and required blocker explanations in plan/task artifacts. Report for
 each task: task and agent, supervision history, summary and files, exact validation, status, and
 open issues. At the final terminal state, verify all acceptance criteria and changed-area checks. For a new

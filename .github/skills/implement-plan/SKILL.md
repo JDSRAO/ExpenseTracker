@@ -171,8 +171,18 @@ After a worker finishes or a takeover is complete:
    task or if targeted results indicate a problem.
 5. Fix failures caused by the task before marking it done. If a failure is pre-existing or cannot
    safely be resolved within scope, report the exact evidence and mark the task blocked.
-6. Update directly related user documentation and ADR/schema/data-dictionary/roadmap artifacts only
-   when required by the task and repository rules. In plan/task files, change only status metadata
+6. Before marking a task done, perform a direct documentation audit for the changed behavior.
+   Identify and update every directly related document, not only files named in the task:
+   - README and package README files when the user-facing workflow or commands change;
+   - user/export/report guides when reports, filters, exports, or presentation semantics change;
+   - architecture/ADR files when package boundaries or durable design assumptions change;
+   - schema guides and data dictionaries for additive or migrated data entities;
+   - accounting rules and roadmap artifacts only when repository rules require it.
+   Do not update roadmap status, roadmap content, or unrelated documentation by default. Record the
+   documentation files reviewed and the result of the audit in the task report. If a changed
+   behavior has no directly related documentation, state that explicitly rather than silently
+   skipping the audit.
+   In plan/task files, change only status metadata
    and a blocked task's required blocker explanation, except for mechanical link maintenance
    required by a new plan's final archive task: rebase outgoing external links in the selected
    folder and update incoming links in other new/completed plans that target its former location.
@@ -215,11 +225,14 @@ When all tasks have a terminal status:
    applicable.
    For new plans, confirm all acceptance criteria have evidence from their mapped tasks and that
    every external prerequisite used by completed work was already `done`.
-2. Compare the final task-related changes with the recorded baseline using `rtk git status
+2. Repeat the documentation audit across the full plan. Confirm that README/package README,
+   report/export guides, architecture/ADR, schema/data-dictionary, accounting-rules, and roadmap
+   surfaces were either updated with the final behavior or explicitly recorded as unaffected.
+3. Compare the final task-related changes with the recorded baseline using `rtk git status
 --short` and targeted `rtk git diff` inspection. Preserve and identify pre-existing changes.
-3. Report counts and task names by status; each task's worker, supervision, and takeover/nudge
+4. Report counts and task names by status; each task's worker, supervision, and takeover/nudge
    history; key files; exact validation results; and remaining blockers or risks.
-4. If every task passes, report the plan complete. For a plan under `docs/copilot_plans/new/`,
+5. If every task passes, report the plan complete. For a plan under `docs/copilot_plans/new/`,
    execute its final archive task: confirm every preceding task is `done` and verified; rebase
    external relative Markdown links in the selected folder so they still resolve to the same files
    from the completed location; set the final task to `done` and the plan to `completed`; move the

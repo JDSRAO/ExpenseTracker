@@ -63,3 +63,8 @@ it. The implementer moves a new plan to `docs/copilot_plans/completed/` only by 
 task's status and verification gate, rebasing destination-sensitive external links, updating
 incoming links to the old location, and verifying affected links after the move. Legacy plans stay
 in their existing locations; neither role changes roadmap status.
+
+Before a task is marked `done`, the implementer performs a directly related documentation audit.
+README/package README, report/export guides, architecture/ADR, schema/data-dictionary,
+accounting-rule, and roadmap surfaces must be updated when behavior or assumptions changed, or
+explicitly reported as unaffected. The audit repeats across the final plan before completion.
