@@ -35,6 +35,7 @@ export function ReportsScreen(): React.JSX.Element {
   const { repository, workspaceId, refreshToken } = useFinance();
   const { theme } = useTheme();
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [selectedKind, setSelectedKind] = useState<ReportKind>("CASH_FLOW");
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const [appliedFilters, setAppliedFilters] = useState<AppliedReportFilters>({
@@ -48,6 +49,10 @@ export function ReportsScreen(): React.JSX.Element {
   const [exportPhase, setExportPhase] = useState<"idle" | "generating" | "writing" | "sharing">("idle");
   const [exportMessage, setExportMessage] = useState("");
   const [exportError, setExportError] = useState("");
+  const [exportRetry, setExportRetry] = useState<{
+    report: ReportView;
+    format: ReportExportFormat;
+  } | null>(null);
   const exportAttempt = useRef(0);
   const load = useCallback(
     () => {
@@ -95,6 +100,7 @@ export function ReportsScreen(): React.JSX.Element {
   ): Promise<void> => {
     if (Platform.OS === "web") {
       setExportError("Exports are supported on Android and iOS only.");
+      setExportRetry(null);
       return;
     }
     const attempt = exportAttempt.current + 1;
@@ -102,6 +108,7 @@ export function ReportsScreen(): React.JSX.Element {
     setExportPhase("generating");
     setExportMessage("");
     setExportError("");
+    setExportRetry({ report, format });
     let stage: "font" | "generate" | "write" | "share" = "generate";
     try {
       let fontBytes: Uint8Array | undefined;
@@ -174,12 +181,14 @@ export function ReportsScreen(): React.JSX.Element {
       setExportMessage(
         `${format.toUpperCase()} export is ready. Confirm that you saved or shared the file.`,
       );
+      setExportRetry(null);
     } catch (cause) {
       if (exportAttempt.current !== attempt) return;
       setExportPhase("idle");
       if (cause instanceof ExportError) {
         if (cause.code === "EXPORT_SHARE_CANCELLED") {
           setExportMessage("Sharing cancelled. The temporary export remains in app cache.");
+          setExportRetry(null);
           return;
         }
         if (cause.code === "EXPORT_FONT_MISSING" && stage === "font") {
@@ -212,6 +221,7 @@ export function ReportsScreen(): React.JSX.Element {
     setExportPhase("idle");
     setExportMessage("Export cancelled.");
     setExportError("");
+    setExportRetry(null);
   }, []);
   let customRangeError = "";
   if (draftFilters.date.preset === "CUSTOM") {
@@ -237,9 +247,17 @@ export function ReportsScreen(): React.JSX.Element {
   };
   const periodLabel = reportPeriodLabel(appliedFilters.date);
   const activeFilterSummary = reportFilterSummary(appliedFilters, options);
+  const activeFilterCount = reportActiveFilterCount(appliedFilters);
   const selectedName = REPORT_OPTIONS.find((option) => option.kind === selectedKind)?.label
     ?? "Report";
-  const selectedReport = data?.find((report) => report.kind === selectedKind) ?? data?.[0];
+  const selectedReport = data?.find((report) => report.kind === selectedKind);
+  const reportOutputAvailable = !loading
+    && !error
+    && selectedReport?.status === "available";
+  const exportAvailable = reportOutputAvailable
+    && !selectedReport.empty
+    && selectedReport.rows.length > 0
+    && Platform.OS !== "web";
   return (
     <Screen padded={false}>
       <ScrollView
@@ -251,39 +269,68 @@ export function ReportsScreen(): React.JSX.Element {
       >
         <WorkspaceHeader title="Reports" />
         <HeroSurface accessibilityLabel={`${selectedName} report`}>
-          <AppText variant="caption" color={theme.colors.muted}>Selected report · {periodLabel}</AppText>
-          <AppText variant="heading">{selectedName}</AppText>
-          {selectedReport?.status === "available" && selectedReport.highlights[0] ? (
-            <AppText variant="heading">{selectedReport.highlights[0]}</AppText>
-          ) : null}
-          <AppText variant="caption" color={theme.colors.muted}>{activeFilterSummary}</AppText>
-          <View style={{ alignItems: "flex-start", marginTop: theme.spacing.sm }}>
+          <AppText variant="caption" color={theme.colors.muted}>
+            Active period · {periodLabel}
+          </AppText>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: theme.spacing.md }}>
+            <View style={{ flex: 1, gap: theme.spacing.sm }}>
+              <AppText variant="heading">{selectedName}</AppText>
+              {!loading && !error && selectedReport?.status === "available" && selectedReport.highlights[0] ? (
+                <AppText variant="heading">{selectedReport.highlights[0]}</AppText>
+              ) : null}
+            </View>
             <Button label="Filters" variant="secondary" onPress={openFilters} />
           </View>
+          <AppText variant="caption" color={theme.colors.muted}>
+            {activeFilterCount === 0 ? "No extra filters" : `${activeFilterCount} active filter${activeFilterCount === 1 ? "" : "s"}`}
+          </AppText>
+          <AppText variant="caption" color={theme.colors.muted}>{activeFilterSummary}</AppText>
         </HeroSurface>
         <LedgerGroup title="Quick reports">
           <View style={{ flexDirection: "row", flexWrap: "wrap", padding: theme.spacing.sm, gap: theme.spacing.sm }}>
             {QUICK_REPORT_OPTIONS.map((option) => (
-              <Choice
-                key={option.kind}
-                label={option.label}
-                selected={selectedKind === option.kind}
-                onPress={() => setSelectedKind(option.kind)}
-              />
+              <View key={option.kind} style={{ flexBasis: "48%", flexGrow: 1 }}>
+                <Choice
+                  label={option.label}
+                  selected={selectedKind === option.kind}
+                  onPress={() => setSelectedKind(option.kind)}
+                />
+              </View>
             ))}
           </View>
         </LedgerGroup>
-        <LedgerGroup title="More reports">
-          <View style={{ flexDirection: "row", flexWrap: "wrap", padding: theme.spacing.sm, gap: theme.spacing.sm }}>
-            {MORE_REPORT_OPTIONS.map((option) => (
-              <Choice
-                key={option.kind}
-                label={option.label}
-                selected={selectedKind === option.kind}
-                onPress={() => setSelectedKind(option.kind)}
-              />
-            ))}
-          </View>
+        <LedgerGroup
+          title="More reports"
+          action={
+            <Button
+              label={advancedOpen ? "Hide advanced reports" : "Show advanced reports"}
+              variant="secondary"
+              onPress={() => setAdvancedOpen((open) => !open)}
+            />
+          }
+        >
+          {advancedOpen ? (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", padding: theme.spacing.sm, gap: theme.spacing.sm }}>
+              {MORE_REPORT_OPTIONS.map((option) => (
+                <View key={option.kind} style={{ flexBasis: "48%", flexGrow: 1 }}>
+                  <Choice
+                    label={option.label}
+                    selected={selectedKind === option.kind}
+                    onPress={() => {
+                      setSelectedKind(option.kind);
+                      setAdvancedOpen(false);
+                    }}
+                  />
+                </View>
+              ))}
+            </View>
+          ) : (
+            <View style={{ padding: theme.spacing.sm }}>
+              <AppText variant="caption" color={theme.colors.muted}>
+                Advanced reports are available on demand.
+              </AppText>
+            </View>
+          )}
         </LedgerGroup>
         {loading ? <ActivityIndicator /> : null}
         {error ? (
@@ -313,19 +360,19 @@ export function ReportsScreen(): React.JSX.Element {
           <EmptyState title="Export" description={exportMessage} />
         ) : null}
         {exportError ? (
-          <EmptyState title="Export failed" description={exportError} />
-        ) : null}
-        {selectedReport ? (
-          <LedgerGroup
-            title={selectedReport.name}
-            description={selectedReport.description}
+          <EmptyState
+            title="Export failed"
+            description={exportError}
             action={
-              <AppText variant="caption">
-                {selectedReport.status === "available" ? "Ready" : "No linked data"}
-              </AppText>
+              exportRetry
+                ? <Button label="Retry export" variant="secondary" onPress={() => void exportReport(exportRetry.report, exportRetry.format)} />
+                : undefined
             }
-          >
-            {selectedReport.status === "available" ? (
+          />
+        ) : null}
+        {!loading && !error && selectedReport ? (
+          <Card>
+            {selectedReport.status === "available" && !selectedReport.empty ? (
               <Button
                 label={
                   expanded === selectedReport.id
@@ -337,36 +384,55 @@ export function ReportsScreen(): React.JSX.Element {
                   setExpanded(expanded === selectedReport.id ? null : selectedReport.id)
                 }
               />
-            ) : (
-              <AppText variant="caption">
-                No posted data is available for this report in the selected
-                workspace.
+            ) : null}
+            {selectedReport.status === "requires-data" ? (
+              <AppText variant="caption" color={theme.colors.muted}>
+                No posted data is available for this report in the selected workspace.
               </AppText>
-            )}
+            ) : null}
+            {selectedReport.status === "available" && selectedReport.empty ? (
+              <AppText variant="caption" color={theme.colors.muted}>
+                No posted data matches these report filters.
+              </AppText>
+            ) : null}
             <View style={{ paddingHorizontal: theme.spacing.sm, paddingBottom: theme.spacing.sm, gap: theme.spacing.sm }}>
-              <Row>
-                <Button
-                  label="Export XLSX"
-                  variant="secondary"
-                  disabled={exportPhase !== "idle" || Platform.OS === "web"}
-                  onPress={() => void exportReport(selectedReport, "xlsx")}
-                />
-                <Button
-                  label="Export PDF"
-                  variant="secondary"
-                  disabled={exportPhase !== "idle" || Platform.OS === "web"}
-                  onPress={() => void exportReport(selectedReport, "pdf")}
-                />
-              </Row>
-              {Platform.OS === "web" ? (
+              {exportAvailable ? (
+                <Row>
+                  <Button
+                    label="Export XLSX"
+                    variant="secondary"
+                    disabled={exportPhase !== "idle"}
+                    onPress={() => void exportReport(selectedReport, "xlsx")}
+                  />
+                  <Button
+                    label="Export PDF"
+                    variant="secondary"
+                    disabled={exportPhase !== "idle"}
+                    onPress={() => void exportReport(selectedReport, "pdf")}
+                  />
+                </Row>
+              ) : null}
+              {Platform.OS === "web" && selectedReport.status === "available" && !selectedReport.empty
+                && selectedReport.rows.length > 0 ? (
                 <AppText variant="caption">
                   XLSX and PDF exports are unavailable on web. Use Android or iOS.
+                </AppText>
+              ) : null}
+              {selectedReport.status === "available"
+                && (selectedReport.empty || selectedReport.rows.length === 0) ? (
+                  <AppText variant="caption" color={theme.colors.muted}>
+                    Export is unavailable because this report has no data to export.
+                  </AppText>
+              ) : null}
+              {selectedReport.status === "requires-data" ? (
+                <AppText variant="caption" color={theme.colors.muted}>
+                  Export is unavailable until the report has linked data.
                 </AppText>
               ) : null}
             </View>
             {expanded === selectedReport.id ? (
               <View>
-                {selectedReport.highlights.map((highlight) => (
+                {selectedReport.highlights.slice(1).map((highlight) => (
                   <LedgerRow key={highlight}>
                     <AppText>{highlight}</AppText>
                   </LedgerRow>
@@ -397,7 +463,7 @@ export function ReportsScreen(): React.JSX.Element {
                 ) : null}
               </View>
             ) : null}
-          </LedgerGroup>
+          </Card>
         ) : null}
       </ScrollView>
       <Modal
@@ -477,20 +543,40 @@ export function ReportsScreen(): React.JSX.Element {
               />
             ) : null}
             {options ? (
-              <FilterChoices
-                label="Categories"
-                choices={[
-                  { label: "All categories", selected: draftFilters.categoryIds.length === 0, onPress: () => setDraftFilters((current) => ({ ...current, categoryIds: [] })) },
-                  ...[...options.incomeCategories, ...options.expenseCategories].map((category) => ({
-                    label: category.name,
-                    selected: draftFilters.categoryIds.includes(category.id),
-                    onPress: () => setDraftFilters((current) => ({
-                      ...current,
-                      categoryIds: toggleFilterValue(current.categoryIds, category.id),
-                    })),
-                  })),
-                ]}
-              />
+              <View style={{ marginTop: theme.spacing.sm, gap: theme.spacing.sm }}>
+                <AppText variant="caption">Categories</AppText>
+                <Choice
+                  label="All categories"
+                  selected={draftFilters.categoryIds.length === 0}
+                  onPress={() => setDraftFilters((current) => ({ ...current, categoryIds: [] }))}
+                />
+                {options.incomeCategories.length > 0 ? (
+                  <FilterChoices
+                    label="Income categories"
+                    choices={options.incomeCategories.map((category) => ({
+                      label: category.name,
+                      selected: draftFilters.categoryIds.includes(category.id),
+                      onPress: () => setDraftFilters((current) => ({
+                        ...current,
+                        categoryIds: toggleFilterValue(current.categoryIds, category.id),
+                      })),
+                    }))}
+                  />
+                ) : null}
+                {options.expenseCategories.length > 0 ? (
+                  <FilterChoices
+                    label="Expense categories"
+                    choices={options.expenseCategories.map((category) => ({
+                      label: category.name,
+                      selected: draftFilters.categoryIds.includes(category.id),
+                      onPress: () => setDraftFilters((current) => ({
+                        ...current,
+                        categoryIds: toggleFilterValue(current.categoryIds, category.id),
+                      })),
+                    }))}
+                  />
+                ) : null}
+              </View>
             ) : null}
             {paymentModes ? (
               <FilterChoices
@@ -548,18 +634,18 @@ const QUICK_REPORT_OPTIONS: readonly { kind: ReportKind; label: string }[] = [
   { kind: "CATEGORY", label: "Category spending" },
   { kind: "ACCOUNT_BALANCE", label: "Account balances" },
   { kind: "CREDIT_CARD_OUTSTANDING", label: "Card outstanding" },
-  { kind: "NET_WORTH", label: "Net worth" },
-  { kind: "MONTHLY_COMPARISON", label: "Monthly comparison" },
 ];
 
 const MORE_REPORT_OPTIONS: readonly { kind: ReportKind; label: string }[] = [
   { kind: "INCOME", label: "Income" },
   { kind: "EXPENSES", label: "Expenses" },
+  { kind: "MONTHLY_COMPARISON", label: "Monthly comparison" },
+  { kind: "YEARLY_COMPARISON", label: "Yearly comparison" },
   { kind: "ACCOUNT_ACTIVITY", label: "Account activity" },
   { kind: "PAYMENT_MODE", label: "Payment modes" },
   { kind: "BUDGET_VS_ACTUAL", label: "Budget vs actual" },
+  { kind: "NET_WORTH", label: "Net worth" },
   { kind: "CURRENCY_EXPOSURE", label: "Currency exposure" },
-  { kind: "YEARLY_COMPARISON", label: "Yearly comparison" },
 ];
 
 const REPORT_OPTIONS = [...QUICK_REPORT_OPTIONS, ...MORE_REPORT_OPTIONS];
@@ -581,6 +667,15 @@ function reportPeriodLabel(date: ReportDateFilter): string {
   return `${date.from} – ${date.through}`;
 }
 
+function reportActiveFilterCount(filters: AppliedReportFilters): number {
+  return [
+    filters.accountIds.length > 0,
+    filters.categoryIds.length > 0,
+    filters.paymentModeIds.length > 0,
+    filters.refundPolicy !== "ORIGINAL_DATE",
+  ].filter(Boolean).length;
+}
+
 function reportFilterSummary(
   filters: AppliedReportFilters,
   options: EntryOptions | null | undefined,
@@ -593,7 +688,7 @@ function reportFilterSummary(
     : options?.incomeCategories.concat(options.expenseCategories).filter((item) => filters.categoryIds.includes(item.id)).map((item) => item.name).join(", ") ?? `${filters.categoryIds.length} categories`;
   const paymentLabel = filters.paymentModeIds.length === 0
     ? "All payment modes"
-    : `${filters.paymentModeIds.length} payment modes`;
+    : options?.paymentModes.filter((item) => filters.paymentModeIds.includes(item.id)).map((item) => item.name).join(", ") ?? `${filters.paymentModeIds.length} payment modes`;
   const refundLabel = filters.refundPolicy === "ORIGINAL_DATE"
     ? "Refunds by original date"
     : "Refunds by refund date";
