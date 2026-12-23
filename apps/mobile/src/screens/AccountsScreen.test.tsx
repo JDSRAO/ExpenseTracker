@@ -528,6 +528,20 @@ describe("AccountsScreen lifecycle", () => {
     ).toBe(true);
   });
 
+  it("navigates to reconciliation from an active account", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<AccountsScreen />);
+      await Promise.resolve();
+    });
+
+    act(() =>
+      pressByLabel(renderer!, "Reconcile Everyday account"),
+    );
+    expect(mocks.navigate).toHaveBeenCalledWith("Reconciliation", {
+      accountId: "account-1",
+    });
+  });
+
   it("navigates to card statements for a credit-card liability account", async () => {
     mocks.repository.accounts.mockResolvedValue([
       {

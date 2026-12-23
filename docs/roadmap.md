@@ -1,6 +1,6 @@
 # MVP roadmap and implementation status
 
-**Live status:** 17 completed / 13 planned
+**Live status:** 18 completed / 12 planned
 
 This is the canonical MVP roadmap and implementation-status index. Update it whenever a plan moves
 between `planned`, `in progress`, `completed`, or `archived`, and whenever an implemented feature
@@ -97,6 +97,7 @@ its plan document and archive status say so.
 | Foundation | Account management | Completed | None | [plan](copilot_plans/completed/account-management/plan.md) |
 | Foundation | Category management | Completed | None | [plan](copilot_plans/completed/category-management/plan.md) |
 | Foundation | Payment-mode management | Completed | None | [plan](copilot_plans/completed/payment-mode-management/plan.md) |
+| Foundation | Bottom navigation density | Completed | [Planning and overview layout](copilot_plans/completed/planning-layout-overview-reports/plan.md) | [plan](copilot_plans/completed/bottom-navigation-density/plan.md) |
 | Foundation | Durable local sync queue | Completed | None; retain the no-network adapter | [plan](copilot_plans/completed/durable-local-sync-queue/plan.md) |
 | Foundation | Mobile E2E coverage | Planned | Tooling decision; journeys follow implemented workflows | [plan](copilot_plans/new/mobile-e2e-coverage/plan.md) |
 | Foundation | Performance and scalability | Planned | Approved measurable workload targets | [plan](copilot_plans/new/performance-scalability/plan.md) |

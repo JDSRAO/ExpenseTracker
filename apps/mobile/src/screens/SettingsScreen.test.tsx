@@ -275,6 +275,26 @@ afterEach(() => {
 });
 
 describe("Settings backup and restore", () => {
+  it("keeps lower-frequency routes reachable from Settings", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<SettingsScreen />);
+    });
+
+    const cases = [
+      ["Manage categories", "Categories"],
+      ["Manage payment modes", "PaymentModes"],
+      ["Manage recurring transactions", "RecurringTransactions"],
+      ["Import transactions from CSV", "GuidedCsvImport"],
+    ] as const;
+
+    for (const [label, route] of cases) {
+      await act(async () => {
+        pressByLabel(renderer!, label);
+      });
+      expect(mocks.navigate).toHaveBeenCalledWith(route);
+    }
+  });
+
   it("creates an explicitly unencrypted JSON backup and opens the share sheet", async () => {
     await act(async () => {
       renderer = TestRenderer.create(<SettingsScreen />);

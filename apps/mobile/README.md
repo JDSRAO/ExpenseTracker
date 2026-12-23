@@ -40,7 +40,7 @@ current local calendar month and supports the previous month and custom
 inclusive local-date ranges. It presents ledger-derived available budget,
 income, spending, monthly movement, budget health, card outstanding, and recent
 transactions. A shared floating add-transaction action opens Fast Entry without
-changing the six-tab bottom navigation.
+changing the five-tab bottom navigation.
 
 Reports lead with quick report categories and keep date, account, category,
 payment-mode, and refund-policy filters in an explicit staged filter sheet.

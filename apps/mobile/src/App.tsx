@@ -31,7 +31,7 @@ import { FinanceProvider, useFinance } from "./state/FinanceProvider";
 const Tab = createBottomTabNavigator<TabsParamList>();
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
-function Tabs(): React.JSX.Element {
+export function Tabs(): React.JSX.Element {
   const { theme } = useTheme();
   return (
     <Tab.Navigator
@@ -43,13 +43,28 @@ function Tabs(): React.JSX.Element {
           backgroundColor: theme.colors.surface,
           borderTopColor: "transparent",
           borderTopWidth: 0,
-          minHeight: 64,
-          paddingBottom: 8,
-          paddingTop: 8,
+          minHeight: 72,
+          paddingBottom: 6,
+          paddingTop: 6,
         },
-        tabBarLabelStyle: { fontSize: 11, fontWeight: "600" },
-        tabBarItemStyle: { minWidth: 0 },
+        tabBarLabelStyle: { fontSize: 12, fontWeight: "600" },
+        tabBarItemStyle: { minWidth: 0, paddingHorizontal: 2 },
         tabBarAccessibilityLabel: "Primary navigation",
+        tabBarLabel: ({ focused, children, color }) => (
+          <Text
+            accessibilityRole="text"
+            numberOfLines={2}
+            style={{
+              color,
+              fontSize: 12,
+              fontWeight: focused ? "800" : "600",
+              textAlign: "center",
+              textDecorationLine: focused ? "underline" : "none",
+            }}
+          >
+            {children}
+          </Text>
+        ),
       }}
     >
       <Tab.Screen
@@ -57,8 +72,8 @@ function Tabs(): React.JSX.Element {
         component={DashboardScreen}
         options={{
           tabBarLabel: "Overview",
-          tabBarIcon: ({ color, size }) => (
-            <MaterialCommunityIcons name="view-dashboard-outline" size={size} color={color} />
+          tabBarIcon: ({ color, size, focused }) => (
+            <MaterialCommunityIcons name={focused ? "view-dashboard" : "view-dashboard-outline"} size={size} color={color} />
           ),
         }}
       />
@@ -98,20 +113,11 @@ function Tabs(): React.JSX.Element {
           ),
         }}
       />
-      <Tab.Screen
-        name="Settings"
-        component={SettingsScreen}
-        options={{
-          tabBarIcon: ({ color, size }) => (
-            <MaterialCommunityIcons name="cog-outline" size={size} color={color} />
-          ),
-        }}
-      />
     </Tab.Navigator>
   );
 }
 
-function AppNavigation(): React.JSX.Element {
+export function AppNavigation(): React.JSX.Element {
   const { theme } = useTheme();
   const { loading, error, retry } = useFinance();
   const navigationTheme = theme.dark
@@ -217,6 +223,11 @@ function AppNavigation(): React.JSX.Element {
           name="Tabs"
           component={Tabs}
           options={{ headerShown: false }}
+        />
+        <Stack.Screen
+          name="Settings"
+          component={SettingsScreen}
+          options={{ title: "Settings" }}
         />
         <Stack.Screen
           name="FastEntry"

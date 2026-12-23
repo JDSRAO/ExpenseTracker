@@ -1,0 +1,193 @@
+import React from "react";
+import TestRenderer, { act } from "react-test-renderer";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { WorkspaceHeader } from "./WorkspaceHeader";
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const mocks = vi.hoisted(() => ({
+  navigate: vi.fn(),
+  selectWorkspace: vi.fn(),
+  createWorkspace: vi.fn(),
+}));
+
+vi.mock("react-native", () => ({
+  Modal: "Modal",
+  PixelRatio: { getFontScale: () => 1 },
+  Pressable: "Pressable",
+  ScrollView: "ScrollView",
+  useWindowDimensions: () => ({ width: 390, height: 844 }),
+  View: "View",
+}));
+
+vi.mock("react-native-safe-area-context", () => ({
+  SafeAreaView: "SafeAreaView",
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 34, left: 0 }),
+}));
+
+vi.mock("@expo/vector-icons", () => ({
+  MaterialCommunityIcons: "MaterialCommunityIcons",
+}));
+
+vi.mock("@react-navigation/native", () => ({
+  useNavigation: () => ({
+    navigate: mocks.navigate,
+  }),
+}));
+
+vi.mock("@expense/ui", async () => {
+  const ReactModule = await import("react");
+  const Native = await import("react-native");
+  return {
+    AppText: ({
+      children,
+      ...props
+    }: {
+      children?: React.ReactNode;
+      accessibilityRole?: string;
+      variant?: string;
+      color?: string;
+    }) => ReactModule.createElement(Native.View, props, children),
+    Button: ({
+      label,
+      accessibilityLabel,
+      onPress,
+    }: {
+      label: string;
+      accessibilityLabel?: string;
+      onPress: () => void;
+    }) =>
+      ReactModule.createElement(
+        Native.Pressable,
+        {
+          accessibilityRole: "button",
+          accessibilityLabel: accessibilityLabel ?? label,
+          onPress,
+        },
+        ReactModule.createElement(Native.View, null, label),
+      ),
+    Card: ({ children }: { children?: React.ReactNode }) =>
+      ReactModule.createElement(Native.View, null, children),
+    Field: () => ReactModule.createElement(Native.View),
+    Row: ({ children }: { children?: React.ReactNode }) =>
+      ReactModule.createElement(Native.View, null, children),
+    useTheme: () => ({
+      theme: {
+        dark: false,
+        spacing: { sm: 8, md: 12, lg: 20 },
+        radius: { pill: 999 },
+        colors: {
+          surfaceStrong: "#EEEEEE",
+          surface: "#FFFFFF",
+          text: "#111111",
+          muted: "#666666",
+          primary: "#246BFD",
+          onPrimary: "#FFFFFF",
+          border: "#CCCCCC",
+          background: "#F5F5F5",
+        },
+      },
+    }),
+  };
+});
+
+vi.mock("../state/FinanceProvider", () => ({
+  useFinance: () => ({
+    workspace: { id: "personal", name: "Personal", currency: "INR" },
+    workspaces: [{ id: "personal", name: "Personal", currency: "INR" }],
+    selectWorkspace: mocks.selectWorkspace,
+    createWorkspace: mocks.createWorkspace,
+  }),
+}));
+
+let renderer: TestRenderer.ReactTestRenderer | undefined;
+
+afterEach(() => {
+  if (renderer) {
+    act(() => renderer?.unmount());
+    renderer = undefined;
+  }
+  vi.clearAllMocks();
+});
+
+describe("WorkspaceHeader Settings entry", () => {
+  it("opens the workspace menu and exposes an accessible Settings entry", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<WorkspaceHeader title="Overview" />);
+    });
+
+    const headerControl = renderer!.root
+      .findAll((item) => String(item.type) === "Pressable")
+      .find((item) =>
+        item.props.accessibilityLabel?.startsWith("Switch workspace."),
+      );
+    expect(headerControl?.props.accessibilityRole).toBe("button");
+
+    await act(async () => {
+      headerControl?.props.onPress();
+    });
+
+    const modal = renderer!.root.findByProps({
+      visible: true,
+      presentationStyle: "pageSheet",
+    });
+    expect(modal.props.onRequestClose).toBeTypeOf("function");
+
+    const settings = renderer!.root
+      .findAll((item) => String(item.type) === "Pressable")
+      .find((item) => item.props.accessibilityLabel === "Open Settings");
+    expect(settings?.props.accessibilityRole).toBe("button");
+  });
+
+  it("closes the menu before navigating to root-stack Settings", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<WorkspaceHeader title="Accounts" />);
+    });
+    await act(async () => {
+      renderer!.root
+        .findAll((item) => String(item.type) === "Pressable")[0]
+        ?.props.onPress();
+    });
+
+    await act(async () => {
+      const settings = renderer!.root
+        .findAll((item) => String(item.type) === "Pressable")
+        .find((item) => item.props.accessibilityLabel === "Open Settings");
+      settings?.props.onPress();
+    });
+
+    expect(mocks.navigate).toHaveBeenCalledWith("Settings");
+    expect(renderer!.root.findAllByProps({ visible: false })).not.toHaveLength(0);
+  });
+
+  it("cancels the menu through its close control and onRequestClose", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<WorkspaceHeader title="Reports" />);
+    });
+    await act(async () => {
+      renderer!.root
+        .findAll((item) => String(item.type) === "Pressable")[0]
+        ?.props.onPress();
+    });
+
+    await act(async () => {
+      renderer!.root.findAll((item) =>
+        item.props.accessibilityLabel === "Close",
+      )[0]?.props.onPress();
+    });
+    expect(renderer!.root.findAllByProps({ visible: false })).not.toHaveLength(0);
+
+    await act(async () => {
+      renderer!.root
+        .findAll((item) => String(item.type) === "Pressable")[0]
+        ?.props.onPress();
+    });
+    await act(async () => {
+      renderer!.root.findByProps({
+        visible: true,
+        presentationStyle: "pageSheet",
+      }).props.onRequestClose();
+    });
+    expect(renderer!.root.findAllByProps({ visible: false })).not.toHaveLength(0);
+  });
+});
