@@ -1,5 +1,6 @@
 import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
+import { Platform } from "react-native";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ReportsScreen } from "./ReportsScreen";
 
@@ -146,8 +147,18 @@ vi.mock("@expense/ui", async () => {
         ReactModule.createElement(Native.TextInput, { value, onChangeText, accessibilityLabel: label }),
         error ? ReactModule.createElement(Native.Text, null, error) : null,
       ),
-    EmptyState: ({ title, description }: { title: string; description?: string }) =>
-      ReactModule.createElement(Native.View, null, title, description),
+    EmptyState: ({ title, description, action }: {
+      title: string;
+      description?: string;
+      action?: React.ReactNode;
+    }) =>
+      ReactModule.createElement(
+        Native.View,
+        null,
+        ReactModule.createElement(Native.Text, null, title),
+        description ? ReactModule.createElement(Native.Text, null, description) : null,
+        action,
+      ),
     Row: ({ children }: { children?: React.ReactNode }) =>
       ReactModule.createElement(Native.View, null, children),
     Screen: ({ children }: { children?: React.ReactNode }) =>
@@ -177,78 +188,60 @@ vi.mock("../components/WorkspaceHeader", async () => {
 });
 
 vi.mock("../hooks/useRepositoryData", async () => {
+  const ReactModule = await import("react");
   return {
     useRepositoryData: (load: () => Promise<unknown>) => {
-      const source = load.toString();
-      if (source.includes("entryOptions")) {
-        void load();
-        return {
-          data: {
-            accounts: [{ id: "account-1", name: "Bank" }],
-            incomeCategories: [{ id: "income-1", name: "Salary" }],
-            expenseCategories: [{ id: "expense-1", name: "Food" }],
-            paymentModes: [{ id: "bank", name: "Bank transfer" }],
-          },
-          loading: false,
-          error: null,
-        };
-      }
-      if (source.includes("paymentModes")) {
-        void load();
-        return {
-          data: [{ id: "bank", name: "Bank transfer" }],
-          loading: false,
-          error: null,
-        };
-      }
-      void load();
+      const [state, setState] = ReactModule.useState<{
+        data: unknown;
+        loading: boolean;
+        error: string;
+      }>({ data: null, loading: true, error: "" });
+      ReactModule.useEffect(() => {
+        let active = true;
+        setState((current) => ({ ...current, loading: true, error: "" }));
+        void load()
+          .then((data) => {
+            if (active) setState({ data, loading: false, error: "" });
+          })
+          .catch((cause) => {
+            if (active) setState({
+              data: null,
+              loading: false,
+              error: cause instanceof Error ? cause.message : "The local data could not be loaded.",
+            });
+          });
+        return () => { active = false; };
+      }, [load]);
       return {
-        data: [{
-          id: "cash-flow",
-          kind: "CASH_FLOW",
-          name: "Cash flow",
-          description: "Ledger-derived income, expenses, and net cash flow.",
-          status: "available",
-          highlights: ["income: $50.00", "expenses: $12.50", "net cash flow: $37.50"],
-          parameters: {
-            workspaceId: "workspace-1",
-            kind: "CASH_FLOW",
-            dateRange: { preset: "ALL_TIME" },
-            reportingCurrency: "USD",
-            refundPolicy: "ORIGINAL_DATE",
-          },
-          generatedAt: "2026-12-23T10:00:00.000Z",
-          filterSummary: "all dates · USD",
-          summary: {},
-          rows: [{
-            key: "income",
-            label: "Income",
-            amount: {
-              originals: [],
-              converted: { amountMinor: 5000, currency: "USD", scale: 2 },
-            },
-            sourceEntryIds: ["entry-1"],
-          }],
-          empty: false,
-          schemaVersion: 1,
-        }],
-        loading: false,
-        error: null,
+        ...state,
+        retry: () => {
+          setState((current) => ({ ...current, loading: true, error: "" }));
+          void load()
+            .then((data) => setState({ data, loading: false, error: "" }))
+            .catch((cause) => setState({
+              data: null,
+              loading: false,
+              error: cause instanceof Error ? cause.message : "The local data could not be loaded.",
+            }));
+        },
       };
     },
   };
 });
 
 vi.mock("../state/FinanceProvider", () => ({
-  useFinance: () => ({
-    repository: {
+  useFinance: (() => {
+    const repository = {
       reports: mocks.reports,
       entryOptions: mocks.entryOptions,
       paymentModes: mocks.paymentModes,
-    },
-    workspaceId: "workspace-1",
-    refreshToken: 1,
-  }),
+    };
+    return () => ({
+      repository,
+      workspaceId: "workspace-1",
+      refreshToken: 1,
+    });
+  })(),
 }));
 
 let renderer: TestRenderer.ReactTestRenderer | undefined;
@@ -266,6 +259,7 @@ function renderedText(root: TestRenderer.ReactTestRenderer): string {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  Object.assign(Platform, { OS: "android" });
   mocks.readFontBase64.mockResolvedValue("");
   mocks.shareAsync.mockResolvedValue(undefined);
   mocks.exportReportEnvelope.mockResolvedValue({
@@ -325,7 +319,50 @@ afterEach(() => {
 });
 
 describe("ReportsScreen", () => {
-  it("renders all six quick report categories", async () => {
+  it("leads with one selected report title and its primary summary", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<ReportsScreen />);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    const text = renderedText(renderer as TestRenderer.ReactTestRenderer);
+    expect(text).toContain("Cash flow");
+    expect(text).toContain("income: $50.00");
+  });
+
+  it("hides export controls when the selected report has no data", async () => {
+    mocks.reports.mockResolvedValueOnce([{
+      id: "cash-flow",
+      kind: "CASH_FLOW",
+      name: "Cash flow",
+      description: "Ledger-derived income, expenses, and net cash flow.",
+      status: "available",
+      highlights: [],
+      parameters: {
+        workspaceId: "workspace-1",
+        kind: "CASH_FLOW",
+        dateRange: { preset: "ALL_TIME" },
+        reportingCurrency: "USD",
+        refundPolicy: "ORIGINAL_DATE",
+      },
+      generatedAt: "2026-12-23T10:00:00.000Z",
+      filterSummary: "all dates · USD",
+      summary: {},
+      rows: [],
+      empty: true,
+      schemaVersion: 1,
+    }]);
+    await act(async () => {
+      renderer = TestRenderer.create(<ReportsScreen />);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const text = renderedText(renderer as TestRenderer.ReactTestRenderer);
+    expect(text).toContain("No posted data matches these report filters.");
+    expect(text).toContain("Export is unavailable because this report has no data to export.");
+    expect((renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Export XLSX")).toHaveLength(0);
+  });
+
+  it("renders four quick reports and keeps advanced reports disclosed", async () => {
     await act(async () => {
       renderer = TestRenderer.create(<ReportsScreen />);
       await new Promise((resolve) => setTimeout(resolve, 10));
@@ -335,8 +372,26 @@ describe("ReportsScreen", () => {
     expect(text).toContain("Category spending");
     expect(text).toContain("Account balances");
     expect(text).toContain("Card outstanding");
-    expect(text).toContain("Net worth");
+    expect(text).toContain("Show advanced reports");
+    expect(text).not.toContain("Yearly comparison");
+  });
+
+  it("discloses advanced reports while keeping them selectable", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<ReportsScreen />);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    const more = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Show advanced reports")
+      .find((item) => String(item.type) === "Pressable");
+    await act(async () => { more?.props.onPress(); });
+    const text = renderedText(renderer as TestRenderer.ReactTestRenderer);
+    expect(text).toContain("Income");
+    expect(text).toContain("Expenses");
     expect(text).toContain("Monthly comparison");
+    expect(text).toContain("Yearly comparison");
+    expect(text).toContain("Net worth");
+    expect(text).toContain("Currency exposure");
   });
 
   it("renders ledger report rows with filter context", async () => {
@@ -403,14 +458,32 @@ describe("ReportsScreen", () => {
       .findAll((item) => item.props.accessibilityLabel === "Refund date")
       .find((item) => String(item.type) === "Pressable");
     await act(async () => { refund?.props.onPress(); });
+    expect(renderedText(renderer as TestRenderer.ReactTestRenderer)).not.toContain("Refunds by refund date");
     const cancel = (renderer as TestRenderer.ReactTestRenderer).root
       .findAll((item) => item.props.accessibilityLabel === "Cancel")
       .find((item) => String(item.type) === "Pressable");
     await act(async () => { cancel?.props.onPress(); });
+    expect(renderedText(renderer as TestRenderer.ReactTestRenderer)).toContain("Refunds by original date");
     expect(mocks.reports).not.toHaveBeenCalledWith(
       "workspace-1",
       expect.objectContaining({ refundPolicy: "REFUND_DATE" }),
     );
+  });
+
+  it("groups income and expense categories in the filter sheet", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<ReportsScreen />);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    const filters = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Filters")
+      .find((item) => String(item.type) === "Pressable");
+    await act(async () => { filters?.props.onPress(); });
+    const text = renderedText(renderer as TestRenderer.ReactTestRenderer);
+    expect(text).toContain("Income categories");
+    expect(text).toContain("Expense categories");
+    expect(text).toContain("Salary");
+    expect(text).toContain("Food");
   });
 
   it("blocks invalid custom ranges", async () => {
@@ -468,6 +541,229 @@ describe("ReportsScreen", () => {
         mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       }),
     );
+  });
+
+  it("selects a quick report and sends its kind to the repository", async () => {
+    mocks.reports.mockResolvedValue([
+      {
+        id: "category",
+        kind: "CATEGORY",
+        name: "Category spending",
+        description: "Ledger-derived category spending.",
+        status: "available",
+        highlights: ["Food: $12.50"],
+        parameters: {
+          workspaceId: "workspace-1",
+          kind: "CATEGORY",
+          dateRange: { preset: "ALL_TIME" },
+          reportingCurrency: "USD",
+          refundPolicy: "ORIGINAL_DATE",
+        },
+        generatedAt: "2026-12-23T10:00:00.000Z",
+        filterSummary: "all dates · USD",
+        summary: {},
+        rows: [],
+        empty: false,
+        schemaVersion: 1,
+      },
+    ]);
+    await act(async () => {
+      renderer = TestRenderer.create(<ReportsScreen />);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    mocks.reports.mockClear();
+    const control = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Category spending")
+      .find((item) => String(item.type) === "Pressable");
+    await act(async () => {
+      control?.props.onPress();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(mocks.reports).toHaveBeenCalledWith(
+      "workspace-1",
+      expect.objectContaining({ kind: "CATEGORY" }),
+    );
+    expect(renderedText(renderer as TestRenderer.ReactTestRenderer)).toContain("Food: $12.50");
+  });
+
+  it("selects an advanced report from the disclosed More path", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<ReportsScreen />);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    const more = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Show advanced reports")
+      .find((item) => String(item.type) === "Pressable");
+    await act(async () => { more?.props.onPress(); });
+    mocks.reports.mockClear();
+    const netWorth = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Net worth")
+      .find((item) => String(item.type) === "Pressable");
+    await act(async () => {
+      netWorth?.props.onPress();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(mocks.reports).toHaveBeenCalledWith(
+      "workspace-1",
+      expect.objectContaining({ kind: "NET_WORTH" }),
+    );
+  });
+
+  it("applies draft filters and shows the active count and period summary", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<ReportsScreen />);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const filters = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Filters")
+      .find((item) => String(item.type) === "Pressable");
+    await act(async () => { filters?.props.onPress(); });
+    await act(async () => {
+      (renderer as TestRenderer.ReactTestRenderer).root
+        .findAll((item) => item.props.accessibilityLabel === "All time")
+        .find((item) => String(item.type) === "Pressable")?.props.onPress();
+    });
+    for (const label of ["Bank", "Food", "Bank transfer", "Refund date"]) {
+      await act(async () => {
+        (renderer as TestRenderer.ReactTestRenderer).root
+          .findAll((item) => item.props.accessibilityLabel === label)
+          .find((item) => String(item.type) === "Pressable")?.props.onPress();
+      });
+    }
+    mocks.reports.mockClear();
+    const apply = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Apply filters")
+      .find((item) => String(item.type) === "Pressable");
+    await act(async () => {
+      apply?.props.onPress();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const text = renderedText(renderer as TestRenderer.ReactTestRenderer);
+    expect(text).toContain("Active period · All time");
+    expect(text).toContain("4 active filters");
+    expect(text).toContain("Bank");
+    expect(text).toContain("Food");
+    expect(text).toContain("Bank transfer");
+    expect(text).toContain("Refunds by refund date");
+    expect(mocks.reports).toHaveBeenCalledWith(
+      "workspace-1",
+      expect.objectContaining({
+        dateRange: { preset: "ALL_TIME" },
+        accountIds: ["account-1"],
+        categoryIds: ["expense-1"],
+        paymentModeIds: ["bank"],
+        refundPolicy: "REFUND_DATE",
+      }),
+    );
+  });
+
+  it("shows unavailable and retry states for a report load failure", async () => {
+    mocks.reports.mockRejectedValue(new Error("Could not read report data"));
+    await act(async () => {
+      renderer = TestRenderer.create(<ReportsScreen />);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect((renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Try again").length).toBeGreaterThan(0);
+  });
+
+  it("shows the requires-data state for linked report availability", async () => {
+    mocks.reports.mockResolvedValue([{
+      id: "cash-flow",
+      kind: "CASH_FLOW",
+      name: "Cash flow",
+      description: "Ledger-derived income, expenses, and net cash flow.",
+      status: "requires-data",
+      highlights: [],
+      parameters: {
+        workspaceId: "workspace-1",
+        kind: "CASH_FLOW",
+        dateRange: { preset: "ALL_TIME" },
+        reportingCurrency: "USD",
+        refundPolicy: "ORIGINAL_DATE",
+      },
+      generatedAt: "2026-12-23T10:00:00.000Z",
+      filterSummary: "all dates · USD",
+      summary: {},
+      rows: [],
+      empty: false,
+      schemaVersion: 1,
+    }]);
+    await act(async () => {
+      renderer = TestRenderer.create(<ReportsScreen />);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const text = renderedText(renderer as TestRenderer.ReactTestRenderer);
+    expect(text).toContain("No posted data is available for this report in the selected workspace.");
+    expect(text).toContain("Export is unavailable until the report has linked data.");
+  });
+
+  it("shows export progress and allows cancellation", async () => {
+    let resolveExport!: (value: unknown) => void;
+    mocks.exportReportEnvelope.mockImplementationOnce(() => new Promise((resolve) => {
+      resolveExport = resolve;
+    }));
+    await act(async () => {
+      renderer = TestRenderer.create(<ReportsScreen />);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const control = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Export XLSX")
+      .find((item) => String(item.type) === "Pressable");
+    await act(async () => {
+      control?.props.onPress();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    expect(renderedText(renderer as TestRenderer.ReactTestRenderer)).toContain("Generating export…");
+    const cancel = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Cancel export")
+      .find((item) => String(item.type) === "Pressable");
+    await act(async () => {
+      cancel?.props.onPress();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    expect(renderedText(renderer as TestRenderer.ReactTestRenderer)).toContain("Export cancelled.");
+    await act(async () => {
+      resolveExport({
+        bytes: new Uint8Array([1]),
+        fileName: "report.xlsx",
+        mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        uti: "com.microsoft.Excel.xlsx",
+        formatVersion: 1,
+      });
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    expect(mocks.shareAsync).not.toHaveBeenCalled();
+  });
+
+  it("shows a visible share-cancellation result", async () => {
+    mocks.shareAsync.mockRejectedValue(new Error("Share sheet cancelled"));
+    await act(async () => {
+      renderer = TestRenderer.create(<ReportsScreen />);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const control = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Export XLSX")
+      .find((item) => String(item.type) === "Pressable");
+    await act(async () => {
+      control?.props.onPress();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(renderedText(renderer as TestRenderer.ReactTestRenderer)).toContain(
+      "Sharing cancelled. The temporary export remains in app cache.",
+    );
+  });
+
+  it("shows the web export constraint and hides export actions", async () => {
+    Object.assign(Platform, { OS: "web" });
+    await act(async () => {
+      renderer = TestRenderer.create(<ReportsScreen />);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const text = renderedText(renderer as TestRenderer.ReactTestRenderer);
+    expect(text).toContain("XLSX and PDF exports are unavailable on web. Use Android or iOS.");
+    expect((renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Export XLSX")).toHaveLength(0);
   });
 
   it("passes the selected refund policy to report generation", async () => {
