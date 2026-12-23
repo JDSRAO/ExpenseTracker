@@ -4,6 +4,12 @@ import type { TextInputProps } from "react-native";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RepeatDraft } from "../data/types";
 import { FastEntryScreen } from "./FastEntryScreen";
+import {
+  canEnterFastEntryReview,
+  canTransitionFastEntryStage,
+  validateEntryCapture,
+  validateFastEntryDetails,
+} from "./entryFormValidation";
 
 Object.assign(globalThis, {
   IS_REACT_ACT_ENVIRONMENT: true,
@@ -224,6 +230,10 @@ function setField(root: TestRenderer.ReactTestRenderer, label: string, value: st
   act(() => input.props.onChangeText?.(value));
 }
 
+function continueToDetails(root: TestRenderer.ReactTestRenderer): void {
+  pressByLabel(root, "Continue to details");
+}
+
 function textContent(root: TestRenderer.ReactTestRenderer): string {
   return root.root
     .findAll((node) => String(node.type) === "Text")
@@ -259,6 +269,456 @@ beforeEach(() => {
   });
 });
 
+describe("FastEntry staged state", () => {
+  it("starts with transaction choices and amount, and keeps details hidden", async () => {
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = renderScreen({
+        ...repeatDraft,
+        amountMinor: 1234,
+        scale: 2,
+      });
+    });
+
+    expect(textContent(renderer)).toContain("Choose a transaction type");
+    expect(
+      renderer.root.find(
+        (node) => node.props.accessibilityLabel === "Amount (INR)",
+      ).props.value,
+    ).toBe("12.34");
+    expect(textContent(renderer)).not.toContain("Description or merchant");
+    expect(textContent(renderer)).not.toContain("Receipts");
+  });
+
+  it("blocks Continue for a missing or invalid capture amount", async () => {
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = renderScreen({
+        ...repeatDraft,
+        amountMinor: 0,
+      });
+    });
+
+    setField(renderer, "Amount (INR)", "");
+    pressByLabel(renderer, "Continue to details");
+
+    expect(
+      renderer.root.find(
+        (node) => node.props.accessibilityLabel === "Amount (INR)",
+      ).props.error,
+    ).toBeDefined();
+    expect(textContent(renderer)).not.toContain("Description or merchant");
+
+    setField(renderer, "Amount (INR)", "12.345");
+    pressByLabel(renderer, "Continue to details");
+
+    expect(
+      renderer.root.find(
+        (node) => node.props.accessibilityLabel === "Amount (INR)",
+      ).props.error,
+    ).toContain("no more than 2 decimal places");
+    expect(textContent(renderer)).not.toContain("Description or merchant");
+  });
+
+  it("continues a common expense from exact capture to details", async () => {
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = renderScreen({
+        ...repeatDraft,
+        amountMinor: 1234,
+        scale: 2,
+      });
+    });
+
+    setField(renderer, "Amount (INR)", "12.34");
+    continueToDetails(renderer);
+
+    expect(
+      renderer.root.findAll(
+        (node) => node.props.accessibilityLabel === "Description or merchant",
+      ).length,
+    ).toBe(1);
+  });
+
+  it("shows type-relevant required fields and keeps secondary context grouped", async () => {
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = renderScreen({
+        ...repeatDraft,
+        amountMinor: 1234,
+        scale: 2,
+      });
+    });
+
+    pressByLabel(renderer, "Transfer");
+    continueToDetails(renderer);
+    expect(textContent(renderer)).toContain("Details for");
+    expect(textContent(renderer)).toContain("transfer");
+    expect(textContent(renderer)).toContain("Transfer details");
+    expect(textContent(renderer)).not.toContain("Payment mode");
+  });
+
+  it("shows card repayment funding fields instead of expense category controls", async () => {
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = renderScreen({
+        ...repeatDraft,
+        amountMinor: 1234,
+        scale: 2,
+      });
+    });
+
+    pressByLabel(renderer, "Card repayment");
+    continueToDetails(renderer);
+
+    expect(textContent(renderer)).toContain("Card details");
+    expect(textContent(renderer)).toContain("Payment account");
+    expect(textContent(renderer)).not.toContain("Expense category");
+  });
+
+  it("shows income details and card-purchase fields for their variants", async () => {
+    mocks.repository.entryOptions.mockResolvedValue({
+      accounts: [
+        { id: "cash", name: "Cash", active: true, classification: "ASSET", accountType: "CASH" },
+        { id: "card", name: "Travel card", active: true, classification: "LIABILITY", accountType: "CREDIT_CARD" },
+      ],
+      incomeCategories: [{ id: "salary", name: "Salary", active: true }],
+      expenseCategories: [{ id: "travel", name: "Travel", active: true }],
+      paymentModes: [{ id: "card-mode", name: "Card", active: true }],
+    });
+
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = renderScreen();
+    });
+    pressByLabel(renderer, "Income");
+    continueToDetails(renderer);
+    expect(textContent(renderer)).toContain("Details for");
+    expect(textContent(renderer)).toContain("income");
+    expect(textContent(renderer)).toContain("Salary");
+
+    pressByLabel(renderer, "Back to capture");
+    pressByLabel(renderer, "Card purchase");
+    continueToDetails(renderer);
+    expect(textContent(renderer)).toContain("Details for");
+    expect(textContent(renderer)).toContain("card purchase");
+    expect(textContent(renderer)).toContain("Credit card liability");
+    expect(textContent(renderer)).toContain("Expense category");
+  });
+
+  it("returns details validation to the first visual invalid field", async () => {
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = renderScreen({
+        ...repeatDraft,
+        amountMinor: 1234,
+        splitEnabled: false,
+        allocations: [],
+      });
+    });
+
+    continueToDetails(renderer);
+    setField(renderer, "Description or merchant", "");
+    pressByLabel(renderer, "Continue to review");
+
+    expect(
+      renderer.root.find(
+        (node) => node.props.accessibilityLabel === "Description or merchant",
+      ).props.error,
+    ).toBe("Description is required.");
+    expect(textContent(renderer)).toContain("Required transaction details");
+    expect(textContent(renderer)).toContain("Continue to review");
+  });
+
+  it("validates only the details relevant to the chosen type", () => {
+    const common = {
+      amount: "12.34",
+      currency: "INR",
+      scale: 2,
+      merchant: "Market",
+      date: "2026-12-22",
+      categoryId: "food",
+      accountId: "cash",
+      paymentModeId: "card-mode",
+      categories: [{ id: "food", name: "Food", active: true }],
+      accounts: [{ id: "cash", name: "Cash", active: true }],
+      paymentModes: [{ id: "card-mode", name: "Card", active: true }],
+      splitEnabled: false,
+      allocations: [],
+      cardAccountId: "",
+      transferSourceAccountId: "",
+      transferDestinationAccountId: "",
+      transferRate: "1",
+      destinationAmount: "",
+      feeAmount: "",
+      feeExpenseCategoryId: "",
+      expenseCategories: [{ id: "food", name: "Food", active: true }],
+    };
+
+    expect(
+      validateFastEntryDetails({ ...common, type: "expense" }).errors,
+    ).toEqual({});
+    expect(
+      validateFastEntryDetails({
+        ...common,
+        type: "card-purchase",
+        cardAccountId: "",
+      }).errors.cardAccount,
+    ).toBeDefined();
+  });
+
+  it("validates capture with exact money parsing before details", () => {
+    expect(
+      validateEntryCapture({
+        amount: "12.34",
+        currency: "INR",
+        scale: 2,
+      }),
+    ).toEqual({
+      errors: {},
+      amountMinor: 1234,
+    });
+    expect(
+      validateEntryCapture({
+        amount: "12.345",
+        currency: "INR",
+        scale: 2,
+      }).errors.amount,
+    ).toBeDefined();
+  });
+
+  it("blocks review until details validation passes", () => {
+    expect(
+      canTransitionFastEntryStage("details", "review", {
+        captureValid: true,
+        detailsValid: false,
+      }),
+    ).toBe(false);
+    expect(
+      canTransitionFastEntryStage("details", "review", {
+        captureValid: true,
+        detailsValid: true,
+      }),
+    ).toBe(true);
+  });
+
+  it("uses validation errors to keep review unreachable", () => {
+    expect(
+      canEnterFastEntryReview({
+        merchant: "Description is required.",
+      }),
+    ).toBe(false);
+    expect(canEnterFastEntryReview({})).toBe(true);
+  });
+
+  it("reviews the draft, preserves edits, and returns to details", async () => {
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = renderScreen({
+        ...repeatDraft,
+        amountMinor: 1234,
+        scale: 2,
+        splitEnabled: false,
+        allocations: [],
+      });
+    });
+
+    continueToDetails(renderer);
+    setField(renderer, "Description or merchant", "Corner Market");
+    pressByLabel(renderer, "Continue to review");
+
+    expect(textContent(renderer)).toContain("Review transaction");
+    expect(textContent(renderer)).toContain("₹12.34");
+    expect(textContent(renderer)).toContain("Corner Market");
+    expect(textContent(renderer)).toContain("balanced ledger entries together");
+
+    pressByLabel(renderer, "Edit details");
+    expect(
+      renderer.root.find(
+        (node) => node.props.accessibilityLabel === "Description or merchant",
+      ).props.value,
+    ).toBe("Corner Market");
+  });
+
+  it("keeps exact split allocations visible in details and review", async () => {
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = renderScreen({
+        ...repeatDraft,
+        amountMinor: 1234,
+        scale: 2,
+        splitEnabled: false,
+        allocations: [],
+      });
+    });
+
+    continueToDetails(renderer);
+    pressByLabel(renderer, "Split across categories");
+    setField(renderer, "Allocation 1 amount (INR)", "7.34");
+    pressByLabel(renderer, "Add allocation");
+    pressByLabel(renderer, "Choose Allocation 2 category: Food");
+    setField(renderer, "Allocation 2 amount (INR)", "5.00");
+
+    expect(textContent(renderer)).toContain("Fully allocated");
+    pressByLabel(renderer, "Continue to review");
+
+    expect(textContent(renderer)).toContain("Food:");
+    expect(textContent(renderer)).toContain("₹7.34");
+    expect(textContent(renderer)).toContain("₹5.00");
+  });
+
+  it("requires explicit cross-currency transfer fields and shows them in review", async () => {
+    mocks.repository.entryOptions.mockResolvedValue({
+      accounts: [
+        {
+          id: "inr-cash",
+          name: "INR Cash",
+          active: true,
+          classification: "ASSET",
+          accountType: "BANK",
+          currency: "INR",
+          scale: 2,
+        },
+        {
+          id: "usd-cash",
+          name: "USD Cash",
+          active: true,
+          classification: "ASSET",
+          accountType: "BANK",
+          currency: "USD",
+          scale: 2,
+        },
+      ],
+      incomeCategories: [],
+      expenseCategories: [{ id: "fees", name: "Bank fees", active: true }],
+      paymentModes: [],
+    });
+
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = renderScreen({
+        ...repeatDraft,
+        amountMinor: 10000,
+        scale: 2,
+      });
+    });
+
+    setField(renderer, "Amount (INR)", "100.00");
+    pressByLabel(renderer, "Transfer");
+    continueToDetails(renderer);
+
+    pressByLabel(renderer, "Choose Source account: INR Cash");
+    pressByLabel(renderer, "Choose Destination account: USD Cash");
+    setField(renderer, "Description or merchant", "International transfer");
+    setField(renderer, "Exchange rate (INR to USD)", "");
+    setField(renderer, "Destination amount (USD)", "");
+    pressByLabel(renderer, "Continue to review");
+
+    expect(textContent(renderer)).toContain("Enter an exact exchange rate");
+    expect(textContent(renderer)).toContain("destination amount");
+
+    setField(renderer, "Exchange rate (INR to USD)", "0.012");
+    setField(renderer, "Destination amount (USD)", "1.20");
+    setField(renderer, "Transfer fee (optional, INR)", "2.00");
+    pressByLabel(renderer, "Choose Fee expense category: Bank fees");
+    pressByLabel(renderer, "Continue to review");
+
+    expect(textContent(renderer)).toContain("Exchange rate");
+    expect(textContent(renderer)).toContain("0.012");
+    expect(textContent(renderer)).toContain("Destination amount");
+    expect(textContent(renderer)).toContain("1.20 USD");
+    expect(textContent(renderer)).toContain("Transfer fee");
+    expect(textContent(renderer)).toContain("Fee expense category");
+  });
+
+  it("prevents duplicate confirmation submission while busy", async () => {
+    mocks.repository.addTransaction.mockImplementation(
+      () => new Promise(() => undefined),
+    );
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = renderScreen({
+        ...repeatDraft,
+        amountMinor: 1234,
+        scale: 2,
+        splitEnabled: false,
+        allocations: [],
+      });
+    });
+
+    continueToDetails(renderer);
+    pressByLabel(renderer, "Continue to review");
+    pressByLabel(renderer, "Confirm and post");
+    pressByLabel(renderer, "Confirm and post");
+
+    expect(mocks.repository.addTransaction).toHaveBeenCalledOnce();
+  });
+
+  it("keeps review open after submission failure and allows a safe retry", async () => {
+    mocks.repository.addTransaction
+      .mockRejectedValueOnce(new Error("Could not save the transaction."))
+      .mockResolvedValueOnce({ id: "retry-transaction" });
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = renderScreen({
+        ...repeatDraft,
+        amountMinor: 1234,
+        scale: 2,
+        splitEnabled: false,
+        allocations: [],
+      });
+    });
+
+    continueToDetails(renderer);
+    pressByLabel(renderer, "Continue to review");
+    pressByLabel(renderer, "Confirm and post");
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(textContent(renderer)).toContain("Could not save the transaction.");
+    expect(textContent(renderer)).toContain("Review transaction");
+    expect(textContent(renderer)).toContain("Confirm and post");
+
+    pressByLabel(renderer, "Confirm and post");
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(mocks.repository.addTransaction).toHaveBeenCalledTimes(2);
+    expect(mocks.replace).toHaveBeenCalledWith("TransactionDetail", {
+      transactionId: "retry-transaction",
+    });
+  });
+
+  it("cancel in review keeps the draft until discard is confirmed", async () => {
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = renderScreen({
+        ...repeatDraft,
+        amountMinor: 1234,
+        scale: 2,
+        splitEnabled: false,
+        allocations: [],
+      });
+    });
+
+    continueToDetails(renderer);
+    pressByLabel(renderer, "Continue to review");
+    pressByLabel(renderer, "Cancel");
+
+    expect(mocks.alert).toHaveBeenCalledWith(
+      "Discard entry?",
+      "Your unsaved transaction will be lost.",
+      expect.any(Array),
+    );
+    expect(mocks.goBack).not.toHaveBeenCalled();
+    expect(textContent(renderer)).toContain("Review transaction");
+  });
+});
+
 describe("FastEntry repeat handoff", () => {
   it("stages and lists a receipt while adding a transaction", async () => {
     let renderer!: TestRenderer.ReactTestRenderer;
@@ -266,6 +726,7 @@ describe("FastEntry repeat handoff", () => {
       renderer = renderScreen();
     });
 
+    continueToDetails(renderer);
     expect(textContent(renderer)).toContain("Receipts");
     expect(textContent(renderer)).toContain("No receipts selected.");
     await act(async () => {
@@ -276,6 +737,25 @@ describe("FastEntry repeat handoff", () => {
 
     expect(textContent(renderer)).toContain("receipt.pdf");
     expect(textContent(renderer)).toContain("Remove selected receipt");
+  });
+
+  it("removes a staged receipt before submission", async () => {
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = renderScreen();
+    });
+
+    continueToDetails(renderer);
+    await act(async () => {
+      pressByLabel(renderer, "Choose receipt PDF or document");
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(textContent(renderer)).toContain("receipt.pdf");
+
+    pressByLabel(renderer, "Remove selected receipt receipt.pdf");
+    expect(textContent(renderer)).toContain("No receipts selected.");
+    expect(textContent(renderer)).not.toContain("Remove selected receipt");
   });
 
   it("persists staged receipts after the transaction is created", async () => {
@@ -306,12 +786,14 @@ describe("FastEntry repeat handoff", () => {
     await act(async () => {
       renderer = renderScreen();
     });
+    continueToDetails(renderer);
     await act(async () => {
       pressByLabel(renderer, "Choose receipt PDF or document");
       await Promise.resolve();
       await Promise.resolve();
     });
-    pressByLabel(renderer, "Save transaction offline");
+    pressByLabel(renderer, "Continue to review");
+    pressByLabel(renderer, "Confirm and post");
     await act(async () => {
       await Promise.resolve();
       await Promise.resolve();
@@ -339,12 +821,14 @@ describe("FastEntry repeat handoff", () => {
     await act(async () => {
       renderer = renderScreen();
     });
+    continueToDetails(renderer);
     await act(async () => {
       pressByLabel(renderer, "Choose receipt PDF or document");
       await Promise.resolve();
       await Promise.resolve();
     });
-    pressByLabel(renderer, "Save transaction offline");
+    pressByLabel(renderer, "Continue to review");
+    pressByLabel(renderer, "Confirm and post");
     await act(async () => {
       await Promise.resolve();
       await Promise.resolve();
@@ -370,9 +854,11 @@ describe("FastEntry repeat handoff", () => {
       (node) => node.props.accessibilityLabel === "Amount (INR)",
     );
     expect(amount.props.value).toBe("100.00");
+    continueToDetails(renderer);
     setField(renderer, "Description or merchant", "Corner Market");
     setField(renderer, "Allocation 1 note (optional)", "Staples edited");
-    pressByLabel(renderer, "Save transaction offline");
+    pressByLabel(renderer, "Continue to review");
+    pressByLabel(renderer, "Confirm and post");
     await act(async () => {
       await Promise.resolve();
       await Promise.resolve();
@@ -418,7 +904,9 @@ describe("FastEntry repeat handoff", () => {
     await act(async () => {
       renderer = renderScreen();
     });
-    pressByLabel(renderer, "Save transaction offline");
+    continueToDetails(renderer);
+    pressByLabel(renderer, "Continue to review");
+    pressByLabel(renderer, "Confirm and post");
     await act(async () => {
       await Promise.resolve();
       await Promise.resolve();

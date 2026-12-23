@@ -68,6 +68,31 @@ describe("fast entry validation and error targeting", () => {
     expect(firstInvalidEntryField(corrected.errors)).toBeUndefined();
   });
 
+  it("returns the first income or card-purchase details error in visual order", () => {
+    const income = validateEntryForm({
+      ...validValues,
+      merchant: "",
+      categoryId: "missing",
+      categories: [{ id: "salary", name: "Salary" }],
+    });
+    expect(firstInvalidEntryField(income.errors)).toBe("merchant");
+
+    const cardPurchase = validateCardEntryForm({
+      direction: "purchase",
+      amount: "125.50",
+      currency: "INR",
+      scale: 2,
+      merchant: "Train ticket",
+      date: "2025-03-08",
+      categoryId: "travel",
+      cardAccountId: "",
+      fundingAccountId: "",
+      accounts: [],
+      categories: [{ id: "travel", name: "Travel" }],
+    });
+    expect(firstInvalidEntryField(cardPurchase.errors)).toBe("cardAccount");
+  });
+
   it("validates exact split allocations and reports the remaining minor amount", () => {
     const categories = [
       { id: "food", name: "Food" },

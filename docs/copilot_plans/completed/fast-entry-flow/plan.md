@@ -1,4 +1,4 @@
-**Status:** planned
+**Status:** completed
 
 # Fast Entry Flow
 
@@ -54,12 +54,12 @@ forms remain available, but only after the transaction type requires them.
 
 Recommended: Two-stage entry with review.
 
-## Current behavior
+## Implemented behavior
 
 Fast entry is implemented in
-[FastEntryScreen.tsx](../../../../apps/mobile/src/screens/FastEntryScreen.tsx). It currently renders
-transaction types, amount, merchant, date, split controls, category/account/payment-mode fields,
-receipts, and save actions in one scrollable screen.
+[FastEntryScreen.tsx](../../../../apps/mobile/src/screens/FastEntryScreen.tsx). It now opens with
+capture of transaction type and amount, continues to type-relevant details, and ends in a review
+stage before posting.
 
 Validation is owned by
 [entryFormValidation.ts](../../../../apps/mobile/src/screens/entryFormValidation.ts). The existing

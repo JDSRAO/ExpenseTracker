@@ -692,6 +692,8 @@ export type EntryOption = {
   outstandingLabel?: string;
 };
 
+export type FastEntryStage = "capture" | "details" | "review";
+
 export type EntryOptions = {
   accounts: readonly EntryOption[];
   incomeCategories: readonly EntryOption[];

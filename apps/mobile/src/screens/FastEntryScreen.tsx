@@ -26,9 +26,9 @@ import {
 } from "react-native";
 import { isReceiptAttachmentSizeAllowed, isSupportedReceiptAttachmentMimeType } from "@expense/import-export";
 import { currencyScale } from "@expense/validation";
-import type { EntryOption } from "../data/types";
+import type { EntryOption, FastEntryStage } from "../data/types";
 import type { AllocationFormRow } from "./entryFormValidation";
-import { formatMoney, formatMoneyInput } from "../data/money";
+import { formatMoney, formatMoneyInput, parseExactMoney } from "../data/money";
 import { ExpoReceiptAttachmentStore } from "../data/receiptAttachmentStore";
 import type { RootStackParamList } from "../navigation/types";
 import { useFinance } from "../state/FinanceProvider";
@@ -42,6 +42,9 @@ import {
 import {
   classifyEntryRepositoryError,
   firstInvalidEntryField,
+  canTransitionFastEntryStage,
+  validateEntryCapture,
+  validateFastEntryDetails,
   validateEntryForm,
   validateCardEntryForm,
   validateTransferForm,
@@ -95,6 +98,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
   const [generalError, setGeneralError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<EntryFieldErrors>({});
   const [saving, setSaving] = useState(false);
+  const submissionInFlightRef = useRef(false);
   const [pendingReceipts, setPendingReceipts] = useState<readonly PendingReceipt[]>([]);
   const [attachmentLoading, setAttachmentLoading] = useState(false);
   const [attachmentError, setAttachmentError] = useState("");
@@ -114,14 +118,30 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
   }>({
     sourceAccountId: "",
     destinationAccountId: "",
-    transferRate: "1",
+    transferRate: "",
     destinationAmount: "",
     feeAmount: "",
     feeExpenseCategoryId: "",
   });
-  const [previewTransfer, setPreviewTransfer] = useState(false);
   const repeatDraft = route.params?.repeatDraft;
   const repeatAppliedRef = useRef(false);
+  const [entryStage, setEntryStage] = useState<FastEntryStage>("capture");
+
+  const transitionEntryStage = useCallback(
+    (
+      targetStage: FastEntryStage,
+      guards: { captureValid: boolean; detailsValid: boolean },
+    ): boolean => {
+      if (
+        !canTransitionFastEntryStage(entryStage, targetStage, guards)
+      ) {
+        return false;
+      }
+      setEntryStage(targetStage);
+      return true;
+    },
+    [entryStage],
+  );
 
   useEffect(() => {
     const showSubscription = Keyboard.addListener("keyboardDidShow", () =>
@@ -171,7 +191,16 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
       );
       setPaymentModes(activeModes);
       setActivePaymentModes(activeModes);
-      setAccountId(options.accounts[0]?.id ?? "");
+      setAccountId((current) =>
+        options.accounts.some(
+          (account) =>
+            account.id === current &&
+            account.classification === "ASSET" &&
+            account.active !== false,
+        )
+          ? current
+          : "",
+      );
       setCardAccountId((current) =>
         options.accounts.some(
           (account) =>
@@ -180,32 +209,26 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
             account.classification === "LIABILITY",
         )
           ? current
-          : options.accounts.find(
-              (account) =>
-                account.accountType === "CREDIT_CARD" &&
-                account.classification === "LIABILITY",
-            )?.id ?? "",
+          : "",
       );
       setTransfer((current) => ({
         ...current,
-        sourceAccountId: options.accounts
-          .filter((account) => account.classification === "ASSET")
-          .some(
-          (account) => account.id === current.sourceAccountId,
+        sourceAccountId: options.accounts.some(
+          (account) =>
+            account.id === current.sourceAccountId &&
+            account.classification === "ASSET" &&
+            account.active !== false,
         )
           ? current.sourceAccountId
-          : options.accounts.find((account) => account.classification === "ASSET")?.id ?? "",
-        destinationAccountId: options.accounts
-          .filter((account) => account.classification === "ASSET")
-          .some(
-          (account) => account.id === current.destinationAccountId,
+          : "",
+        destinationAccountId: options.accounts.some(
+          (account) =>
+            account.id === current.destinationAccountId &&
+            account.classification === "ASSET" &&
+            account.active !== false,
         )
           ? current.destinationAccountId
-          : options.accounts
-              .filter((account) => account.classification === "ASSET")
-              .find(
-              (account) => account.id !== (current.sourceAccountId || options.accounts.find((item) => item.classification === "ASSET")?.id),
-            )?.id ?? "",
+          : "",
       }));
       setCategoryId(
         validCategoryId(
@@ -252,7 +275,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
         setCategoryId(
           repeatCategoryAvailable
             ? repeatDraft.category.id
-            : repeatCategories.find((category) => category.active !== false)?.id ?? "",
+            : "",
         );
 
         const repeatPaymentAvailable =
@@ -261,7 +284,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
         setPaymentModeId(
           repeatPaymentAvailable
             ? repeatDraft.paymentMode.id
-            : activeModes[0]?.id ?? "",
+            : "",
         );
 
         if (repeatDraft.splitEnabled) {
@@ -277,7 +300,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
               key: `repeat-allocation-${index}-${allocation.categoryId}`,
               categoryId: categoryAvailable
                 ? allocation.categoryId
-                : repeatCategories.find((category) => category.active !== false)?.id ?? "",
+                : "",
               amount: formatMoneyInput(allocation.amountMinor, repeatDraft.scale),
               ...(allocation.note === undefined ? {} : { note: allocation.note }),
             };
@@ -550,8 +573,83 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
       : null;
   };
 
+  const validateDetailsForReview = (): boolean => {
+    const selectedCard = accounts.find(
+      (account) => account.id === cardAccountId,
+    );
+    const validation = validateFastEntryDetails({
+      type,
+      amount,
+      currency: workspace.currency,
+      scale: currencyScale(workspace.currency),
+      merchant,
+      date,
+      categoryId,
+      accountId,
+      paymentModeId,
+      categories: activeCategories,
+      accounts,
+      paymentModes,
+      splitEnabled,
+      allocations,
+      cardAccountId,
+      ...(type === "card-repayment" && selectedCard?.outstandingMinor !== undefined
+        ? { outstandingMinor: selectedCard.outstandingMinor }
+        : {}),
+      transferSourceAccountId: transfer.sourceAccountId,
+      transferDestinationAccountId: transfer.destinationAccountId,
+      transferRate: transfer.transferRate,
+      destinationAmount: transfer.destinationAmount,
+      feeAmount: transfer.feeAmount,
+      feeExpenseCategoryId: transfer.feeExpenseCategoryId,
+      expenseCategories,
+    });
+    setFieldErrors(validation.errors);
+    if (firstInvalidEntryField(validation.errors)) {
+      Keyboard.dismiss();
+      return false;
+    }
+    return validation.amountMinor !== undefined;
+  };
+
   const submit = async (): Promise<void> => {
     setGeneralError("");
+    const selectedCard = accounts.find(
+      (account) => account.id === cardAccountId,
+    );
+    const detailsValidation = validateFastEntryDetails({
+      type,
+      amount,
+      currency: workspace.currency,
+      scale: currencyScale(workspace.currency),
+      merchant,
+      date,
+      categoryId,
+      accountId,
+      paymentModeId,
+      categories: activeCategories,
+      accounts,
+      paymentModes,
+      splitEnabled,
+      allocations,
+      cardAccountId,
+      ...(type === "card-repayment" && selectedCard?.outstandingMinor !== undefined
+        ? { outstandingMinor: selectedCard.outstandingMinor }
+        : {}),
+      transferSourceAccountId: transfer.sourceAccountId,
+      transferDestinationAccountId: transfer.destinationAccountId,
+      transferRate: transfer.transferRate,
+      destinationAmount: transfer.destinationAmount,
+      feeAmount: transfer.feeAmount,
+      feeExpenseCategoryId: transfer.feeExpenseCategoryId,
+      expenseCategories,
+    });
+    setFieldErrors(detailsValidation.errors);
+    if (firstInvalidEntryField(detailsValidation.errors)) {
+      setEntryStage("details");
+      Keyboard.dismiss();
+      return;
+    }
     if (type === "card-purchase" || type === "card-repayment") {
       const direction = type === "card-purchase" ? "purchase" : "repayment";
       const selectedCard = accounts.find(
@@ -579,71 +677,57 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
         return;
       }
       if (validation.amountMinor === undefined) return;
-
-      Alert.alert(
-        direction === "purchase"
-          ? "Post card purchase?"
-          : "Post card repayment?",
-        direction === "purchase"
-          ? "This adds expense and card liability activity in one offline posting."
-          : `This reduces the selected card liability from ${selectedCard?.outstandingLabel ?? "the ledger balance"} using the selected payment account. It is not another expense.`,
-        [
-          { text: "Cancel", style: "cancel" },
-          {
-            text: direction === "purchase" ? "Post purchase" : "Post repayment",
-            onPress: () => {
-              setSaving(true);
-              void repository
-                .addTransaction({
-                  workspaceId,
-                  type,
-                  amountMinor: validation.amountMinor!,
-                  currency: workspace.currency,
-                  scale: currencyScale(workspace.currency),
-                  merchant,
-                  date,
-                  categoryId,
-                  accountId: direction === "purchase" ? cardAccountId : accountId,
-                  cardLiabilityAccountId: cardAccountId,
-                  paymentModeId: "",
-                  note,
-                  ...(direction === "purchase"
-                    ? {
-                        splits: [
-                          {
-                            categoryId,
-                            amountMinor: validation.amountMinor!,
-                          },
-                        ],
-                      }
-                    : {}),
-                })
-                .then(async (transaction) => {
-                  const receiptAttachmentError = await attachPendingReceipts(transaction.id);
-                  refresh();
-                  navigation.replace("TransactionDetail", {
-                    transactionId: transaction.id,
-                    ...(receiptAttachmentError
-                      ? { receiptAttachmentError }
-                      : {}),
-                  });
-                })
-                .catch((cause: unknown) => {
-                  const failure = classifyEntryRepositoryError(cause);
-                  if (failure.kind === "field") {
-                    setFieldErrors(failure.errors);
-                    setGeneralError("");
-                    Keyboard.dismiss();
-                  } else {
-                    setFieldErrors({});
-                    setGeneralError(failure.message);
-                  }
-                })
-                .finally(() => setSaving(false));
-            },
-          },
-        ],
-      );
+      if (submissionInFlightRef.current) return;
+      submissionInFlightRef.current = true;
+      setSaving(true);
+      void repository
+        .addTransaction({
+          workspaceId,
+          type,
+          amountMinor: validation.amountMinor,
+          currency: workspace.currency,
+          scale: currencyScale(workspace.currency),
+          merchant,
+          date,
+          categoryId,
+          accountId: direction === "purchase" ? cardAccountId : accountId,
+          cardLiabilityAccountId: cardAccountId,
+          paymentModeId: "",
+          note,
+          ...(direction === "purchase"
+            ? {
+                splits: [
+                  {
+                    categoryId,
+                    amountMinor: validation.amountMinor,
+                  },
+                ],
+              }
+            : {}),
+        })
+        .then(async (transaction) => {
+          const receiptAttachmentError = await attachPendingReceipts(transaction.id);
+          refresh();
+          navigation.replace("TransactionDetail", {
+            transactionId: transaction.id,
+            ...(receiptAttachmentError ? { receiptAttachmentError } : {}),
+          });
+        })
+        .catch((cause: unknown) => {
+          const failure = classifyEntryRepositoryError(cause);
+          if (failure.kind === "field") {
+            setFieldErrors(failure.errors);
+            setGeneralError("");
+            Keyboard.dismiss();
+          } else {
+            setFieldErrors({});
+            setGeneralError(failure.message);
+          }
+        })
+        .finally(() => {
+          submissionInFlightRef.current = false;
+          setSaving(false);
+        });
       return;
     }
     // Transfer-specific validation and handling
@@ -671,7 +755,8 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
         validation.destinationAmountMinor === undefined
       )
         return;
-
+      if (submissionInFlightRef.current) return;
+      submissionInFlightRef.current = true;
       setSaving(true);
       try {
         const transaction = await repository.addTransaction({
@@ -698,7 +783,6 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                 feeExpenseAccountId: transfer.feeExpenseCategoryId,
               }),
         });
-        setPreviewTransfer(false);
         const receiptAttachmentError = await attachPendingReceipts(transaction.id);
         refresh();
         navigation.replace("TransactionDetail", {
@@ -716,6 +800,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
           setGeneralError(failure.message);
         }
       } finally {
+        submissionInFlightRef.current = false;
         setSaving(false);
       }
       return;
@@ -743,7 +828,8 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
       return;
     }
     if (validation.amountMinor === undefined) return;
-
+    if (submissionInFlightRef.current) return;
+    submissionInFlightRef.current = true;
     setSaving(true);
     try {
       const transaction = await repository.addTransaction({
@@ -779,6 +865,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
         setGeneralError(failure.message);
       }
     } finally {
+      submissionInFlightRef.current = false;
       setSaving(false);
     }
   };
@@ -791,6 +878,12 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
       | "card-purchase"
       | "card-repayment",
   ): void => {
+    if (entryStage === "review") {
+      transitionEntryStage("details", {
+        captureValid: true,
+        detailsValid: true,
+      });
+    }
     const categories =
       nextType === "income"
         ? incomeCategories
@@ -807,7 +900,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
       setTransfer({
         sourceAccountId: "",
         destinationAccountId: "",
-        transferRate: "1",
+        transferRate: "",
         destinationAmount: "",
         feeAmount: "",
         feeExpenseCategoryId: "",
@@ -852,6 +945,11 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
         <AppText variant="title" accessibilityRole="header">
           Fast transaction entry
         </AppText>
+        <View accessibilityLabel={`Entry stage: ${entryStage}`}>
+          <AppText variant="caption">
+            Stage: {entryStage}
+          </AppText>
+        </View>
         <AppText variant="caption">
           The transaction and balanced journal are posted together in one local
           SQLite transaction.
@@ -895,55 +993,124 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
             ) : null}
           </View>
         ) : null}
-        <Row style={{ marginVertical: 16, justifyContent: "flex-start" }}>
-          <Choice
-            selected={type === "expense"}
-            label="Expense"
-            onPress={() => changeType("expense")}
-          />
-          <Choice
-            selected={type === "income"}
-            label="Income"
-            onPress={() => changeType("income")}
-          />
-          <Choice
-            selected={type === "transfer"}
-            label="Transfer"
-            onPress={() => changeType("transfer")}
-          />
-          <Choice
-            selected={type === "card-purchase"}
-            label="Card purchase"
-            onPress={() => changeType("card-purchase")}
-          />
-          <Choice
-            selected={type === "card-repayment"}
-            label="Card repayment"
-            onPress={() => changeType("card-repayment")}
-          />
-        </Row>
-        <View
-          ref={(node) => setFieldAnchor("amount", node)}
-          collapsable={false}
-        >
-          <Field
-            label={
-              type === "transfer"
-                ? `Source amount (${transferSource?.currency ?? "account currency"})`
-                : `Amount (${workspace.currency})`
-            }
-            value={amount}
-            onChangeText={setAmount}
-            keyboardType="decimal-pad"
-            placeholder="0.00"
-            {...(fieldErrors.amount
-              ? {
-                  error: fieldErrors.amount,
-                  accessibilityHint: fieldErrors.amount,
+        {entryStage === "capture" ? (
+          <>
+            <AppText variant="heading" accessibilityRole="header">
+              Choose a transaction type
+            </AppText>
+            <Row
+              style={{
+                marginVertical: theme.spacing.md,
+                justifyContent: "flex-start",
+                flexWrap: "wrap",
+              }}
+            >
+              <Choice
+                selected={type === "expense"}
+                label="Expense"
+                onPress={() => changeType("expense")}
+              />
+              <Choice
+                selected={type === "income"}
+                label="Income"
+                onPress={() => changeType("income")}
+              />
+              <Choice
+                selected={type === "transfer"}
+                label="Transfer"
+                onPress={() => changeType("transfer")}
+              />
+              <Choice
+                selected={type === "card-purchase"}
+                label="Card purchase"
+                onPress={() => changeType("card-purchase")}
+              />
+              <Choice
+                selected={type === "card-repayment"}
+                label="Card repayment"
+                onPress={() => changeType("card-repayment")}
+              />
+            </Row>
+            <View
+              ref={(node) => setFieldAnchor("amount", node)}
+              collapsable={false}
+            >
+              <Field
+                label={`Amount (${workspace.currency})`}
+                value={amount}
+                onChangeText={setAmount}
+                keyboardType="decimal-pad"
+                placeholder="0.00"
+                autoFocus
+                accessibilityHint="Enter a positive amount in the workspace currency."
+                {...(fieldErrors.amount
+                  ? {
+                      error: fieldErrors.amount,
+                      accessibilityHint: `${fieldErrors.amount} Enter a positive amount in the workspace currency.`,
+                    }
+                  : {})}
+              />
+            </View>
+            <Button
+              label="Continue"
+              accessibilityLabel="Continue to details"
+              disabled={loadingOptions}
+              busy={loadingOptions}
+              onPress={() => {
+                const capture = validateEntryCapture({
+                  amount,
+                  currency: workspace.currency,
+                  scale: currencyScale(workspace.currency),
+                });
+                setFieldErrors(capture.errors);
+                if (firstInvalidEntryField(capture.errors)) {
+                  Keyboard.dismiss();
+                  return;
                 }
-              : {})}
-          />
-        </View>
+                transitionEntryStage("details", {
+                  captureValid: capture.amountMinor !== undefined,
+                  detailsValid: false,
+                });
+              }}
+            />
+            <Button
+              label="Cancel"
+              variant="secondary"
+              onPress={() => {
+                if (amount || merchant || note || pendingReceipts.length > 0) {
+                  Alert.alert(
+                    "Discard entry?",
+                    "Your unsaved transaction will be lost.",
+                    [
+                      { text: "Keep editing", style: "cancel" },
+                      {
+                        text: "Discard",
+                        style: "destructive",
+                        onPress: () => navigation.goBack(),
+                      },
+                    ],
+                  );
+                } else navigation.goBack();
+              }}
+            />
+          </>
+        ) : null}
+        {entryStage === "details" ? (
+          <>
+        <AppText variant="heading" accessibilityRole="header">
+          Details for {type === "card-purchase"
+            ? "card purchase"
+            : type === "card-repayment"
+              ? "card repayment"
+              : type}
+        </AppText>
+        <AppText variant="caption">
+          Complete the fields required for this transaction type. Optional
+          context can be added below.
+        </AppText>
+        <AppText variant="heading" accessibilityRole="header">
+          Required transaction details
+        </AppText>
         <View
           ref={(node) => setFieldAnchor("merchant", node)}
           collapsable={false}
@@ -1032,6 +1199,9 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
           }
           collapsable={false}
         >
+          <AppText variant="caption">
+            Optional split
+          </AppText>
           <Button
             label={splitEnabled ? "Use one category" : "Split across categories"}
             variant="secondary"
@@ -1056,7 +1226,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
             <AppText variant="caption">Loading categories…</AppText>
           ) : sortedCategories.length === 0 ? (
             <AppText variant="caption">
-              Split entry is unavailable because no {type} categories are available.
+              Split entry is unavailable because no {type} categories are available. Add or activate a {type} category before retrying.
             </AppText>
           ) : null}
           {!splitEnabled ? (
@@ -1209,6 +1379,9 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
             </View>
           )}
         </View>
+        <AppText variant="heading" accessibilityRole="header">
+          Category and account
+        </AppText>
         <View
           ref={(node) => setFieldAnchor("account", node)}
           collapsable={false}
@@ -1249,19 +1422,27 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
         ) : null}
         {type === "card-purchase" || type === "card-repayment" ? (
           <View style={{ gap: theme.spacing.sm }}>
-            <DropdownField
-              label="Credit card liability"
-              options={sortedCardAccounts}
-              selectedId={cardAccountId}
-              onSelect={setCardAccountId}
-              disabled={loadingOptions}
-              emptyMessage={
-                loadingOptions
-                  ? "Loading credit cards…"
-                  : "No credit-card liability accounts available."
-              }
-            />
-            <InlineFieldError message={fieldErrors.cardAccount} />
+            <AppText variant="heading" accessibilityRole="header">
+              Card details
+            </AppText>
+            <View
+              ref={(node) => setFieldAnchor("cardAccount", node)}
+              collapsable={false}
+            >
+              <DropdownField
+                label="Credit card liability"
+                options={sortedCardAccounts}
+                selectedId={cardAccountId}
+                onSelect={setCardAccountId}
+                disabled={loadingOptions}
+                emptyMessage={
+                  loadingOptions
+                    ? "Loading credit cards…"
+                    : "No credit-card liability accounts available. Add or activate a credit-card account before retrying."
+                }
+              />
+              <InlineFieldError message={fieldErrors.cardAccount} />
+            </View>
             {type === "card-repayment" ? (
               <>
                 {(() => {
@@ -1279,41 +1460,54 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                     </AppText>
                   );
                 })()}
-                <DropdownField
-                  label="Payment account"
-                  options={sortedAssetAccounts}
-                  selectedId={accountId}
-                  onSelect={setAccountId}
-                  disabled={loadingOptions}
-                  emptyMessage={
-                    loadingOptions
-                      ? "Loading payment accounts…"
-                      : "No asset accounts available."
-                  }
-                />
-                <InlineFieldError message={fieldErrors.fundingAccount} />
+                <View
+                  ref={(node) => setFieldAnchor("fundingAccount", node)}
+                  collapsable={false}
+                >
+                  <DropdownField
+                    label="Payment account"
+                    options={sortedAssetAccounts}
+                    selectedId={accountId}
+                    onSelect={setAccountId}
+                    disabled={loadingOptions}
+                    emptyMessage={
+                      loadingOptions
+                        ? "Loading payment accounts…"
+                        : "No asset accounts available. Add or activate an asset account before retrying."
+                    }
+                  />
+                  <InlineFieldError message={fieldErrors.fundingAccount} />
+                </View>
               </>
             ) : (
               <>
-                <DropdownField
-                  label="Expense category"
-                  options={sortedCategories}
-                  selectedId={categoryId}
-                  onSelect={setCategoryId}
-                  disabled={loadingOptions}
-                  emptyMessage={
-                    loadingOptions
-                      ? "Loading categories…"
-                      : "No expense categories available."
-                  }
-                />
-                <InlineFieldError message={fieldErrors.category} />
+                <View
+                  ref={(node) => setFieldAnchor("category", node)}
+                  collapsable={false}
+                >
+                  <DropdownField
+                    label="Expense category"
+                    options={sortedCategories}
+                    selectedId={categoryId}
+                    onSelect={setCategoryId}
+                    disabled={loadingOptions}
+                    emptyMessage={
+                      loadingOptions
+                        ? "Loading categories…"
+                        : "No expense categories available. Add or activate an expense category before retrying."
+                    }
+                  />
+                  <InlineFieldError message={fieldErrors.category} />
+                </View>
               </>
             )}
           </View>
         ) : null}
         {type === "transfer" ? (
           <View collapsable={false}>
+            <AppText variant="heading" accessibilityRole="header">
+              Transfer details
+            </AppText>
             <View
               ref={(node) => setFieldAnchor("transferSource", node)}
               collapsable={false}
@@ -1328,7 +1522,9 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                 }
                 disabled={loadingOptions}
                 emptyMessage={
-                  loadingOptions ? "Loading accounts…" : "No accounts available."
+                  loadingOptions
+                    ? "Loading accounts…"
+                    : "No asset accounts available. Add or activate an asset account before retrying."
                 }
               />
               <InlineFieldError message={fieldErrors.transferSource} />
@@ -1347,7 +1543,9 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                 }
                 disabled={loadingOptions}
                 emptyMessage={
-                  loadingOptions ? "Loading accounts…" : "No accounts available."
+                  loadingOptions
+                    ? "Loading accounts…"
+                    : "No asset accounts available. Add or activate an asset account before retrying."
                 }
               />
               {transferSource &&
@@ -1465,6 +1663,9 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
             </View>
           </View>
         ) : null}
+        <AppText variant="heading" accessibilityRole="header">
+          Optional context
+        </AppText>
         <Field
           label="Note (optional)"
           value={note}
@@ -1558,15 +1759,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
           </AppText>
         ) : null}
         <Button
-          label={
-            type === "transfer"
-              ? "Preview transfer"
-              : type === "card-purchase"
-                ? "Review card purchase"
-                : type === "card-repayment"
-                  ? "Review card repayment"
-                  : "Save transaction offline"
-          }
+          label="Continue to review"
           busy={saving || loadingOptions}
           disabled={
             loadingOptions ||
@@ -1576,29 +1769,13 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                 (type === "card-repayment" && sortedAssetAccounts.length === 0)))
           }
           onPress={() => {
-            if (type !== "transfer") {
-              void submit();
+            if (!validateDetailsForReview()) {
               return;
             }
-            const validation = validateTransferForm({
-              amount,
-              merchant,
-              date,
-              sourceAccountId: transfer.sourceAccountId,
-              destinationAccountId: transfer.destinationAccountId,
-              transferRate: transfer.transferRate,
-              destinationAmount: transfer.destinationAmount,
-              feeAmount: transfer.feeAmount,
-              feeExpenseCategoryId: transfer.feeExpenseCategoryId,
-              accounts,
-              expenseCategories,
+            transitionEntryStage("review", {
+              captureValid: true,
+              detailsValid: true,
             });
-            setFieldErrors(validation.errors);
-            if (firstInvalidEntryField(validation.errors)) {
-              Keyboard.dismiss();
-              return;
-            }
-            setPreviewTransfer(true);
           }}
         />
         <Button
@@ -1621,64 +1798,199 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
             } else navigation.goBack();
           }}
         />
-        {previewTransfer ? (
-          <Modal
-            animationType="slide"
-            presentationStyle="pageSheet"
-            visible
-            onRequestClose={() => setPreviewTransfer(false)}
-          >
-            <View
-              style={{
-                flex: 1,
-                justifyContent: "center",
-                backgroundColor: theme.colors.background,
-                padding: theme.spacing.lg,
-              }}
-            >
-              <AppText variant="title" accessibilityRole="header">
-                Confirm transfer
-              </AppText>
-              <CardPreview label="From" value={transferSource?.name ?? "Source account"} />
-              <CardPreview label="To" value={transferDestination?.name ?? "Destination account"} />
-              <CardPreview label="Source amount" value={`${amount} ${transferSource?.currency ?? ""}`} />
-              {crossCurrency ? (
-                <>
-                  <CardPreview
-                    label="Destination amount"
-                    value={`${transfer.destinationAmount} ${transferDestination?.currency ?? ""}`}
-                  />
-                  <CardPreview label="Exchange rate" value={transfer.transferRate} />
-                </>
-              ) : null}
-              {transfer.feeAmount.trim() ? (
+        <Button
+          label="Back to capture"
+          variant="secondary"
+          onPress={() =>
+            transitionEntryStage("capture", {
+              captureValid: true,
+              detailsValid: false,
+            })
+          }
+        />
+          </>
+        ) : null}
+        {entryStage === "review" ? (
+          <>
+            <AppText variant="heading" accessibilityRole="header">
+              Review transaction
+            </AppText>
+            <AppText variant="caption">
+              Confirm that these details are correct. Posting creates the transaction and balanced ledger entries together in one local operation.
+            </AppText>
+            <CardPreview
+              label="Amount"
+              value={formatMoney(
+                parseExactMoney(
+                  amount,
+                  type === "transfer"
+                    ? transferSource?.currency ?? workspace.currency
+                    : workspace.currency,
+                  type === "transfer"
+                    ? transferSource?.scale ?? currencyScale(workspace.currency)
+                    : currencyScale(workspace.currency),
+                ).amountMinor,
+                type === "transfer"
+                  ? transferSource?.currency ?? workspace.currency
+                  : workspace.currency,
+                type === "transfer"
+                  ? transferSource?.scale ?? currencyScale(workspace.currency)
+                  : currencyScale(workspace.currency),
+              )}
+            />
+            <CardPreview
+              label="Type"
+              value={type === "card-purchase"
+                ? "Card purchase"
+                : type === "card-repayment"
+                  ? "Card repayment"
+                  : type.charAt(0).toUpperCase() + type.slice(1)}
+            />
+            <CardPreview
+              label="Merchant"
+              value={merchant.trim() || "Not provided"}
+            />
+            {type === "transfer" ? (
+              <>
                 <CardPreview
-                  label="Transfer fee"
-                  value={`${transfer.feeAmount} ${transferSource?.currency ?? ""}`}
+                  label="From"
+                  value={transferSource?.name ?? "Source account"}
                 />
-              ) : null}
-              <AppText variant="caption">
-                Posting creates the transfer and fee as one atomic local transaction.
-              </AppText>
-              {generalError ? (
-                <Text accessibilityRole="alert" style={{ color: theme.colors.danger }}>
-                  {generalError}
-                </Text>
-              ) : null}
-              <Row>
-                <Button
-                  label="Edit"
-                  variant="secondary"
-                  onPress={() => setPreviewTransfer(false)}
+                <CardPreview
+                  label="To"
+                  value={transferDestination?.name ?? "Destination account"}
                 />
-                <Button
-                  label="Post transfer"
-                  busy={saving}
-                  onPress={() => void submit()}
+                {crossCurrency ? (
+                  <>
+                    <CardPreview
+                      label="Exchange rate"
+                      value={transfer.transferRate.trim() || "Not provided"}
+                    />
+                    <CardPreview
+                      label="Destination amount"
+                      value={`${transfer.destinationAmount.trim()} ${transferDestination?.currency ?? ""}`}
+                    />
+                  </>
+                ) : null}
+                {transfer.feeAmount.trim() ? (
+                  <>
+                    <CardPreview
+                      label="Transfer fee"
+                      value={`${transfer.feeAmount.trim()} ${transferSource?.currency ?? ""}`}
+                    />
+                    <CardPreview
+                      label="Fee expense category"
+                      value={expenseCategories.find((item) => item.id === transfer.feeExpenseCategoryId)?.name ?? "Expense category"}
+                    />
+                  </>
+                ) : null}
+              </>
+            ) : type === "card-purchase" ? (
+              <>
+                <CardPreview
+                  label="Category"
+                  value={expenseCategories.find((item) => item.id === categoryId)?.name ?? "Category"}
                 />
-              </Row>
-            </View>
-          </Modal>
+                <CardPreview
+                  label="Card account"
+                  value={accounts.find((item) => item.id === cardAccountId)?.name ?? "Card account"}
+                />
+              </>
+            ) : type === "card-repayment" ? (
+              <>
+                <CardPreview
+                  label="Card account"
+                  value={accounts.find((item) => item.id === cardAccountId)?.name ?? "Card account"}
+                />
+                <CardPreview
+                  label="Payment account"
+                  value={accounts.find((item) => item.id === accountId)?.name ?? "Payment account"}
+                />
+              </>
+            ) : (
+              <>
+                <CardPreview
+                  label={splitEnabled ? "Split categories" : "Category"}
+                  value={splitEnabled
+                    ? splitPreview?.splits?.map((split) =>
+                        `${activeCategories.find((item) => item.id === split.categoryId)?.name ?? "Category"}: ${formatMoney(
+                          split.amountMinor,
+                          workspace.currency,
+                          currencyScale(workspace.currency),
+                        )}`,
+                      ).join("; ") ?? "Allocations"
+                    : activeCategories.find((item) => item.id === categoryId)?.name ?? "Category"}
+                />
+                <CardPreview
+                  label="Account"
+                  value={accounts.find((item) => item.id === accountId)?.name ?? "Account"}
+                />
+                {paymentModeId ? (
+                  <CardPreview
+                    label="Payment mode"
+                    value={paymentModes.find((item) => item.id === paymentModeId)?.name ?? "Payment mode"}
+                  />
+                ) : null}
+              </>
+            )}
+            <CardPreview label="Date" value={date} />
+            {note.trim() ? (
+              <CardPreview label="Note" value={note.trim()} />
+            ) : null}
+            {pendingReceipts.length > 0 ? (
+              <CardPreview
+                label="Receipts"
+                value={pendingReceipts.map((receipt) => receipt.fileName).join(", ")}
+              />
+            ) : null}
+            {generalError ? (
+              <Text
+                accessibilityRole="alert"
+                accessibilityLiveRegion="assertive"
+                style={{ color: theme.colors.danger }}
+              >
+                {generalError}
+              </Text>
+            ) : null}
+            <Button
+              label="Confirm and post"
+              busy={saving}
+              disabled={saving || loadingOptions}
+              onPress={() => void submit()}
+            />
+            <Button
+              label="Edit details"
+              variant="secondary"
+              disabled={saving}
+              onPress={() =>
+                transitionEntryStage("details", {
+                  captureValid: true,
+                  detailsValid: true,
+                })
+              }
+            />
+            <Button
+              label="Cancel"
+              variant="secondary"
+              disabled={saving}
+              onPress={() => {
+                if (amount || merchant || note || pendingReceipts.length > 0) {
+                  Alert.alert(
+                    "Discard entry?",
+                    "Your unsaved transaction will be lost.",
+                    [
+                      { text: "Keep editing", style: "cancel" },
+                      {
+                        text: "Discard",
+                        style: "destructive",
+                        onPress: () => navigation.goBack(),
+                      },
+                    ],
+                  );
+                } else navigation.goBack();
+              }}
+            />
+          </>
         ) : null}
       </ScrollView>
     </Screen>

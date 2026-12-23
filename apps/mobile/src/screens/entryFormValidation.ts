@@ -23,6 +23,56 @@ export const ENTRY_FIELD_ORDER = [
 export type EntryField = (typeof ENTRY_FIELD_ORDER)[number];
 export type EntryFieldErrors = Partial<Record<EntryField, string>>;
 
+export type EntryCaptureValidation = {
+  errors: EntryFieldErrors;
+  amountMinor: number | undefined;
+};
+
+export function validateEntryCapture(values: {
+  amount: string;
+  currency: string;
+  scale: number;
+}): EntryCaptureValidation {
+  const errors: EntryFieldErrors = {};
+  let amountMinor: number | undefined;
+  try {
+    amountMinor = parseExactMoney(
+      values.amount,
+      values.currency,
+      values.scale,
+    ).amountMinor;
+  } catch (cause) {
+    errors.amount =
+      cause instanceof Error ? cause.message : "Enter a valid amount.";
+  }
+  return { errors, amountMinor };
+}
+
+export function canEnterFastEntryReview(errors: EntryFieldErrors): boolean {
+  return firstInvalidEntryField(errors) === undefined;
+}
+
+export type FastEntryStageTransitionGuard = {
+  captureValid: boolean;
+  detailsValid: boolean;
+};
+
+export function canTransitionFastEntryStage(
+  from: "capture" | "details" | "review",
+  to: "capture" | "details" | "review",
+  guard: FastEntryStageTransitionGuard,
+): boolean {
+  if (from === to) return true;
+  if (from === "review" && to === "capture") return true;
+  if (from === "review" && to === "details") return true;
+  if (from === "details" && to === "capture") return true;
+  if (from === "capture" && to === "details") return guard.captureValid;
+  if (from === "details" && to === "review") {
+    return guard.captureValid && guard.detailsValid;
+  }
+  return false;
+}
+
 export type EntryFormValues = {
   amount: string;
   currency: string;
@@ -440,6 +490,108 @@ export function validateEntryForm(
   }
 
   return { errors, amountMinor, splits };
+}
+
+export type FastEntryDetailsValues = {
+  type: "expense" | "income" | "transfer" | "card-purchase" | "card-repayment";
+  amount: string;
+  currency: string;
+  scale: number;
+  merchant: string;
+  date: string;
+  categoryId: string;
+  accountId: string;
+  paymentModeId: string;
+  categories: readonly EntryOption[];
+  accounts: readonly EntryOption[];
+  paymentModes: readonly EntryOption[];
+  splitEnabled?: boolean;
+  allocations?: readonly AllocationFormRow[];
+  cardAccountId: string;
+  outstandingMinor?: number;
+  transferSourceAccountId: string;
+  transferDestinationAccountId: string;
+  transferRate: string;
+  destinationAmount: string;
+  feeAmount: string;
+  feeExpenseCategoryId: string;
+  expenseCategories: readonly EntryOption[];
+};
+
+export type FastEntryDetailsValidation = {
+  errors: EntryFieldErrors;
+  amountMinor: number | undefined;
+};
+
+export function validateFastEntryDetails(
+  values: FastEntryDetailsValues,
+): FastEntryDetailsValidation {
+  if (values.type === "card-purchase" || values.type === "card-repayment") {
+    const validation = validateCardEntryForm(
+      {
+        direction:
+          values.type === "card-purchase" ? "purchase" : "repayment",
+        amount: values.amount,
+        currency: values.currency,
+        scale: values.scale,
+        merchant: values.merchant,
+        date: values.date,
+        categoryId: values.categoryId,
+        cardAccountId: values.cardAccountId,
+        fundingAccountId: values.accountId,
+        accounts: values.accounts,
+        categories: values.expenseCategories,
+      },
+      values.type === "card-repayment"
+        ? values.outstandingMinor
+        : undefined,
+    );
+    return {
+      errors: validation.errors,
+      amountMinor: validation.amountMinor,
+    };
+  }
+
+  if (values.type === "transfer") {
+    const validation = validateTransferForm({
+      amount: values.amount,
+      merchant: values.merchant,
+      date: values.date,
+      sourceAccountId: values.transferSourceAccountId,
+      destinationAccountId: values.transferDestinationAccountId,
+      transferRate: values.transferRate,
+      destinationAmount: values.destinationAmount,
+      feeAmount: values.feeAmount,
+      feeExpenseCategoryId: values.feeExpenseCategoryId,
+      accounts: values.accounts,
+      expenseCategories: values.expenseCategories,
+    });
+    return {
+      errors: validation.errors,
+      amountMinor: validation.amountMinor,
+    };
+  }
+
+  const validation = validateEntryForm({
+    amount: values.amount,
+    currency: values.currency,
+    scale: values.scale,
+    merchant: values.merchant,
+    date: values.date,
+    categoryId: values.categoryId,
+    accountId: values.accountId,
+    paymentModeId: values.paymentModeId,
+    categories: values.categories,
+    accounts: values.accounts,
+    paymentModes: values.paymentModes,
+    splitEnabled: values.splitEnabled ?? false,
+    allocations: values.allocations ?? [],
+    splitCategoryType: values.type,
+  });
+  return {
+    errors: validation.errors,
+    amountMinor: validation.amountMinor,
+  };
 }
 
 export function firstInvalidEntryField(
