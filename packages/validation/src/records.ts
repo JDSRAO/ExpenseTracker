@@ -1,5 +1,6 @@
 import type {
   Account,
+  Budget,
   Category,
   CreditCard,
   DebtGoal,
@@ -333,6 +334,37 @@ export function assertSavingsGoal(
     if (account.scale !== goal.allocation.scale) {
       fail("Savings goal allocation scale must match the asset account scale");
     }
+  }
+}
+
+export function assertBudget(
+  budget: Budget,
+  category?: Category,
+): void {
+  assertDurableRecord(budget);
+  if (!budget.name.trim()) fail("budget name is required");
+  assertMoney(budget.amount, "budget amount");
+  if (budget.amount.amountMinor <= 0) fail("budget amount must be positive");
+  if (!["MONTHLY", "WEEKLY", "YEARLY", "CUSTOM"].includes(budget.periodType)) {
+    fail("invalid budget period type");
+  }
+  assertFinancialDate(budget.startsOn, "budget startsOn");
+  assertFinancialDate(budget.endsOn, "budget endsOn");
+  if (budget.endsOn < budget.startsOn) fail("budget endsOn may not precede startsOn");
+  if (!Number.isSafeInteger(budget.warningBasisPoints) || budget.warningBasisPoints < 0 || budget.warningBasisPoints > 10000) {
+    fail("budget warning basis points must be between 0 and 10000");
+  }
+  if (budget.refundPolicy !== "REFUND_DATE" && budget.refundPolicy !== "ORIGINAL_DATE") {
+    fail("invalid budget refund policy");
+  }
+  if (budget.categoryId !== undefined) {
+    assertUuid(budget.categoryId, "budget categoryId");
+  }
+  if (category !== undefined) {
+    assertCategory(category);
+    if (category.id !== budget.categoryId) fail("Budget categoryId must match the category");
+    if (category.workspaceId !== budget.workspaceId) fail("Budget must belong to the category workspace");
+    if (category.type !== "EXPENSE") fail("Budget category must be an expense category");
   }
 }
 

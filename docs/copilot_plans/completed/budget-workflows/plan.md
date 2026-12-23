@@ -1,6 +1,6 @@
 # Budget workflows
 
-**Status:** planned
+**Status:** completed
 
 ## Goal and user value
 Create and manage budgets with clear actual, remaining, warning, exceeded, and rollover information.
@@ -9,7 +9,8 @@ Create and manage budgets with clear actual, remaining, warning, exceeded, and r
 Include durable budget schema/repository, overall/category budgets, monthly/weekly/yearly/custom periods, rollover, thresholds, refund policy, and mobile management. Exclude predictive budgeting.
 
 ## Current behavior and architecture
-Domain and ledger packages include `Budget` and calculation functions; roadmap marks workflow stubbed and mobile screen says editing is omitted. Database schema/backup must be checked for missing budget persistence.
+Domain and ledger calculation contracts are backed by migration 12, SQLite repository CRUD,
+backup/restore coverage, and an offline mobile management/read-model workflow.
 
 ## Flow, invariants, and risks
 Create/edit/archive with amount/currency/period/category; show ledger-derived actual and remaining; explain thresholds and rollover. Exact amounts only. Risk: incorrect inclusion of repayments/transfers or refund attribution.

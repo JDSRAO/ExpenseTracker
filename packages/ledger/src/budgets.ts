@@ -21,6 +21,61 @@ export interface BudgetCalculation {
 export interface BudgetCalculationOptions {
   readonly refundOriginalDates?: ReadonlyMap<string, string>;
   readonly openingRolloverMinor?: number;
+  readonly asOf?: string;
+}
+
+export interface BudgetPeriod {
+  readonly start: string;
+  readonly end: string;
+}
+
+function dateParts(value: string): { readonly year: number; readonly month: number; readonly day: number } {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (match === null) fail("Budget date must use YYYY-MM-DD");
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) fail("Budget date is invalid");
+  return { year, month, day };
+}
+
+function isoDate(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+export function resolveBudgetPeriod(budget: Budget, asOf: string): BudgetPeriod {
+  const parts = dateParts(asOf);
+  if (budget.periodType === "CUSTOM") {
+    if (asOf < budget.startsOn || asOf > budget.endsOn) {
+      return { start: budget.startsOn, end: budget.endsOn };
+    }
+    return { start: budget.startsOn, end: budget.endsOn };
+  }
+  if (budget.periodType === "YEARLY") {
+    return {
+      start: `${parts.year}-01-01`,
+      end: `${parts.year}-12-31`,
+    };
+  }
+  if (budget.periodType === "MONTHLY") {
+    const last = new Date(Date.UTC(parts.year, parts.month, 0));
+    return {
+      start: `${parts.year}-${String(parts.month).padStart(2, "0")}-01`,
+      end: isoDate(last),
+    };
+  }
+  const date = new Date(Date.UTC(parts.year, parts.month - 1, parts.day));
+  const mondayOffset = (date.getUTCDay() + 6) % 7;
+  const start = new Date(date);
+  start.setUTCDate(start.getUTCDate() - mondayOffset);
+  const end = new Date(start);
+  end.setUTCDate(end.getUTCDate() + 6);
+  return { start: isoDate(start), end: isoDate(end) };
 }
 
 export function calculateBudget(
@@ -29,6 +84,10 @@ export function calculateBudget(
   entries: readonly JournalEntry[],
   options: BudgetCalculationOptions = {},
 ): BudgetCalculation {
+  const period = options.asOf === undefined
+    ? { start: budget.startsOn, end: budget.endsOn }
+    : resolveBudgetPeriod(budget, options.asOf);
+  const effectiveBudget = { ...budget, startsOn: period.start, endsOn: period.end };
   if (accounts.some((account) => account.workspaceId !== budget.workspaceId)) {
     fail("Budget accounts must belong to its workspace");
   }
@@ -47,7 +106,7 @@ export function calculateBudget(
       entry.kind === "REFUND" && budget.refundPolicy === "ORIGINAL_DATE"
         ? (options.refundOriginalDates?.get(entry.transactionId) ?? entry.financialDate)
         : entry.financialDate;
-    if (effectiveDate < budget.startsOn || effectiveDate > budget.endsOn) continue;
+    if (effectiveDate < effectiveBudget.startsOn || effectiveDate > effectiveBudget.endsOn) continue;
     for (const posting of entry.postings) {
       const account = accountById.get(posting.accountId);
       if (
@@ -84,8 +143,8 @@ export function calculateBudget(
   return {
     budgetId: budget.id,
     currency: budget.amount.currency,
-    periodStart: budget.startsOn,
-    periodEnd: budget.endsOn,
+    periodStart: effectiveBudget.startsOn,
+    periodEnd: effectiveBudget.endsOn,
     budgetMinor: budget.amount.amountMinor,
     rolloverMinor,
     allocatedMinor: Number(allocated),

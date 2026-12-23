@@ -1,5 +1,6 @@
 import type {
   Account,
+  Budget,
   Category,
   CreditCard,
   DebtGoal,
@@ -20,6 +21,7 @@ import {
 } from "@expense/domain";
 import {
   assertAccount,
+  assertBudget,
   assertCategory,
   assertCreditCard,
   assertDebtGoal,
@@ -109,8 +111,8 @@ const CATEGORIES = [
   ["Other expense", "EXPENSE"],
 ] as const;
 
-type DurableWithArchival = Account | Category | CreditCard | PaymentMode | Workspace | SavingsGoal | DebtGoal;
-type ListableTable = "accounts" | "categories" | "credit_cards" | "payment_modes" | "savings_goals" | "debt_goals";
+type DurableWithArchival = Account | Budget | Category | CreditCard | PaymentMode | Workspace | SavingsGoal | DebtGoal;
+type ListableTable = "accounts" | "budgets" | "categories" | "credit_cards" | "payment_modes" | "savings_goals" | "debt_goals";
 
 export interface RepositoryDependencies {
   readonly id?: () => string;
@@ -488,6 +490,10 @@ export class SqliteExpenseRepository implements ExpenseRepository {
     return this.getStored("payment_modes", id);
   }
 
+  public getBudget(id: string): Promise<Budget | null> {
+    return this.getStored("budgets", id);
+  }
+
   private async listStored<T>(table: ListableTable, workspaceId: string, includeArchived: boolean): Promise<readonly T[]> {
     await this.ready();
     assertUuid(workspaceId, "workspaceId");
@@ -518,6 +524,10 @@ export class SqliteExpenseRepository implements ExpenseRepository {
     return this.listStored<PaymentMode>("payment_modes", workspaceId, includeArchived).then(
       (modes) => (includeArchived ? modes : modes.filter((mode) => mode.active)),
     );
+  }
+
+  public listBudgets(workspaceId: string, includeArchived = false): Promise<readonly Budget[]> {
+    return this.listStored<Budget>("budgets", workspaceId, includeArchived);
   }
 
   public async createAccount(account: Account): Promise<Account> {
@@ -596,6 +606,110 @@ export class SqliteExpenseRepository implements ExpenseRepository {
       await this.logOperation("UPSERT", paymentMode.workspaceId, "payment_mode", paymentMode.id, paymentMode.sync.revision, paymentMode.sync.dependsOnChangeIds);
     });
     return paymentMode;
+  }
+
+  public async createBudget(budget: Budget): Promise<Budget> {
+    await this.ready();
+    const workspace = await this.getWorkspace(budget.workspaceId);
+    if (workspace === null) throw new NotFoundError("workspace", budget.workspaceId);
+    const storedCategory = budget.categoryId === undefined ? undefined : await this.getCategory(budget.categoryId);
+    if (budget.categoryId !== undefined && storedCategory === null) throw new NotFoundError("category", budget.categoryId);
+    const category = storedCategory ?? undefined;
+    assertBudget(budget, category);
+    if (workspace.reportingCurrency !== budget.amount.currency) {
+      throw new ConflictError("Budget currency must match the workspace reporting currency");
+    }
+    if (category !== undefined && category.workspaceId !== budget.workspaceId) {
+      throw new ConflictError("Budget category must belong to the selected workspace");
+    }
+    const schemaVersion = await this.getSchemaVersion();
+    const normalized: Budget = { ...budget, schemaVersion };
+    await this.database.withTransactionAsync(async () => {
+      await this.database.runAsync(
+        `INSERT INTO budgets
+         (id, workspace_id, category_id, period_type, starts_on, ends_on, currency, rollover, warning_basis_points, archived_at, payload)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          normalized.id,
+          normalized.workspaceId,
+          normalized.categoryId ?? null,
+          normalized.periodType,
+          normalized.startsOn,
+          normalized.endsOn,
+          normalized.amount.currency,
+          normalized.rollover ? 1 : 0,
+          normalized.warningBasisPoints,
+          normalized.archivedAt ?? null,
+          serializeRecord(normalized),
+        ],
+      );
+      await this.logOperation(
+        "UPSERT",
+        normalized.workspaceId,
+        "budget",
+        normalized.id,
+        normalized.sync.revision,
+        normalized.sync.dependsOnChangeIds,
+        canonicalJson(normalized),
+      );
+    });
+    return normalized;
+  }
+
+  public async updateBudget(
+    budget: Budget,
+    operation: "UPSERT" | "ARCHIVE" = "UPSERT",
+  ): Promise<Budget> {
+    await this.ready();
+    const current = await this.getBudget(budget.id);
+    if (current === null) throw new NotFoundError("budget", budget.id);
+    const storedCategory = budget.categoryId === undefined ? undefined : await this.getCategory(budget.categoryId);
+    if (budget.categoryId !== undefined && storedCategory === null) throw new NotFoundError("category", budget.categoryId);
+    const category = storedCategory ?? undefined;
+    assertBudget(budget, category);
+    if (
+      current.workspaceId !== budget.workspaceId ||
+      current.categoryId !== budget.categoryId ||
+      current.createdAt !== budget.createdAt ||
+      current.periodType !== budget.periodType
+    ) {
+      throw new ConflictError("Budget workspace, category, period type, and creation timestamp are immutable");
+    }
+    await this.database.withTransactionAsync(async () => {
+      await this.updateStored("budgets", current, budget);
+      await this.database.runAsync(
+        `UPDATE budgets
+         SET period_type = ?, starts_on = ?, ends_on = ?, currency = ?, rollover = ?, warning_basis_points = ?, payload = ?
+         WHERE id = ? AND workspace_id = ?`,
+        [
+          budget.periodType,
+          budget.startsOn,
+          budget.endsOn,
+          budget.amount.currency,
+          budget.rollover ? 1 : 0,
+          budget.warningBasisPoints,
+          serializeRecord(budget),
+          budget.id,
+          budget.workspaceId,
+        ],
+      );
+      await this.logOperation(
+        operation,
+        budget.workspaceId,
+        "budget",
+        budget.id,
+        budget.sync.revision,
+        budget.sync.dependsOnChangeIds,
+        canonicalJson(budget),
+      );
+    });
+    return budget;
+  }
+
+  public async archiveBudget(id: string, archivedAt = this.now()): Promise<void> {
+    const current = await this.getBudget(id);
+    if (current === null) throw new NotFoundError("budget", id);
+    await this.updateBudget({ ...this.withArchive(current, archivedAt) }, "ARCHIVE");
   }
 
   private async updateStored(table: "workspaces" | ListableTable, current: DurableWithArchival, next: DurableWithArchival): Promise<void> {
@@ -2819,6 +2933,7 @@ export class SqliteExpenseRepository implements ExpenseRepository {
       this.readAll<Transaction>("transactions"),
       this.readAll<JournalBatch>("journal_batches"),
       this.readAll<JournalEntry>("journal_entries"),
+      this.readAll<Budget>("budgets"),
     ]);
     const operationRows = await Promise.all(
       workspaces.map((workspace) => this.listOperationLog(workspace.id)),
@@ -2839,6 +2954,7 @@ export class SqliteExpenseRepository implements ExpenseRepository {
       transactions: tables[4],
       journalBatches: tables[5],
       entries: tables[6],
+      budgets: tables[7],
       savingsGoals: (await Promise.all(
         workspaces.map((workspace) => this.listSavingsGoals(workspace.id, true)),
       )).flat(),
@@ -2954,6 +3070,7 @@ export class SqliteExpenseRepository implements ExpenseRepository {
       (contents["debtGoals"] !== undefined && !Array.isArray(contents["debtGoals"]))
       || (contents["attachments"] !== undefined && !Array.isArray(contents["attachments"]))
       || (contents["csvProfiles"] !== undefined && !Array.isArray(contents["csvProfiles"]))
+      || (contents["budgets"] !== undefined && !Array.isArray(contents["budgets"]))
     ) {
       throw new BackupValidationError("Backup import, refund relation, or reconciliation collections are invalid");
     }
@@ -2967,6 +3084,9 @@ export class SqliteExpenseRepository implements ExpenseRepository {
     }
     if (contents["csvProfiles"] !== undefined && Number(snapshot["schemaVersion"]) < 10) {
       throw new BackupValidationError("CSV profile collections require backup schema version 10 or newer");
+    }
+    if (contents["budgets"] !== undefined && Number(snapshot["schemaVersion"]) < 12) {
+      throw new BackupValidationError("Budget collections require backup schema version 12 or newer");
     }
     if (typeof snapshot["checksum"] !== "string" || !/^[0-9a-f]{16}$/.test(snapshot["checksum"])) {
       throw new BackupValidationError("Backup checksum is invalid");
@@ -3123,6 +3243,22 @@ export class SqliteExpenseRepository implements ExpenseRepository {
           visited.add(parent.id);
           parentId = parent.parentId;
         }
+      }
+
+      const budgetIds = new Set<string>();
+      for (const budget of value.contents.budgets ?? []) {
+        const category = budget.categoryId === undefined ? undefined : categoryMap.get(budget.categoryId);
+        if (budget.categoryId !== undefined && category === undefined) {
+          throw new Error(`Budget ${budget.id} has an invalid category`);
+        }
+        assertBudget(budget, category);
+        if (budgetIds.has(budget.id)) throw new Error(`Duplicate budget ${budget.id}`);
+        if (!workspaceMap.has(budget.workspaceId)) throw new Error(`Budget ${budget.id} has no workspace`);
+        const workspace = workspaceMap.get(budget.workspaceId);
+        if (workspace === undefined || workspace.reportingCurrency !== budget.amount.currency) {
+          throw new Error(`Budget ${budget.id} has invalid reporting currency`);
+        }
+        budgetIds.add(budget.id);
       }
 
       const paymentModeMap = new Map<string, PaymentMode>();
@@ -3469,6 +3605,7 @@ export class SqliteExpenseRepository implements ExpenseRepository {
           "savings_goals",
           "debt_goals",
           "refund_relations",
+          "budgets",
           "journal_postings",
           "journal_entries",
           "journal_batches",
@@ -3519,6 +3656,26 @@ export class SqliteExpenseRepository implements ExpenseRepository {
         }
         for (const category of staged.contents.categories) await this.insertCategory(category);
         for (const mode of staged.contents.paymentModes) await this.insertPaymentMode(mode);
+        for (const budget of staged.contents.budgets ?? []) {
+          await this.database.runAsync(
+            `INSERT INTO budgets
+             (id, workspace_id, category_id, period_type, starts_on, ends_on, currency, rollover, warning_basis_points, archived_at, payload)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              budget.id,
+              budget.workspaceId,
+              budget.categoryId ?? null,
+              budget.periodType,
+              budget.startsOn,
+              budget.endsOn,
+              budget.amount.currency,
+              budget.rollover ? 1 : 0,
+              budget.warningBasisPoints,
+              budget.archivedAt ?? null,
+              serializeRecord(budget),
+            ],
+          );
+        }
         for (const profile of staged.contents.csvProfiles ?? []) {
           await this.database.runAsync(
             `INSERT INTO csv_profiles

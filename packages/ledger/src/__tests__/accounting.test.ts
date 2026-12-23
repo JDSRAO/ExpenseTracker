@@ -30,6 +30,7 @@ import {
   calculateCashFlow,
   calculateDebtGoalProgress,
   calculateNetWorth,
+  resolveBudgetPeriod,
   calculateSavingsAllocationCoverage,
   validateJournalEntry,
   validateSavingsAllocationIncrease,
@@ -793,5 +794,9 @@ describe("refunds, opening balances, corrections and reports", () => {
     expect(calculateAccountBalance(bank, entries, date).amountMinor).toBe(-500);
     expect(calculateNetWorth(cash.workspaceId, "USD", accounts, entries, date).netWorthMinor).toBe(-500);
     expect(calculateCashFlow(cash.workspaceId, "USD", accounts, entries).netCashFlowMinor).toBe(-500);
+    expect(resolveBudgetPeriod(budget, "2026-01-15")).toEqual({
+      start: "2026-01-01",
+      end: "2026-01-31",
+    });
   });
 });

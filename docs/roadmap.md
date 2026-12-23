@@ -1,6 +1,6 @@
 # MVP roadmap and implementation status
 
-**Live status:** 14 completed / 16 planned
+**Live status:** 15 completed / 15 planned
 
 This is the canonical MVP roadmap and implementation-status index. Update it whenever a plan moves
 between `planned`, `in progress`, `completed`, or `archived`, and whenever an implemented feature
@@ -40,7 +40,7 @@ control.
 | Full card statements, interest/fees UI, reminders | planned |
 | Reconciliation workflow | implemented |
 | Recurring rule generation and missed-date UX | planned |
-| Budget rollout and management workflow | stubbed; contract and calculations only |
+| Budget rollout and management workflow | implemented |
 | Advanced reports and richer dashboard | planned |
 | XLSX/PDF export | planned |
 | Bank-specific import adapters | planned |
@@ -80,6 +80,9 @@ controls and shared workspaces remain a separate product decision.
 - Savings allocations and debt goals, including exact shared-account coverage,
   ledger-derived shortfalls, liability baselines and progress, and an accessible
   mobile Goals workflow. Goal CRUD does not create or mutate journals.
+- Budget workflows, including migration 12, exact durable budget records, overall and
+  expense-category scope, calendar periods, rollover, warning thresholds, refund attribution,
+  ledger-derived progress, offline CRUD/archive, backup/restore, and an accessible mobile screen.
 
 Package or screen implementations do not mark a broader MVP plan complete unless
 its plan document and archive status say so.
@@ -105,7 +108,7 @@ its plan document and archive status say so.
 | Ledger workflow | Refunds and corrections | Completed | Transaction history; [Split transactions](copilot_plans/completed/split-transactions/plan.md) for split refunds | [plan](copilot_plans/completed/refunds-corrections/plan.md) |
 | Ledger workflow | Reconciliation | Completed | [Account management](copilot_plans/completed/account-management/plan.md); ledger-derived account activity | [plan](copilot_plans/completed/reconciliation/plan.md) |
 | Ledger workflow | Recurring transactions | Completed | Approved recurrence behavior | [plan](copilot_plans/completed/recurring-transactions/plan.md) |
-| Ledger workflow | Budget workflows | Planned | [Category management](copilot_plans/completed/category-management/plan.md), [Split transactions](copilot_plans/completed/split-transactions/plan.md), and [Refunds and corrections](copilot_plans/completed/refunds-corrections/plan.md) semantics | [plan](copilot_plans/new/budget-workflows/plan.md) |
+| Ledger workflow | Budget workflows | Completed | [Category management](copilot_plans/completed/category-management/plan.md), [Split transactions](copilot_plans/completed/split-transactions/plan.md), and [Refunds and corrections](copilot_plans/completed/refunds-corrections/plan.md) semantics | [plan](copilot_plans/completed/budget-workflows/plan.md) |
 | Ledger workflow | Credit-card statements and reminders | Planned | [Basic card purchases and repayments](copilot_plans/completed/basic-card-purchase-repayment/plan.md); approved statement/reminder policy | [plan](copilot_plans/new/credit-card-statements-reminders/plan.md) |
 | Ledger workflow | Savings allocations and debt goals | Completed | [Account management](copilot_plans/completed/account-management/plan.md), [basic card purchases and repayments](copilot_plans/completed/basic-card-purchase-repayment/plan.md); extend backup coverage | [plan](copilot_plans/completed/savings-debt-goals/plan.md) |
 | Reports and export | Advanced reports and dashboard | Planned | Relevant ledger workflow plans; reporting service contracts | [plan](copilot_plans/new/advanced-reports-dashboard/plan.md) |

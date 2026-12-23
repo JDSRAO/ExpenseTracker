@@ -1,6 +1,6 @@
 # Budget management and read model
 
-**Status:** pending
+**Status:** done
 
 **Plan:** [Budget workflows](../plan.md)
 
@@ -17,6 +17,8 @@ Provide create/edit/archive, period/category selection, progress, warning/exceed
 
 ## Verification and docs
 Add repository/mobile tests for periods, refunds, no-budget state, and thresholds. Run `pnpm --filter @expense/mobile test`, `pnpm --filter @expense/database test`, `pnpm test:accounting`, `pnpm typecheck`, and `pnpm lint`. Update budget guide.
+
+Verified: mobile tests pass with 114 cases, database and accounting suites pass, typecheck and lint pass.
 
 ## Completion criteria
 Budgets are manageable offline and displayed values match ledger-derived calculations.

@@ -521,6 +521,55 @@ WHERE NOT EXISTS (
 END;
 `,
 },
+  {
+    version: 12,
+    name: "add-budgets",
+    sql: `
+CREATE TABLE IF NOT EXISTS budgets (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  category_id TEXT,
+  period_type TEXT NOT NULL CHECK (period_type IN ('MONTHLY','WEEKLY','YEARLY','CUSTOM')),
+  starts_on TEXT NOT NULL,
+  ends_on TEXT NOT NULL,
+  currency TEXT NOT NULL,
+  rollover INTEGER NOT NULL CHECK (rollover IN (0,1)),
+  warning_basis_points INTEGER NOT NULL CHECK (warning_basis_points BETWEEN 0 AND 10000),
+  archived_at TEXT,
+  payload TEXT NOT NULL,
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id),
+  FOREIGN KEY (category_id) REFERENCES categories(id)
+);
+CREATE INDEX IF NOT EXISTS budgets_workspace_idx
+  ON budgets(workspace_id, archived_at, period_type, starts_on, ends_on);
+CREATE INDEX IF NOT EXISTS budgets_category_idx
+  ON budgets(workspace_id, category_id, archived_at);
+CREATE TRIGGER IF NOT EXISTS budgets_category_workspace_insert
+BEFORE INSERT ON budgets
+BEGIN
+  SELECT RAISE(ABORT, 'Budget category must belong to the budget workspace')
+  WHERE NEW.category_id IS NOT NULL
+    AND NOT EXISTS (
+      SELECT 1 FROM categories
+      WHERE categories.id = NEW.category_id
+        AND categories.workspace_id = NEW.workspace_id
+        AND categories.type = 'EXPENSE'
+    );
+END;
+CREATE TRIGGER IF NOT EXISTS budgets_category_workspace_update
+BEFORE UPDATE ON budgets
+BEGIN
+  SELECT RAISE(ABORT, 'Budget category must belong to the budget workspace')
+  WHERE NEW.category_id IS NOT NULL
+    AND NOT EXISTS (
+      SELECT 1 FROM categories
+      WHERE categories.id = NEW.category_id
+        AND categories.workspace_id = NEW.workspace_id
+        AND categories.type = 'EXPENSE'
+    );
+END;
+`,
+  },
 ] as const;
 export const CURRENT_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]?.version ?? 0;
 

@@ -50,6 +50,11 @@ Budgets sum only expense-category postings, including splits and refund correcti
 card repayments are excluded. Card outstanding and available credit derive from the linked
 liability account and never from a copied balance.
 
+Budget periods use calendar boundaries: weeks run Monday through Sunday, months use month
+boundaries, years use January 1 through December 31, and custom periods preserve inclusive local
+dates. Rollover carries only positive unused budget into the next period. Refunds follow the
+selected original-period or refund-period policy and never convert a purchase refund into income.
+
 For purchase refunds, the user explicitly selects the actual destination. A refund credited by the
 issuer posts to the card liability and may create a negative liability balance after repayment; a
 merchant return to bank/cash posts to that selected asset. The destination is never inferred.

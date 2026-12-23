@@ -1,6 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type {
   Account,
+  Budget,
   Category,
   DebtGoal,
   Money,
@@ -52,7 +53,10 @@ import {
   buildRefundRelations,
   buildTransferBatch,
   calculateAccountBalance,
+  calculateBudget,
+  calculateBudgetActualForRange,
   calculateReconciliation,
+  resolveBudgetPeriod,
   type JournalBatch,
   type LedgerBuildContext,
 } from "@expense/ledger";
@@ -93,6 +97,7 @@ import type {
   EntryOptions,
   FinanceRepository,
   NewAccountInput,
+  NewBudgetInput,
   NewCategoryInput,
   NewDebtGoalInput,
   NewPaymentModeInput,
@@ -120,6 +125,7 @@ import type {
   TransactionFilterOptions,
   TransactionView,
   UpdateAccountInput,
+  UpdateBudgetInput,
   UpdateCategoryInput,
   UpdateDebtGoalInput,
   UpdatePaymentModeInput,
@@ -2996,8 +3002,131 @@ export class SqliteFinanceRepository implements FinanceRepository {
     return (await repository.listRecurringOccurrences(ruleId)).map(recurringOccurrenceView);
   }
 
-  async budgets(): Promise<readonly BudgetView[]> {
-    return [];
+  async budgets(workspaceId: string): Promise<readonly BudgetView[]> {
+    const repository = await this.expenseRepository();
+    const workspace = await repository.getWorkspace(workspaceId);
+    if (workspace === null) throw new Error("This workspace is unavailable.");
+    const [budgets, accounts, entries, categories] = await Promise.all([
+      repository.listBudgets(workspaceId),
+      repository.listAccounts(workspaceId),
+      repository.getJournalEntries(workspaceId),
+      repository.listCategories(workspaceId),
+    ]);
+    const asOf = new Date().toISOString().slice(0, 10);
+    const categoryById = new Map(categories.map((category) => [category.id, category]));
+    return budgets
+      .filter((budget) => budget.active)
+      .map((budget): BudgetView => {
+        const period = resolveBudgetPeriod(budget, asOf);
+        let openingRolloverMinor = 0;
+        if (budget.rollover) {
+          const currentStart = new Date(`${period.start}T00:00:00.000Z`);
+          currentStart.setUTCDate(currentStart.getUTCDate() - 1);
+          const previous = resolveBudgetPeriod(budget, currentStart.toISOString().slice(0, 10));
+          const previousActual = calculateBudgetActualForRange(
+            budget,
+            accounts,
+            entries,
+            previous.start,
+            previous.end,
+          );
+          const previousRemaining = budget.amount.amountMinor - previousActual;
+          openingRolloverMinor = previousRemaining > 0 ? previousRemaining : 0;
+        }
+        const calculation = calculateBudget(budget, accounts, entries, {
+          asOf,
+          openingRolloverMinor,
+        });
+        const scale = budget.amount.scale;
+        const category = budget.categoryId === undefined ? undefined : categoryById.get(budget.categoryId);
+        const utilization = Math.min(100, Math.floor(calculation.utilizationBasisPoints / 100));
+        return {
+          id: budget.id,
+          name: budget.name,
+          amountMinor: budget.amount.amountMinor,
+          currency: budget.amount.currency,
+          scale: budget.amount.scale,
+          categoryId: budget.categoryId ?? null,
+          categoryName: category?.name ?? "Overall",
+          period: `${calculation.periodStart} to ${calculation.periodEnd}`,
+          periodType: budget.periodType,
+          startsOn: budget.startsOn,
+          endsOn: budget.endsOn,
+          rollover: budget.rollover,
+          refundPolicy: budget.refundPolicy,
+          warningBasisPoints: budget.warningBasisPoints,
+          spentLabel: formatMoney(calculation.actualMinor, budget.amount.currency, scale),
+          limitLabel: formatMoney(calculation.allocatedMinor, budget.amount.currency, scale),
+          remainingLabel: formatMoney(calculation.remainingMinor, budget.amount.currency, scale),
+          utilization,
+          state: calculation.exceeded ? "exceeded" : calculation.warning ? "warning" : "on-track",
+        };
+      });
+  }
+
+  async createBudget(input: NewBudgetInput): Promise<BudgetView> {
+    const repository = await this.expenseRepository();
+    const workspace = await repository.getWorkspace(input.workspaceId);
+    if (workspace === null) throw new Error("This workspace is unavailable.");
+    if (input.amount.currency !== workspace.reportingCurrency || input.amount.scale !== currencyScale(input.amount.currency)) {
+      throw new Error("Budget amount must use the workspace reporting currency and scale.");
+    }
+    if (input.categoryId !== undefined) {
+      const category = await repository.getCategory(input.categoryId);
+      if (category === null || category.workspaceId !== input.workspaceId || category.type !== "EXPENSE" || !category.active) {
+        throw new Error("Choose an active expense category or an overall budget.");
+      }
+    }
+    const timestamp = new Date().toISOString();
+    const budget: Budget = {
+      ...durable(input.workspaceId, Crypto.randomUUID(), timestamp, this.clientId, "mobile-budgets"),
+      name: input.name,
+      ...(input.categoryId === undefined ? {} : { categoryId: input.categoryId }),
+      amount: input.amount,
+      periodType: input.periodType,
+      startsOn: input.startsOn,
+      endsOn: input.endsOn,
+      rollover: input.rollover,
+      warningBasisPoints: input.warningBasisPoints,
+      active: true,
+      refundPolicy: input.refundPolicy,
+    };
+    await repository.createBudget(budget);
+    return (await this.budgets(input.workspaceId)).find((item) => item.id === budget.id) as BudgetView;
+  }
+
+  async updateBudget(input: UpdateBudgetInput): Promise<BudgetView> {
+    const repository = await this.expenseRepository();
+    const current = await repository.getBudget(input.id);
+    if (current === null) throw new Error("This budget is no longer available.");
+    if (current.workspaceId !== input.workspaceId) throw new Error("Budget workspace cannot change.");
+    if (current.categoryId !== input.categoryId) throw new Error("Budget category cannot change.");
+    const timestamp = new Date().toISOString();
+    const updated: Budget = {
+      ...current,
+      name: input.name,
+      amount: input.amount,
+      startsOn: input.startsOn,
+      endsOn: input.endsOn,
+      rollover: input.rollover,
+      warningBasisPoints: input.warningBasisPoints,
+      active: true,
+      refundPolicy: input.refundPolicy,
+      updatedAt: timestamp,
+      sync: {
+        ...current.sync,
+        revision: current.sync.revision + 1,
+        updatedByClientId: this.clientId,
+        changeId: Crypto.randomUUID(),
+      },
+    };
+    await repository.updateBudget(updated);
+    return (await this.budgets(input.workspaceId)).find((item) => item.id === input.id) as BudgetView;
+  }
+
+  async archiveBudget(id: string): Promise<void> {
+    const repository = await this.expenseRepository();
+    await repository.archiveBudget(id, new Date().toISOString());
   }
 
   async reports(workspaceId: string): Promise<readonly ReportView[]> {

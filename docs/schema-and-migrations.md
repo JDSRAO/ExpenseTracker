@@ -73,6 +73,14 @@ occurrence date, plus optional transaction and journal-batch references. A gener
 its cloned transaction, journal batch/postings, rule cursor update, and operation-log record are
 committed together; repeated generation is duplicate-free.
 
+Schema version 12 adds workspace-scoped `budgets`. A budget stores a stable identity, exact
+workspace-currency minor amount, optional expense-category scope, calendar period type and bounds,
+rollover and warning-threshold settings, refund attribution policy, UTC durable metadata, archive
+state, and sync metadata. Category references remain in the workspace and must classify as expense.
+The table has workspace/period and category indexes plus workspace/category triggers. Budget CRUD
+updates the operation log in the same SQLite transaction. Budget totals derive from posted expense
+category postings and refund corrections; the stored record never copies a mutable actual or balance.
+
 Financial operations insert a transaction and all its journals/postings inside one
 `withTransactionAsync` scope. Triggers reject posting updates/deletes after insertion. Corrections
 use additional rows. The database contains the complete migration history and never auto-resets.

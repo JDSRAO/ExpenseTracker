@@ -670,7 +670,7 @@ Implement:
 - due-date reminders
 - reconciliation workflows
 - recurring transaction generation
-- complete budget system
+- complete budget system — implemented in the [budget workflows plan](../completed/budget-workflows/plan.md)
 - advanced reports
 - XLSX and PDF export
 - richer dashboard analytics

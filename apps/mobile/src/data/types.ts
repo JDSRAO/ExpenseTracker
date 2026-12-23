@@ -135,10 +135,36 @@ export type DashboardView = {
   recentTransactions: readonly TransactionView[];
 };
 
+export type NewBudgetInput = {
+  workspaceId: string;
+  name: string;
+  categoryId?: string;
+  amount: Money;
+  periodType: "MONTHLY" | "WEEKLY" | "YEARLY" | "CUSTOM";
+  startsOn: string;
+  endsOn: string;
+  rollover: boolean;
+  warningBasisPoints: number;
+  refundPolicy: "ORIGINAL_DATE" | "REFUND_DATE";
+};
+
+export type UpdateBudgetInput = NewBudgetInput & { id: string };
+
 export type BudgetView = {
   id: string;
   name: string;
+  amountMinor: number;
+  currency: string;
+  scale: number;
+  categoryId: string | null;
+  categoryName: string;
   period: string;
+  periodType: "MONTHLY" | "WEEKLY" | "YEARLY" | "CUSTOM";
+  startsOn: string;
+  endsOn: string;
+  rollover: boolean;
+  refundPolicy: "ORIGINAL_DATE" | "REFUND_DATE";
+  warningBasisPoints: number;
   spentLabel: string;
   limitLabel: string;
   remainingLabel: string;
@@ -638,6 +664,9 @@ export type FinanceRepository = {
   postRefund(input: PostRefundInput): Promise<void>;
   correctTransaction(input: CorrectTransactionInput): Promise<void>;
   budgets(workspaceId: string): Promise<readonly BudgetView[]>;
+  createBudget(input: NewBudgetInput): Promise<BudgetView>;
+  updateBudget(input: UpdateBudgetInput): Promise<BudgetView>;
+  archiveBudget(id: string): Promise<void>;
   accounts(workspaceId: string): Promise<readonly AccountView[]>;
   accountActivity(accountId: string): Promise<readonly AccountActivityView[]>;
   previewReconciliation(

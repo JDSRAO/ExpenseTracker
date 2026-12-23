@@ -23,7 +23,7 @@ Exclude transfers or journal postings created by goal actions, FX conversion, au
 
 ## Current behavior and source of truth
 
-Accounts and ledger-derived balances exist in `packages/domain/src/models.ts`, `packages/ledger/src/balances.ts`, and `packages/database/src/repository.ts`. Mobile account views and repository contracts are in `apps/mobile/src/data/types.ts` and `apps/mobile/src/data/sqliteRepository.ts`. Budgets are planned/stubbed; savings and debt goals are represented by durable SQLite records and an accessible mobile Goals workflow. Credit-card liability balances derive from the ledger.
+Accounts and ledger-derived balances exist in `packages/domain/src/models.ts`, `packages/ledger/src/balances.ts`, and `packages/database/src/repository.ts`. Mobile account views and repository contracts are in `apps/mobile/src/data/types.ts` and `apps/mobile/src/data/sqliteRepository.ts`. Budget workflows are implemented separately and have no effect on goal journals. Savings and debt goals are represented by durable SQLite records and an accessible mobile Goals workflow. Credit-card liability balances derive from the ledger.
 
 ## Proposed architecture and data flow
 

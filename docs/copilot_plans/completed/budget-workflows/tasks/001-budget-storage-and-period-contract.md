@@ -1,6 +1,6 @@
 # Budget storage and period contract
 
-**Status:** pending
+**Status:** done
 
 **Plan:** [Budget workflows](../plan.md)
 
@@ -17,6 +17,9 @@ Add numbered migration/repository methods; preserve exact minor units/currency; 
 
 ## Verification and docs
 Add migration and deterministic period/refund/rollover tests. Run `pnpm test:accounting`, `pnpm --filter @expense/database test`, `pnpm --filter @expense/ledger test`, `pnpm typecheck`, and `pnpm lint`. Update data dictionary/schema/report docs.
+
+Verified: migration 12 and budget repository backup/restore coverage pass database tests;
+ledger period and refund/rollover calculations pass accounting tests; typecheck and lint pass.
 
 ## Completion criteria
 Stored budgets calculate consistently from posted ledger facts and backup includes their full durable state.

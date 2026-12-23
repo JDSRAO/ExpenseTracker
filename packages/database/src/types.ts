@@ -1,5 +1,6 @@
 import type {
   Account,
+  Budget,
   Category,
   CreditCard,
   DebtGoal,
@@ -177,6 +178,7 @@ export interface BackupContents {
   readonly workspaces: readonly Workspace[];
   readonly accounts: readonly Account[];
   readonly creditCards: readonly CreditCard[];
+  readonly budgets?: readonly Budget[];
   readonly categories: readonly Category[];
   readonly paymentModes: readonly PaymentMode[];
   readonly savingsGoals?: readonly SavingsGoal[];
@@ -268,6 +270,12 @@ export interface ExpenseRepository {
   previewRecurringRule(id: string, through: string, limit?: number): Promise<readonly string[]>;
   generateRecurringOccurrences(ruleId: string, through?: string): Promise<readonly RecurringOccurrence[]>;
   listRecurringOccurrences(ruleId: string): Promise<readonly RecurringOccurrence[]>;
+
+  createBudget(budget: Budget): Promise<Budget>;
+  getBudget(id: string): Promise<Budget | null>;
+  listBudgets(workspaceId: string, includeArchived?: boolean): Promise<readonly Budget[]>;
+  updateBudget(budget: Budget, operation?: "UPSERT" | "ARCHIVE"): Promise<Budget>;
+  archiveBudget(id: string, archivedAt?: string): Promise<void>;
 
   postJournalBatch(
     batch: JournalBatch,
