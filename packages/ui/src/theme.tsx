@@ -24,7 +24,7 @@ export type Theme = {
   radius: { sm: number; md: number; lg: number; pill: number };
   roles: typeof visualRoles;
 };
-export type { VisualRole } from "./visualRoles";
+export type { VisualRole, VisualRoleTokens } from "./visualRoles";
 
 const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 } as const;
 const radius = { sm: 10, md: 18, lg: 24, pill: 999 } as const;

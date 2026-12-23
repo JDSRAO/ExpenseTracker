@@ -1,4 +1,4 @@
-**Status:** pending
+**Status:** done
 
 # 003 - Recompose Populated Dashboard
 

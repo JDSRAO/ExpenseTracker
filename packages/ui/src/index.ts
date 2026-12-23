@@ -16,9 +16,17 @@ export {
   SectionHeader,
 } from "./components";
 export { ThemeProvider, useTheme } from "./theme";
-export type { Theme, ThemeMode, VisualRole } from "./theme";
+export type { Theme, ThemeMode, VisualRole, VisualRoleTokens } from "./theme";
 export type {
   LedgerRowAccessibilityProps,
   MetricItem,
 } from "./primitives";
+export type {
+  CardProps,
+  HeroSurfaceProps,
+  LedgerGroupProps,
+  LedgerRowProps,
+  MetricStripProps,
+  SectionHeaderProps,
+} from "./components";
 export { visualRoleDescriptions, visualRoles } from "./visualRoles";

@@ -33,7 +33,7 @@ export function WorkspaceHeader({
 
   return (
     <>
-      <Row style={{ marginBottom: theme.spacing.lg }}>
+      <Row style={{ marginBottom: theme.spacing.md, alignItems: "center" }}>
         <AppText variant="title" accessibilityRole="header">
           {title}
         </AppText>
@@ -42,6 +42,8 @@ export function WorkspaceHeader({
           accessibilityLabel={`Switch workspace. Current workspace: ${workspace.name}`}
           onPress={() => setOpen(true)}
           style={{
+            minHeight: 44,
+            justifyContent: "center",
             borderRadius: theme.radius.pill,
             backgroundColor: theme.colors.surfaceStrong,
             paddingHorizontal: theme.spacing.md,

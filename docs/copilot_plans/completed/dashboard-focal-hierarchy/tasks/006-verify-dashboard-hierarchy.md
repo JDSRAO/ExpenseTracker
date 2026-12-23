@@ -1,4 +1,4 @@
-**Status:** pending
+**Status:** done
 
 # 006 - Verify Dashboard Hierarchy
 
