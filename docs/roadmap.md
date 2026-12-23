@@ -37,7 +37,7 @@ control.
 
 | Surface | Status |
 | --- | --- |
-| Full card statements, interest/fees UI, reminders | planned |
+| Full card statements and due-date history; interest/fees UI; local reminder status | partial - statement history implemented, OS reminder scheduling remains disabled |
 | Reconciliation workflow | implemented |
 | Recurring rule generation and missed-date UX | planned |
 | Budget rollout and management workflow | implemented |
@@ -109,7 +109,7 @@ its plan document and archive status say so.
 | Ledger workflow | Reconciliation | Completed | [Account management](copilot_plans/completed/account-management/plan.md); ledger-derived account activity | [plan](copilot_plans/completed/reconciliation/plan.md) |
 | Ledger workflow | Recurring transactions | Completed | Approved recurrence behavior | [plan](copilot_plans/completed/recurring-transactions/plan.md) |
 | Ledger workflow | Budget workflows | Completed | [Category management](copilot_plans/completed/category-management/plan.md), [Split transactions](copilot_plans/completed/split-transactions/plan.md), and [Refunds and corrections](copilot_plans/completed/refunds-corrections/plan.md) semantics | [plan](copilot_plans/completed/budget-workflows/plan.md) |
-| Ledger workflow | Credit-card statements and reminders | Planned | [Basic card purchases and repayments](copilot_plans/completed/basic-card-purchase-repayment/plan.md); approved statement/reminder policy | [plan](copilot_plans/new/credit-card-statements-reminders/plan.md) |
+| Ledger workflow | Credit-card statements and reminders | Completed | [Basic card purchases and repayments](copilot_plans/completed/basic-card-purchase-repayment/plan.md); immutable statement snapshots and explicit reminder-status states | [plan](copilot_plans/completed/credit-card-statements-reminders/plan.md) |
 | Ledger workflow | Savings allocations and debt goals | Completed | [Account management](copilot_plans/completed/account-management/plan.md), [basic card purchases and repayments](copilot_plans/completed/basic-card-purchase-repayment/plan.md); extend backup coverage | [plan](copilot_plans/completed/savings-debt-goals/plan.md) |
 | Reports and export | Advanced reports and dashboard | Planned | Relevant ledger workflow plans; reporting service contracts | [plan](copilot_plans/new/advanced-reports-dashboard/plan.md) |
 | Reports and export | XLSX/PDF export | Planned | Stable report contract; offline-compatible library/format decision | [plan](copilot_plans/new/xlsx-pdf-export/plan.md) |
@@ -149,8 +149,8 @@ Start the remaining independent work in parallel:
 - Recurring transactions depend on approved transaction types and missed-date
   policy.
 - Budget workflows depend on categories, splits, and refund semantics.
-- Card statements/reminders depend on card accounting and an approved
-  statement/reminder policy.
+- Card statements depend on immutable card accounting; reminder scheduling
+  remains platform-disabled while permission and scheduling status is exposed.
 
 ### 4. Reports, exports, and import extensions
 

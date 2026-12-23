@@ -2,8 +2,9 @@
 
 MVP backups are clearly labeled **unencrypted JSON snapshots**. Snapshot format version 1 records
 the database schema version and UTC creation time, and includes workspaces, accounts, credit cards,
-categories, payment modes, savings and debt goals, goal allocations, transactions, refund relations,
-journal batches and entries, CSV profiles, the operation log, and import audit collections. The goal collections
+credit-card statements, categories, payment modes, savings and debt goals, goal allocations,
+transactions, refund relations, journal batches and entries, CSV profiles, the operation log, and
+import audit collections. The goal collections
 are absent in older snapshots and require snapshot schema version 8 or newer. The import audit
 collections may be absent in older snapshots.
 

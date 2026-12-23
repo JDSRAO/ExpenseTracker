@@ -4,6 +4,11 @@ Reconciliation compares an account's posted ledger balance through a statement
 date with the balance shown on that statement. It works from the local database
 and is available offline; it does not connect to a bank or import a statement.
 
+This reconciliation snapshot is distinct from a credit-card statement snapshot.
+Credit-card statement snapshots are immutable cycle records and are reviewed in
+**Accounts → View statements and reminders**. Reconciliation snapshots record
+manual account statement comparisons and their matched-entry reviews.
+
 ## Review a statement
 
 1. Open **Accounts**, choose **Reconcile account**, and enter the statement date
