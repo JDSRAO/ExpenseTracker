@@ -1,7 +1,6 @@
 import {
   AppText,
   Button,
-  Card,
   EmptyState,
   Field,
   FloatingActionButton,
@@ -41,7 +40,7 @@ import { useFinance } from "../state/FinanceProvider";
 export function DashboardScreen(): React.JSX.Element {
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const { repository, workspaceId, refreshToken } = useFinance();
+  const { repository, workspaceId, refreshToken, workspace } = useFinance();
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const tabBarHeight = useBottomTabBarHeight();
@@ -62,6 +61,20 @@ export function DashboardScreen(): React.JSX.Element {
   );
   const { data, loading, error, retry } = useRepositoryData(load, refreshToken);
   const periodLabel = mobilePeriodHeading(period);
+  const heroLabel =
+    data && !data.budgetEmpty
+      ? {
+          label: "Available to spend",
+          value: data.remainingBudgetLabel,
+          detail: "Ledger-derived remaining budget",
+        }
+      : data && !data.netWorthEmpty
+        ? {
+            label: "Net worth",
+            value: data.netWorthLabel,
+            detail: "Ledger-derived balance",
+          }
+        : null;
 
   const selectPreset = (next: Extract<MobilePeriod["kind"], "CURRENT_MONTH" | "LAST_MONTH">): void => {
     setControl(next);
@@ -108,23 +121,31 @@ export function DashboardScreen(): React.JSX.Element {
       >
         <WorkspaceHeader title="Overview" />
 
-        <Card
-          role="supporting"
-          style={{ marginBottom: theme.spacing.lg }}
+        <View
+          style={{
+            marginBottom: theme.spacing.lg,
+            paddingBottom: theme.spacing.md,
+            borderBottomWidth: 1,
+            borderBottomColor: theme.colors.border,
+          }}
           accessibilityLabel={`${periodLabel.heading}. ${periodLabel.rangeLabel}`}
         >
-          <Row>
-            <View>
-              <AppText variant="caption" color={theme.colors.muted}>
-                Planning period
-              </AppText>
-              <AppText variant="heading">{periodLabel.heading}</AppText>
-            </View>
+          <Row style={{ alignItems: "baseline" }}>
+            <AppText variant="caption" color={theme.colors.muted}>
+              Planning period · {periodLabel.heading}
+            </AppText>
             <AppText variant="caption" color={theme.colors.muted}>
               {periodLabel.rangeLabel}
             </AppText>
           </Row>
-          <View style={{ marginTop: theme.spacing.md, gap: theme.spacing.sm }}>
+          <AppText
+            variant="caption"
+            color={theme.colors.muted}
+          >
+            Source: local ledger
+            {workspace?.currency ? ` · Reporting currency: ${workspace.currency}` : ""}
+          </AppText>
+          <View style={{ marginTop: theme.spacing.sm, gap: theme.spacing.sm }}>
             <Row style={{ flexWrap: "wrap", gap: theme.spacing.sm }}>
               <PeriodButton
                 label="This month"
@@ -158,6 +179,11 @@ export function DashboardScreen(): React.JSX.Element {
                   placeholder="YYYY-MM-DD"
                   autoCapitalize="none"
                   error={customError}
+                  accessibilityHint={
+                    customError
+                      ? "Validation error: end date must be on or after the start date."
+                      : "Enter the end date for the custom period."
+                  }
                 />
                 <Button
                   label="Apply range"
@@ -167,26 +193,32 @@ export function DashboardScreen(): React.JSX.Element {
               </View>
             ) : null}
           </View>
-        </Card>
+        </View>
 
         {error ? (
           <EmptyState
-            title="Could not load overview"
-            description={error}
+            title="Overview unavailable"
+            description={`Could not load the overview. ${error} Use retry to load it again.`}
             action={<Button label="Try again" onPress={retry} />}
           />
-        ) : null}
-        {loading && !data ? (
-          <ActivityIndicator
-            accessibilityLabel="Loading overview"
-            style={{ marginTop: 32 }}
-          />
-        ) : null}
-        {data ? (
+        ) : loading && !data ? (
+          <View
+            style={{ marginTop: 32, alignItems: "center", gap: theme.spacing.sm }}
+          >
+            <ActivityIndicator
+              accessibilityLabel="Loading overview"
+              color={theme.colors.primary}
+            />
+            <AppText variant="heading">Loading overview</AppText>
+            <AppText variant="caption" color={theme.colors.muted}>
+              Loading local ledger values for {periodLabel.heading}. Pull down to refresh.
+            </AppText>
+          </View>
+        ) : data ? (
           data.empty ? (
             <EmptyState
               title="No activity in this period"
-              description="No posted transactions or ledger activity matches the selected period."
+              description="Add a transaction or choose another period to start ledger activity. No financial total is shown until activity is available."
               action={
                 <Button
                   label="Reset to current month"
@@ -197,24 +229,26 @@ export function DashboardScreen(): React.JSX.Element {
             />
           ) : (
             <>
-              <HeroSurface
-                delay={0}
-                accessibilityLabel={`Available to spend ${data.remainingBudgetLabel}`}
-                style={{ marginBottom: theme.spacing.md }}
-              >
-                <AppText variant="caption" color={theme.colors.muted}>
-                  Available to spend
-                </AppText>
-                <AppText
-                  role="hero"
-                  color={theme.colors.primary}
+              {heroLabel ? (
+                <HeroSurface
+                  delay={0}
+                  accessibilityLabel={`${heroLabel.label} ${heroLabel.value}`}
+                  style={{ marginBottom: theme.spacing.md }}
                 >
-                  {data.remainingBudgetLabel}
-                </AppText>
-                <AppText variant="caption" color={theme.colors.muted}>
-                  Ledger-derived remaining budget
-                </AppText>
-              </HeroSurface>
+                  <AppText variant="caption" color={theme.colors.muted}>
+                    {heroLabel.label}
+                  </AppText>
+                  <AppText
+                    role="hero"
+                    color={theme.colors.primary}
+                  >
+                    {heroLabel.value}
+                  </AppText>
+                  <AppText variant="caption" color={theme.colors.muted}>
+                    {heroLabel.detail}
+                  </AppText>
+                </HeroSurface>
+              ) : null}
 
               <MetricStrip
                 items={[
@@ -226,7 +260,7 @@ export function DashboardScreen(): React.JSX.Element {
               />
 
               <View style={{ gap: theme.spacing.lg }}>
-                <LedgerGroup title="Monthly movement" description="Recent period totals">
+                <LedgerGroup title="Monthly movement">
                   {!data.monthlyEmpty ? (
                     data.trend.length > 0 ? (
                       data.trend.slice(-3).map((item) => (
@@ -262,22 +296,17 @@ export function DashboardScreen(): React.JSX.Element {
 
                 <LedgerGroup title="Net worth and balances">
                   {data.budgetEmpty ? (
-                    <LedgerRow>
+                    <LedgerRow
+                      accessibilityLabel="Budget: no active budget"
+                    >
                       <Row>
-                        <AppText>Budget health</AppText>
+                        <AppText>Budget</AppText>
                         <AppText variant="caption" color={theme.colors.muted}>
                           No active budget
                         </AppText>
                       </Row>
                     </LedgerRow>
-                  ) : (
-                    <LedgerRow>
-                      <Row>
-                        <AppText>Budget health</AppText>
-                        <AppText>{data.remainingBudgetLabel}</AppText>
-                      </Row>
-                    </LedgerRow>
-                  )}
+                  ) : null}
                   <LedgerRow
                     accessibilityLabel={
                       data.cardOutstandingEmpty

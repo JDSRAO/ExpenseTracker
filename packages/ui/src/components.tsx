@@ -37,6 +37,56 @@ export type {
   MetricItem,
 } from "./primitives";
 
+export type CardProps = PropsWithChildren<{
+  style?: StyleProp<ViewStyle>;
+  accessibilityLabel?: string;
+  delay?: number;
+  role?: VisualRole;
+}>;
+
+export type HeroSurfaceProps = PropsWithChildren<{
+  style?: StyleProp<ViewStyle>;
+  accessibilityLabel?: string;
+  delay?: number;
+}>;
+
+export type SectionHeaderProps = {
+  title: string;
+  description?: string;
+  action?: ReactNode;
+  style?: StyleProp<ViewStyle>;
+};
+
+export type MetricStripProps = {
+  items: readonly MetricItem[];
+  style?: StyleProp<ViewStyle>;
+  itemStyle?: StyleProp<ViewStyle>;
+};
+
+export type LedgerRowProps = PropsWithChildren<
+  | {
+      onPress: () => void;
+      accessibilityLabel: string;
+      accessibilityHint?: string;
+      style?: StyleProp<ViewStyle>;
+      separator?: boolean;
+    }
+  | {
+      onPress?: undefined;
+      accessibilityLabel?: string;
+      accessibilityHint?: string;
+      style?: StyleProp<ViewStyle>;
+      separator?: boolean;
+    }
+>;
+
+export type LedgerGroupProps = PropsWithChildren<{
+  title?: string;
+  description?: string;
+  action?: ReactNode;
+  style?: StyleProp<ViewStyle>;
+}>;
+
 export function AppText({
   children,
   variant = "body",
@@ -116,12 +166,7 @@ export function Card({
   accessibilityLabel,
   delay = 0,
   role = "supporting",
-}: PropsWithChildren<{
-  style?: StyleProp<ViewStyle>;
-  accessibilityLabel?: string;
-  delay?: number;
-  role?: VisualRole;
-}>): React.JSX.Element {
+}: CardProps): React.JSX.Element {
   const { theme } = useTheme();
   const tokens = theme.roles[role];
   const paddingHorizontal = theme.spacing[tokens.paddingHorizontal];
@@ -199,11 +244,7 @@ export function HeroSurface({
   style,
   accessibilityLabel,
   delay = 0,
-}: PropsWithChildren<{
-  style?: StyleProp<ViewStyle>;
-  accessibilityLabel?: string;
-  delay?: number;
-}>): React.JSX.Element {
+}: HeroSurfaceProps): React.JSX.Element {
   return (
     <Card
       role="hero"
@@ -221,12 +262,7 @@ export function SectionHeader({
   description,
   action,
   style,
-}: {
-  title: string;
-  description?: string;
-  action?: ReactNode;
-  style?: StyleProp<ViewStyle>;
-}): React.JSX.Element {
+}: SectionHeaderProps): React.JSX.Element {
   const { theme } = useTheme();
   return (
     <Row
@@ -260,11 +296,7 @@ export function MetricStrip({
   items,
   style,
   itemStyle,
-}: {
-  items: readonly MetricItem[];
-  style?: StyleProp<ViewStyle>;
-  itemStyle?: StyleProp<ViewStyle>;
-}): React.JSX.Element {
+}: MetricStripProps): React.JSX.Element {
   const { theme } = useTheme();
   return (
     <View
@@ -285,6 +317,7 @@ export function MetricStrip({
       {items.map((item, index) => (
         <View
           key={`${item.label}-${index}`}
+          accessible
           accessibilityLabel={metricItemAccessibilityLabel(item)}
           style={[
             {
@@ -314,22 +347,7 @@ export function LedgerRow({
   accessibilityHint,
   style,
   separator = true,
-}: PropsWithChildren<
-  | {
-      onPress: () => void;
-      accessibilityLabel: string;
-      accessibilityHint?: string;
-      style?: StyleProp<ViewStyle>;
-      separator?: boolean;
-    }
-  | {
-      onPress?: undefined;
-      accessibilityLabel?: string;
-      accessibilityHint?: string;
-      style?: StyleProp<ViewStyle>;
-      separator?: boolean;
-    }
->): React.JSX.Element {
+}: LedgerRowProps): React.JSX.Element {
   const { theme } = useTheme();
   const rowStyle = [
     {
@@ -366,7 +384,16 @@ export function LedgerRow({
     );
   }
 
-  return <View style={rowStyle}>{children}</View>;
+  return (
+    <View
+      accessible={accessibilityLabel ? true : undefined}
+      accessibilityLabel={accessibilityLabel}
+      accessibilityHint={accessibilityHint}
+      style={rowStyle}
+    >
+      {children}
+    </View>
+  );
 }
 
 export function LedgerGroup({
@@ -375,12 +402,7 @@ export function LedgerGroup({
   action,
   children,
   style,
-}: PropsWithChildren<{
-  title?: string;
-  description?: string;
-  action?: ReactNode;
-  style?: StyleProp<ViewStyle>;
-}>): React.JSX.Element {
+}: LedgerGroupProps): React.JSX.Element {
   const { theme } = useTheme();
   return (
     <View style={[{ gap: theme.spacing.sm }, style]}>

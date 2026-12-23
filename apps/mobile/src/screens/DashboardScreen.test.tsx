@@ -8,7 +8,13 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
   dashboard: vi.fn(),
-  mode: "data" as "data" | "loading" | "empty" | "error",
+  mode: "data" as
+    | "data"
+    | "loading"
+    | "empty"
+    | "error"
+    | "budget-unavailable"
+    | "subsidiary-unavailable",
   periods: [] as unknown[],
 }));
 
@@ -57,7 +63,14 @@ vi.mock("../components/TransactionRow", async () => {
       transaction,
       onPress,
     }: {
-      transaction: { id: string; merchant: string };
+      transaction: {
+        id: string;
+        merchant: string;
+        amountLabel: string;
+        category: string;
+        date: string;
+        account: string;
+      };
       onPress: () => void;
     }) =>
       ReactModule.createElement(
@@ -66,7 +79,11 @@ vi.mock("../components/TransactionRow", async () => {
           accessibilityLabel: `Open ${transaction.merchant}`,
           onPress,
         },
-        ReactModule.createElement(Native.Text, null, transaction.merchant),
+        ReactModule.createElement(
+          Native.Text,
+          null,
+          `${transaction.merchant} ${transaction.amountLabel} ${transaction.category} ${transaction.date} ${transaction.account}`,
+        ),
       ),
   };
 });
@@ -190,11 +207,13 @@ vi.mock("@expense/ui", async () => {
       value,
       onChangeText,
       error,
+      accessibilityHint,
     }: {
       label: string;
       value?: string;
       onChangeText?: (value: string) => void;
       error?: string;
+      accessibilityHint?: string;
     }) =>
       ReactModule.createElement(
         Native.View,
@@ -202,6 +221,7 @@ vi.mock("@expense/ui", async () => {
         ReactModule.createElement(Native.Text, null, label),
         ReactModule.createElement(Native.TextInput, {
           accessibilityLabel: label,
+          accessibilityHint,
           value,
           onChangeText,
         }),
@@ -235,7 +255,7 @@ vi.mock("../hooks/useRepositoryData", () => ({
   useRepositoryData: (load: () => Promise<unknown>) => {
     void load().then((result) => result);
     if (mocks.mode === "loading") {
-      return { data: null, loading: true, error: "", retry: vi.fn() };
+      return { data: null, loading: true, error: "", retry: mocks.dashboard };
     }
     if (mocks.mode === "error") {
       return {
@@ -250,6 +270,31 @@ vi.mock("../hooks/useRepositoryData", () => ({
         data: {
           ...dashboardData(),
           empty: true,
+        },
+        loading: false,
+        error: "",
+        retry: mocks.dashboard,
+      };
+    }
+    if (mocks.mode === "budget-unavailable") {
+      return {
+        data: {
+          ...dashboardData(),
+          budgetEmpty: true,
+        },
+        loading: false,
+        error: "",
+        retry: mocks.dashboard,
+      };
+    }
+    if (mocks.mode === "subsidiary-unavailable") {
+      return {
+        data: {
+          ...dashboardData(),
+          cardOutstandingEmpty: true,
+          netWorthEmpty: true,
+          monthlyEmpty: true,
+          recentTransactions: [],
         },
         loading: false,
         error: "",
@@ -275,6 +320,11 @@ vi.mock("../state/FinanceProvider", () => ({
       },
     },
     workspaceId: "workspace-1",
+    workspace: {
+      id: "workspace-1",
+      name: "Personal",
+      currency: "USD",
+    },
     refreshToken: 1,
   }),
 }));
@@ -395,11 +445,65 @@ describe("DashboardScreen Overview", () => {
     expect(text).toContain("Net cash flow");
     expect(text).toContain("$1,750.00");
     expect(text).toContain("Monthly movement");
-    expect(text).toContain("Budget health");
     expect(text).toContain("Card outstanding");
     expect(text).toContain("Net worth and balances");
     expect(text).toContain("Recent transactions");
     expect(text).toContain("Coffee Shop");
+    expect(text).toContain("November");
+    expect(text).toContain("$1,100.00");
+    expect(text).toContain("December");
+    expect(text).toContain("$1,250.00");
+    expect(text).toContain("$900.00");
+    expect(text).toContain("$12,500.00");
+    expect(text).toContain("$15,000.00");
+    expect(text).toContain("$2,500.00");
+    expect(text).toContain("$12.50");
+    expect(text).toContain("Dining");
+    expect(text).toContain("Visa");
+    expect(text).toContain("2026-12-20");
+    const heroTargets = root.root.findAll(
+      (item) =>
+        String(item.type) === "View" &&
+        typeof item.props.accessibilityLabel === "string" &&
+        item.props.accessibilityLabel.startsWith("Available to spend "),
+    );
+    expect(heroTargets).toHaveLength(1);
+    expect(text).not.toContain("Budget health");
+    expect(text.indexOf("Available to spend")).toBeLessThan(
+      text.indexOf("Income"),
+    );
+    expect(text.indexOf("Net worth and balances")).toBeGreaterThan(
+      text.indexOf("Monthly movement"),
+    );
+  });
+
+  it("renders unavailable budget without presenting a budget amount or hero", async () => {
+    mocks.mode = "budget-unavailable";
+    await act(async () => {
+      renderer = TestRenderer.create(<DashboardScreen />);
+    });
+    const root = currentRenderer();
+    const text = renderedText(root);
+    expect(text).toContain("Net worth");
+    expect(text).toContain("Budget");
+    expect(text).toContain("No active budget");
+    expect(text).not.toContain("Available to spend");
+  });
+
+  it("keeps unavailable card, balance, movement, and recent-activity states explicit", async () => {
+    mocks.mode = "subsidiary-unavailable";
+    await act(async () => {
+      renderer = TestRenderer.create(<DashboardScreen />);
+    });
+    const root = currentRenderer();
+    const text = renderedText(root);
+    expect(text).toContain("Net worth and balances");
+    expect(text).toContain("No card data");
+    expect(text).toContain("No balance data");
+    expect(text).toContain("No monthly movement data yet.");
+    expect(text).toContain("No recent transactions");
+    expect(text).not.toContain("$900.00");
+    expect(text).not.toContain("$12,500.00");
   });
 
   it("selects last month and custom ranges, rejecting invalid custom ranges", async () => {
@@ -418,6 +522,7 @@ describe("DashboardScreen Overview", () => {
       (item) => item.props.accessibilityLabel === "End date",
     )[0];
     if (!start || !end) throw new Error("Custom date fields missing.");
+    expect(end.props.accessibilityHint).toContain("end date");
     act(() => {
       start.props.onChangeText("2026-05-10");
       end.props.onChangeText("2026-05-09");
@@ -437,6 +542,9 @@ describe("DashboardScreen Overview", () => {
       from: "2026-05-10",
       through: "2026-05-20",
     });
+    expect(renderedText(root)).toContain("Custom range");
+    expect(renderedText(root)).toContain("May 10, 2026");
+    expect(renderedText(root)).toContain("May 20, 2026");
   });
 
   it("renders loading, empty, error, retry and transaction detail navigation", async () => {
@@ -445,26 +553,49 @@ describe("DashboardScreen Overview", () => {
       renderer = TestRenderer.create(<DashboardScreen />);
     });
     const root = currentRenderer();
+    expect(renderedText(root)).toContain("Source: local ledger");
+    expect(renderedText(root)).toContain("Reporting currency: USD");
     expect(
       root.root.findAll(
         (item) => item.props.accessibilityLabel === "Loading overview",
       ).length,
     ).toBe(1);
+    expect(renderedText(root)).toContain("Loading local ledger values");
+    expect(renderedText(root)).toContain("Pull down to refresh");
+    expect(renderedText(root)).not.toContain("$");
+    const scrollViews = root.root.findAll(
+      (item) => String(item.type) === "ScrollView",
+    );
+    expect(scrollViews).toHaveLength(1);
+    const refreshControl = scrollViews[0]?.props.refreshControl;
+    if (!refreshControl) throw new Error("Refresh control missing.");
+    expect(refreshControl.props.onRefresh).toBe(mocks.dashboard);
+    act(() => refreshControl.props.onRefresh());
+    expect(mocks.dashboard).toHaveBeenCalled();
 
     mocks.mode = "empty";
     await act(async () => {
       root.update(<DashboardScreen />);
     });
     expect(renderedText(root)).toContain("No activity in this period");
+    expect(renderedText(root)).toContain("Add a transaction");
+    expect(renderedText(root)).not.toContain("Available to spend");
+    expect(renderedText(root)).not.toContain("No active budget");
     expect(renderedText(root)).toContain("Reset to current month");
+    pressByLabel(root, "Reset to current month");
+    expect(mocks.periods.at(-1)).toEqual({ kind: "CURRENT_MONTH" });
 
     mocks.mode = "error";
     await act(async () => {
       root.update(<DashboardScreen />);
     });
-    expect(renderedText(root)).toContain("Could not load overview");
+    expect(renderedText(root)).toContain("Overview unavailable");
+    expect(renderedText(root)).toContain("Could not load the overview");
     expect(renderedText(root)).toContain("Local database unavailable");
     expect(renderedText(root)).toContain("Try again");
+    mocks.dashboard.mockClear();
+    pressByLabel(root, "Try again");
+    expect(mocks.dashboard).toHaveBeenCalled();
 
     mocks.mode = "data";
     await act(async () => {
