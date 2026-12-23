@@ -7,11 +7,11 @@ export type TabsParamList = {
   Budgets: undefined;
   Accounts: undefined;
   Reports: undefined;
-  Settings: undefined;
 };
 
 export type RootStackParamList = {
   Tabs: NavigatorScreenParams<TabsParamList>;
+  Settings: undefined;
   FastEntry: { repeatDraft: RepeatDraft } | undefined;
   TransactionDetail: { transactionId: string; receiptAttachmentError?: string };
   Categories: undefined;

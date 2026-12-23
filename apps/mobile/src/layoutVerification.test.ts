@@ -19,7 +19,7 @@ function transactionLayoutSource(): string {
 }
 
 describe("layout and navigation invariants", () => {
-  it("keeps exactly the six existing bottom tabs registered", () => {
+  it("keeps exactly the five primary bottom tabs registered", () => {
     const source = appSource();
     const tabNames = [
       "Dashboard",
@@ -27,7 +27,6 @@ describe("layout and navigation invariants", () => {
       "Budgets",
       "Accounts",
       "Reports",
-      "Settings",
     ];
 
     for (const name of tabNames) {
@@ -39,7 +38,77 @@ describe("layout and navigation invariants", () => {
 
     expect(
       source.match(/<Tab\.Screen\s+name=/g)?.length,
-    ).toBe(6);
+    ).toBe(5);
+    expect(source).not.toMatch(/<Tab\.Screen\s+name="Settings"/);
+  });
+
+  it("registers Settings as a root stack route", () => {
+    const source = appSource();
+    expect(source).toMatch(
+      /<Stack\.Screen\s+name="Settings"[\s\S]*?component=\{SettingsScreen\}/,
+    );
+    const header = readFileSync(
+      new URL("./components/WorkspaceHeader.tsx", import.meta.url),
+      "utf8",
+    );
+    expect(header).toMatch(/accessibilityLabel="Open Settings"/);
+    expect(header).toMatch(
+      /setOpen\(false\);[\s\S]*?navigation\.navigate\("Settings"\)/,
+    );
+  });
+
+  it("keeps every direct root-stack route registered", () => {
+    const source = appSource();
+    const rootRoutes = [
+      "Tabs",
+      "Settings",
+      "FastEntry",
+      "TransactionDetail",
+      "Categories",
+      "PaymentModes",
+      "GuidedCsvImport",
+      "Reconciliation",
+      "CreditCardStatements",
+      "Goals",
+      "RecurringTransactions",
+    ];
+
+    for (const name of rootRoutes) {
+      expect(
+        source.match(new RegExp(`<Stack\\.Screen\\s+name="${name}"`, "g")) ?? [],
+      ).toHaveLength(1);
+    }
+  });
+
+  it("reflows the workspace header and protects its touch target", () => {
+    const header = readFileSync(
+      new URL("./components/WorkspaceHeader.tsx", import.meta.url),
+      "utf8",
+    );
+    expect(header).toMatch(/useWindowDimensions/);
+    expect(header).toMatch(/PixelRatio\.getFontScale/);
+    expect(header).toMatch(/width\s*<\s*390/);
+    expect(header).toMatch(/fontScale\s*>=\s*1\.3/);
+    expect(header).toMatch(/flexWrap:\s*"wrap"/);
+    expect(header).toMatch(/minHeight:\s*44/);
+  });
+
+  it("uses safe-area insets and 48dp workspace sheet rows", () => {
+    const header = readFileSync(
+      new URL("./components/WorkspaceHeader.tsx", import.meta.url),
+      "utf8",
+    );
+    expect(header).toMatch(/SafeAreaView/);
+    expect(header).toMatch(/useSafeAreaInsets/);
+    expect(header).toMatch(/minHeight:\s*48/);
+  });
+
+  it("keeps tab labels readable and exposes selected state beyond color", () => {
+    const source = appSource();
+    expect(source).toMatch(/minHeight:\s*72/);
+    expect(source).toMatch(/numberOfLines=\{2\}/);
+    expect(source).toMatch(/fontWeight:\s*focused\s*\?\s*"800"\s*:\s*"600"/);
+    expect(source).toMatch(/textDecorationLine:\s*focused\s*\?\s*"underline"\s*:\s*"none"/);
   });
 
   it("keeps Fast Entry as a modal stack route", () => {

@@ -697,7 +697,7 @@ export function GuidedCsvImportScreen(): React.JSX.Element {
             {result.batch.status === "failed" ? (
               <Button label="Retry failed batch" onPress={() => void commit()} />
             ) : null}
-            <Button label="Done" onPress={() => navigation.navigate("Tabs", { screen: "Settings" })} />
+            <Button label="Done" onPress={() => navigation.navigate("Settings")} />
           </Card>
         ) : null}
       </ScrollView>

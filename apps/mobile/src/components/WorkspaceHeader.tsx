@@ -1,7 +1,11 @@
 import { AppText, Button, Card, Field, Row, useTheme } from "@expense/ui";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { useNavigation } from "@react-navigation/native";
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useState } from "react";
-import { Modal, Pressable, ScrollView, View } from "react-native";
+import { Modal, PixelRatio, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import type { RootStackParamList } from "../navigation/types";
 import { useFinance } from "../state/FinanceProvider";
 
 export function WorkspaceHeader({
@@ -10,6 +14,12 @@ export function WorkspaceHeader({
   title: string;
 }): React.JSX.Element {
   const { theme } = useTheme();
+  const { width } = useWindowDimensions();
+  const fontScale = PixelRatio.getFontScale();
+  const insets = useSafeAreaInsets();
+  const compactHeader = width < 390 || fontScale >= 1.3;
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { workspace, workspaces, selectWorkspace, createWorkspace } =
     useFinance();
   const [open, setOpen] = useState(false);
@@ -33,10 +43,21 @@ export function WorkspaceHeader({
 
   return (
     <>
-      <Row style={{ marginBottom: theme.spacing.md, alignItems: "center" }}>
-        <AppText variant="title" accessibilityRole="header">
-          {title}
-        </AppText>
+      <Row
+        style={{
+          marginBottom: theme.spacing.md,
+          minHeight: 44,
+          alignItems: compactHeader ? "flex-start" : "center",
+          flexDirection: compactHeader ? "column" : "row",
+          flexWrap: "wrap",
+          gap: compactHeader ? theme.spacing.sm : theme.spacing.md,
+        }}
+      >
+        <View style={{ minHeight: 44, justifyContent: "center", flexShrink: 1 }}>
+          <AppText variant="title" accessibilityRole="header">
+            {title}
+          </AppText>
+        </View>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Switch workspace. Current workspace: ${workspace.name}`}
@@ -44,13 +65,15 @@ export function WorkspaceHeader({
           style={{
             minHeight: 44,
             justifyContent: "center",
+            maxWidth: "100%",
+            flexShrink: 1,
             borderRadius: theme.radius.pill,
             backgroundColor: theme.colors.surfaceStrong,
             paddingHorizontal: theme.spacing.md,
             paddingVertical: theme.spacing.sm,
           }}
         >
-          <Row style={{ gap: 6 }}>
+          <Row style={{ gap: 6, flexWrap: "wrap" }}>
             <View
               style={{
                 width: 24,
@@ -92,11 +115,13 @@ export function WorkspaceHeader({
         visible={open}
         onRequestClose={() => setOpen(false)}
       >
-        <View
+        <SafeAreaView
           style={{
             flex: 1,
             backgroundColor: theme.colors.background,
-            padding: theme.spacing.lg,
+            paddingTop: Math.max(insets.top, theme.spacing.lg),
+            paddingBottom: Math.max(insets.bottom, theme.spacing.lg),
+            paddingHorizontal: theme.spacing.lg,
           }}
         >
           <Row>
@@ -107,6 +132,15 @@ export function WorkspaceHeader({
               onPress={() => setOpen(false)}
             />
           </Row>
+          <Button
+            label="Settings"
+            accessibilityLabel="Open Settings"
+            variant="secondary"
+            onPress={() => {
+              setOpen(false);
+              navigation.navigate("Settings");
+            }}
+          />
           <ScrollView
             contentContainerStyle={{
               gap: theme.spacing.sm,
@@ -119,6 +153,12 @@ export function WorkspaceHeader({
                   accessibilityRole="button"
                   accessibilityState={{ selected: item.id === workspace.id }}
                   accessibilityLabel={`Select ${item.name} workspace`}
+                  style={{
+                    minHeight: 48,
+                    width: "100%",
+                    justifyContent: "center",
+                    paddingVertical: theme.spacing.sm,
+                  }}
                   onPress={() => {
                     void selectWorkspace(item.id);
                     setOpen(false);
@@ -154,7 +194,7 @@ export function WorkspaceHeader({
               </View>
             )}
           </ScrollView>
-        </View>
+        </SafeAreaView>
       </Modal>
     </>
   );
