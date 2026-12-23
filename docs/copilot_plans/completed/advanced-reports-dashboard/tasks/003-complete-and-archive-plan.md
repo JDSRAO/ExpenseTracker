@@ -1,6 +1,6 @@
 # Complete and archive plan
 
-**Status:** pending
+**Status:** done
 
 **Plan:** [Advanced reports and dashboard](../plan.md)
 

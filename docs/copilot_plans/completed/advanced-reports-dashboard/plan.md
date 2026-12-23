@@ -1,6 +1,6 @@
 # Advanced reports and dashboard
 
-**Status:** planned
+**Status:** completed
 
 ## Goal and user value
 Expose the repository's typed reports and useful drilldowns through a clear ledger-derived interface.
@@ -9,7 +9,10 @@ Expose the repository's typed reports and useful drilldowns through a clear ledg
 Include report selection, custom dates, workspace/account/category/payment filters, reporting currency, original/converted amounts, empty states, monthly/yearly comparisons, and richer dashboard analytics. Exclude new accounting formulas not approved in source docs.
 
 ## Current behavior and architecture
-`packages/reporting/src/index.ts` contains report generators; mobile `ReportsScreen.tsx` presents limited summaries and static filters. Dashboard uses repository read models. Reuse report contracts and services.
+`packages/reporting/src/index.ts` contains ledger-derived report generators. Mobile `ReportsScreen.tsx`
+exposes report-kind, date, account, category, and payment-mode filters and renders service rows.
+`DashboardScreen.tsx` consumes repository read models and displays report filter context. The
+dashboard and report surfaces reuse the same reporting service.
 
 ## Flow, invariants, and risks
 Choose report/date/filter, inspect summary/detail, drill to source activity, and recover from empty/error states. Ensure filter summary/time are visible and accessible. Risk: UI introducing competing calculations or inconsistent filters.

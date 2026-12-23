@@ -1,6 +1,6 @@
 # MVP roadmap and implementation status
 
-**Live status:** 15 completed / 15 planned
+**Live status:** 16 completed / 14 planned
 
 This is the canonical MVP roadmap and implementation-status index. Update it whenever a plan moves
 between `planned`, `in progress`, `completed`, or `archived`, and whenever an implemented feature
@@ -41,7 +41,7 @@ control.
 | Reconciliation workflow | implemented |
 | Recurring rule generation and missed-date UX | planned |
 | Budget rollout and management workflow | implemented |
-| Advanced reports and richer dashboard | planned |
+| Advanced reports and richer dashboard | implemented |
 | XLSX/PDF export | planned |
 | Bank-specific import adapters | planned |
 | Repeat past transaction | planned |
@@ -111,7 +111,7 @@ its plan document and archive status say so.
 | Ledger workflow | Budget workflows | Completed | [Category management](copilot_plans/completed/category-management/plan.md), [Split transactions](copilot_plans/completed/split-transactions/plan.md), and [Refunds and corrections](copilot_plans/completed/refunds-corrections/plan.md) semantics | [plan](copilot_plans/completed/budget-workflows/plan.md) |
 | Ledger workflow | Credit-card statements and reminders | Completed | [Basic card purchases and repayments](copilot_plans/completed/basic-card-purchase-repayment/plan.md); immutable statement snapshots and explicit reminder-status states | [plan](copilot_plans/completed/credit-card-statements-reminders/plan.md) |
 | Ledger workflow | Savings allocations and debt goals | Completed | [Account management](copilot_plans/completed/account-management/plan.md), [basic card purchases and repayments](copilot_plans/completed/basic-card-purchase-repayment/plan.md); extend backup coverage | [plan](copilot_plans/completed/savings-debt-goals/plan.md) |
-| Reports and export | Advanced reports and dashboard | Planned | Relevant ledger workflow plans; reporting service contracts | [plan](copilot_plans/new/advanced-reports-dashboard/plan.md) |
+| Reports and export | Advanced reports and dashboard | Completed | Relevant ledger workflow plans; reporting service contracts | [plan](copilot_plans/completed/advanced-reports-dashboard/plan.md) |
 | Reports and export | XLSX/PDF export | Planned | Stable report contract; offline-compatible library/format decision | [plan](copilot_plans/new/xlsx-pdf-export/plan.md) |
 | Reports and export | Bank-specific import adapters | Planned | [Guided CSV import](copilot_plans/completed/guided-csv-import/plan.md); approved format list | [plan](copilot_plans/new/bank-import-adapters/plan.md) |
 | Cloud and devices | On-device privacy controls | Planned | Platform authentication and lifecycle decision; independent of cloud authentication | [plan](copilot_plans/new/local-privacy-controls/plan.md) |

@@ -49,6 +49,16 @@ export function DashboardScreen(): React.JSX.Element {
         }
       >
         <WorkspaceHeader title="Dashboard" />
+        {data ? (
+          <Card style={{ marginBottom: theme.spacing.sm }}>
+            <AppText variant="caption">
+              {data.filterSummary}
+            </AppText>
+            <AppText variant="caption" color={theme.colors.muted}>
+              Updated {data.generatedAt}
+            </AppText>
+          </Card>
+        ) : null}
         <Button
           label="+ Add transaction"
           onPress={() => navigation.navigate("FastEntry")}

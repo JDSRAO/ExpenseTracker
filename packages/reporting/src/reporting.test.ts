@@ -436,4 +436,42 @@ describe("ledger-derived reporting", () => {
     expect(regression.netLiabilityChangeMinor).toBeGreaterThan(0);
     expect(regression.targetReached).toBe(false);
   });
+
+  it("executes every typed report kind with serializable filter context", () => {
+    const kinds = [
+      "INCOME",
+      "EXPENSES",
+      "CASH_FLOW",
+      "ACCOUNT_BALANCE",
+      "ACCOUNT_ACTIVITY",
+      "CATEGORY",
+      "PAYMENT_MODE",
+      "BUDGET_VS_ACTUAL",
+      "CREDIT_CARD_OUTSTANDING",
+      "NET_WORTH",
+      "CURRENCY_EXPOSURE",
+      "MONTHLY_COMPARISON",
+      "YEARLY_COMPARISON",
+    ] as const;
+    for (const kind of kinds) {
+      const report = generateReport(
+        {
+          ...parameters,
+          kind,
+          dateRange: { preset: "CUSTOM", from: "2026-01-01", through: "2026-12-31" },
+          accountIds: [accounts[0]!.id],
+          categoryIds: [accounts[1]!.id],
+          paymentModeIds: ["bank"],
+        },
+        input,
+      );
+      expect(report.parameters.kind).toBe(kind);
+      expect(report.filterSummary).toContain("2026-01-01");
+      expect(report.filterSummary).toContain("2026-12-31");
+      expect(report.filterSummary).toContain("USD");
+      expect(report.generatedAt).toBe(timestamp);
+      expect(typeof report.empty).toBe("boolean");
+      expect(report.schemaVersion).toBe(1);
+    }
+  });
 });

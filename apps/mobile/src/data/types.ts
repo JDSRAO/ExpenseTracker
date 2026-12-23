@@ -17,6 +17,11 @@ import type {
   ImportDuplicateDecision,
 } from "@expense/import-export";
 import type { BackupSnapshot, ImportCommitResult } from "@expense/database";
+import type {
+  ExecutableReportRow,
+  ReportKind,
+  ReportParameters,
+} from "@expense/reporting";
 
 export type TransactionType =
   | "expense"
@@ -117,6 +122,8 @@ export type TransactionDetailView = TransactionView & {
 };
 
 export type DashboardView = {
+  filterSummary: string;
+  generatedAt: string;
   incomeLabel: string;
   expensesLabel: string;
   netCashFlowLabel: string;
@@ -426,11 +433,23 @@ export type UpdatePaymentModeInput = Omit<
 
 export type ReportView = {
   id: string;
+  kind: ReportKind;
   name: string;
   description: string;
   status: "available" | "requires-data";
   highlights: readonly string[];
+  parameters: ReportParameters;
+  generatedAt: string;
+  filterSummary: string;
+  summary: Readonly<Record<string, Money>>;
+  rows: readonly ExecutableReportRow[];
+  empty: boolean;
 };
+
+export type ReportRequest = Omit<
+  ReportParameters,
+  "workspaceId" | "reportingCurrency" | "kind"
+> & { kind?: ReportKind };
 
 export type TransactionQuery = {
   readonly search: string;
@@ -748,7 +767,10 @@ export type FinanceRepository = {
   previewRecurringRule(id: string, through: string, limit?: number): Promise<readonly string[]>;
   generateRecurringOccurrences(ruleId: string, through?: string): Promise<readonly RecurringOccurrenceView[]>;
   listRecurringOccurrences(ruleId: string): Promise<readonly RecurringOccurrenceView[]>;
-  reports(workspaceId: string): Promise<readonly ReportView[]>;
+  reports(
+    workspaceId: string,
+    request?: ReportRequest,
+  ): Promise<readonly ReportView[]>;
   exportTransactionsCsv(workspaceId: string): Promise<string>;
   createCsvImportProfile(profile: CsvImportProfile): Promise<CsvImportProfile>;
   listCsvImportProfiles(workspaceId: string, includeArchived?: boolean): Promise<readonly CsvImportProfile[]>;

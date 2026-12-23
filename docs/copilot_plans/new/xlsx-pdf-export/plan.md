@@ -18,8 +18,8 @@ Select report/range/filters/format, preview summary, create local file, share/sa
 Choose maintained Expo-compatible libraries after checking platform support/licensing. Acceptance: export totals match source report and file errors are explicit.
 
 ## Tasks and dependencies
-1. [001 - Export format decision](tasks/001-export-format-and-library-decision.md) — depends on report contract; prerequisite task files: [001 - Report coverage and parameters](../advanced-reports-dashboard/tasks/001-report-coverage-and-parameters.md).
-2. [002 - Export adapters and mobile flow](tasks/002-export-adapters-and-mobile-flow.md) — depends on [001 - Export format decision](tasks/001-export-format-and-library-decision.md); prerequisite task files: [001 - Export format decision](tasks/001-export-format-and-library-decision.md), [001 - Report coverage and parameters](../advanced-reports-dashboard/tasks/001-report-coverage-and-parameters.md).
+1. [001 - Export format decision](tasks/001-export-format-and-library-decision.md) — depends on report contract; prerequisite task files: [001 - Report coverage and parameters](../../completed/advanced-reports-dashboard/tasks/001-report-coverage-and-parameters.md).
+2. [002 - Export adapters and mobile flow](tasks/002-export-adapters-and-mobile-flow.md) — depends on [001 - Export format decision](tasks/001-export-format-and-library-decision.md); prerequisite task files: [001 - Export format decision](tasks/001-export-format-and-library-decision.md), [001 - Report coverage and parameters](../../completed/advanced-reports-dashboard/tasks/001-report-coverage-and-parameters.md).
 
 
 3. [003 - Complete and archive plan](tasks/003-complete-and-archive-plan.md) — final status audit and archive gate; depends on [001 - Export format decision](tasks/001-export-format-and-library-decision.md) and [002 - Export adapters and mobile flow](tasks/002-export-adapters-and-mobile-flow.md).

@@ -1,6 +1,6 @@
 # Report and dashboard UI
 
-**Status:** pending
+**Status:** done
 
 **Plan:** [Advanced reports and dashboard](../plan.md)
 

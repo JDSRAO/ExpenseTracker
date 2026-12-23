@@ -65,12 +65,14 @@ import {
   calculateSavingsGoalAllocationReadModel,
   generateAccountReport,
   generateCashFlowReport,
-  generateCategoryReport,
   generateExpenseReport,
+  generateBudgetActualReport,
+  generateReport,
   generateMonthlyComparison,
   generateNetWorthReport,
   type ExecutableReportEnvelope,
   type ReportKind,
+  type ReportParameters,
   type ReportingInput,
 } from "@expense/reporting";
 import type { SyncAdapter } from "@expense/sync-contracts";
@@ -111,6 +113,7 @@ import type {
   PaymentModeView,
   PostRefundInput,
   ReportView,
+  ReportRequest,
   RefundDestinationView,
   RefundPolicy,
   ReconciliationAdjustmentInput,
@@ -1916,10 +1919,20 @@ export class SqliteFinanceRepository implements FinanceRepository {
     input: ReportingInput;
   }> {
     const repository = await this.expenseRepository();
-    const [workspace, persisted, refundRelations] = await Promise.all([
+    const [
+      workspace,
+      persisted,
+      refundRelations,
+      budgets,
+      creditCards,
+      paymentModes,
+    ] = await Promise.all([
       repository.getWorkspace(workspaceId),
       this.persistedTransactions(workspaceId),
       repository.listRefundRelations(),
+      repository.listBudgets(workspaceId),
+      repository.listCreditCards(workspaceId),
+      repository.listPaymentModes(workspaceId, true),
     ]);
     if (workspace === null) throw new Error("Workspace could not be found.");
     const workspaceTransactionIds = new Set(
@@ -1932,6 +1945,11 @@ export class SqliteFinanceRepository implements FinanceRepository {
         entries: persisted.entries,
         accounts: persisted.accounts,
         transactions: persisted.transactions,
+        budgets,
+        creditCards,
+        paymentModes: new Map(
+          paymentModes.map((mode) => [mode.id, mode.name]),
+        ),
         refundRelations: refundRelations.filter(
           (relation) =>
             workspaceTransactionIds.has(relation.originalTransactionId) &&
@@ -2181,18 +2199,19 @@ export class SqliteFinanceRepository implements FinanceRepository {
       reportParameters(workspace, "MONTHLY_COMPARISON"),
       input,
     );
+    const budget = generateBudgetActualReport(
+      reportParameters(workspace, "BUDGET_VS_ACTUAL"),
+      input,
+    );
     const recent = (
       await this.transactions(workspaceId, {
         ...ALL_TRANSACTIONS_QUERY,
         sort: "newest",
       })
     ).slice(0, 5);
-    const zero = formatMoney(
-      0,
-      workspace.reportingCurrency,
-      currencyScale(workspace.reportingCurrency),
-    );
     return {
+      filterSummary: cashFlow.filterSummary,
+      generatedAt: cashFlow.generatedAt,
       incomeLabel: formatMoney(
         cashFlow.summary.income?.amountMinor ?? 0,
         workspace.reportingCurrency,
@@ -2228,7 +2247,11 @@ export class SqliteFinanceRepository implements FinanceRepository {
         workspace.reportingCurrency,
         currencyScale(workspace.reportingCurrency),
       ),
-      remainingBudgetLabel: zero,
+      remainingBudgetLabel: formatMoney(
+        budget.summary.remaining?.amountMinor ?? 0,
+        budget.summary.remaining?.currency ?? workspace.reportingCurrency,
+        budget.summary.remaining?.scale ?? currencyScale(workspace.reportingCurrency),
+      ),
       categorySpending: categories.rows.map((row) => ({
         name: row.label,
         amountLabel: formatMoney(
@@ -3309,55 +3332,63 @@ export class SqliteFinanceRepository implements FinanceRepository {
     await repository.archiveBudget(id, new Date().toISOString());
   }
 
-  async reports(workspaceId: string): Promise<readonly ReportView[]> {
+  async reports(
+    workspaceId: string,
+    request?: ReportRequest,
+  ): Promise<readonly ReportView[]> {
     const { workspace, input } = await this.reportInput(workspaceId);
-    const reports = [
-      {
-        id: "cash-flow",
-        name: "Cash flow",
-        description: "Ledger-derived income, expenses, and net cash flow.",
-        report: generateCashFlowReport(
-          reportParameters(workspace, "CASH_FLOW"),
-          input,
-        ),
-      },
-      {
-        id: "categories",
-        name: "Categories",
-        description: "Income and expense allocation by category.",
-        report: generateCategoryReport(
-          reportParameters(workspace, "CATEGORY"),
-          input,
-        ),
-      },
-      {
-        id: "accounts",
-        name: "Account balances",
-        description: "Balances calculated from immutable posted activity.",
-        report: generateAccountReport(
-          reportParameters(workspace, "ACCOUNT_BALANCE"),
-          input,
-        ),
-      },
-      {
-        id: "net-worth",
-        name: "Net worth",
-        description: "Ledger-derived assets less liabilities.",
-        report: generateNetWorthReport(
-          reportParameters(workspace, "NET_WORTH"),
-          input,
-        ),
-      },
+    const definitions: readonly {
+      kind: ReportKind;
+      id: string;
+      name: string;
+      description: string;
+    }[] = [
+      { kind: "INCOME", id: "income", name: "Income", description: "Income-category postings by period." },
+      { kind: "EXPENSES", id: "expenses", name: "Expenses", description: "Expense-category postings with refund adjustments." },
+      { kind: "CASH_FLOW", id: "cash-flow", name: "Cash flow", description: "Ledger-derived income, expenses, and net cash flow." },
+      { kind: "ACCOUNT_BALANCE", id: "accounts", name: "Account balances", description: "Balances calculated from immutable posted activity." },
+      { kind: "ACCOUNT_ACTIVITY", id: "account-activity", name: "Account activity", description: "Ordered posting activity for selected accounts." },
+      { kind: "CATEGORY", id: "categories", name: "Categories", description: "Income and expense allocation by category." },
+      { kind: "PAYMENT_MODE", id: "payment-modes", name: "Payment modes", description: "Transaction amounts grouped by payment mode." },
+      { kind: "BUDGET_VS_ACTUAL", id: "budget-vs-actual", name: "Budget vs actual", description: "Exact budget amounts versus eligible expense postings." },
+      { kind: "CREDIT_CARD_OUTSTANDING", id: "card-outstanding", name: "Card outstanding", description: "Ledger-derived linked card liability balances." },
+      { kind: "NET_WORTH", id: "net-worth", name: "Net worth", description: "Ledger-derived assets less liabilities." },
+      { kind: "CURRENCY_EXPOSURE", id: "currency-exposure", name: "Currency exposure", description: "Unconverted asset and liability exposure." },
+      { kind: "MONTHLY_COMPARISON", id: "monthly", name: "Monthly comparison", description: "Income and expense movement by month." },
+      { kind: "YEARLY_COMPARISON", id: "yearly", name: "Yearly comparison", description: "Income and expense movement by year." },
     ];
-    return reports.map(({ id, name, description, report }) => ({
-      id,
-      name,
-      description,
-      status: report.empty
-        ? ("requires-data" as const)
-        : ("available" as const),
-      highlights: highlights(report),
-    }));
+    const selected = request?.kind === undefined
+      ? definitions
+      : definitions.filter((item) => item.kind === request.kind);
+    return selected.map(({ kind, id, name, description }) => {
+      const parameters: ReportParameters = {
+        workspaceId,
+        kind,
+        dateRange: request?.dateRange ?? { preset: "ALL_TIME" },
+        reportingCurrency: workspace.reportingCurrency,
+        ...(request?.accountIds ? { accountIds: request.accountIds } : {}),
+        ...(request?.categoryIds ? { categoryIds: request.categoryIds } : {}),
+        ...(request?.paymentModeIds ? { paymentModeIds: request.paymentModeIds } : {}),
+        ...(request?.transactionTypes ? { transactionTypes: request.transactionTypes } : {}),
+      };
+      const report = generateReport(parameters, input);
+      return {
+        id,
+        kind,
+        name,
+        description,
+        status: report.empty
+          ? ("requires-data" as const)
+          : ("available" as const),
+        highlights: highlights(report),
+        parameters,
+        generatedAt: report.generatedAt,
+        filterSummary: report.filterSummary,
+        summary: report.summary,
+        rows: report.rows,
+        empty: report.empty,
+      };
+    });
   }
 
   async createCsvImportProfile(profile: CsvImportProfile): Promise<CsvImportProfile> {

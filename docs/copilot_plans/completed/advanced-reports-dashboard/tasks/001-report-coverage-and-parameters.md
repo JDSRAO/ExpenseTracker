@@ -1,6 +1,6 @@
 # Report coverage and parameters
 
-**Status:** pending
+**Status:** done
 
 **Plan:** [Advanced reports and dashboard](../plan.md)
 
