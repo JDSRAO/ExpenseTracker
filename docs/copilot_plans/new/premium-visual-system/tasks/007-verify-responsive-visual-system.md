@@ -1,4 +1,11 @@
-**Status:** pending
+**Status:** blocked
+
+## Blocker
+
+Automated mobile, UI, accounting, typecheck, lint, and workspace tests pass, but the required
+physical visual verification could not run because no Android emulator/device or iOS simulator
+is available in this session. Dark/light layouts at narrow and standard widths and 130% text
+scaling remain unverified and must not be reported as passing.
 
 # 007 - Verify Responsive Visual System
 

@@ -5,8 +5,17 @@ function appSource(): string {
   return readFileSync(new URL("./App.tsx", import.meta.url), "utf8");
 }
 
-function screenSource(fileName: "DashboardScreen.tsx" | "ReportsScreen.tsx"): string {
+function screenSource(
+  fileName: "DashboardScreen.tsx" | "ReportsScreen.tsx" | "TransactionsScreen.tsx",
+): string {
   return readFileSync(new URL(`./screens/${fileName}`, import.meta.url), "utf8");
+}
+
+function transactionLayoutSource(): string {
+  return readFileSync(
+    new URL("./components/TransactionRow.tsx", import.meta.url),
+    "utf8",
+  );
 }
 
 describe("layout and navigation invariants", () => {
@@ -50,6 +59,19 @@ describe("layout and navigation invariants", () => {
       expect(source).not.toMatch(/\b(?:amountMinor|netMinor)\b\s*\//);
       expect(source).not.toMatch(/\.reduce\s*\(/);
     }
+  });
+
+  it("uses grouped sections and reflowing ledger rows for transactions", () => {
+    const screen = screenSource("TransactionsScreen.tsx");
+    const row = transactionLayoutSource();
+
+    expect(screen).toMatch(/<SectionList/);
+    expect(screen).toMatch(/groupTransactionsByPeriod/);
+    expect(row).toMatch(/<LedgerRow/);
+    expect(row).not.toMatch(/<Card/);
+    expect(row).toMatch(/flexWrap:\s*"wrap"/);
+    expect(row).toMatch(/transaction\.category/);
+    expect(row).toMatch(/accountLabel/);
   });
 
   it("records the Android/iOS device verification gap without claiming evidence", () => {

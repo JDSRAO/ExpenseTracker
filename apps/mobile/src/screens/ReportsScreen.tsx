@@ -4,6 +4,9 @@ import {
   Card,
   EmptyState,
   Field,
+  HeroSurface,
+  LedgerGroup,
+  LedgerRow,
   Row,
   Screen,
   useTheme,
@@ -236,31 +239,30 @@ export function ReportsScreen(): React.JSX.Element {
   const activeFilterSummary = reportFilterSummary(appliedFilters, options);
   const selectedName = REPORT_OPTIONS.find((option) => option.kind === selectedKind)?.label
     ?? "Report";
+  const selectedReport = data?.find((report) => report.kind === selectedKind) ?? data?.[0];
   return (
     <Screen padded={false}>
       <ScrollView
         contentContainerStyle={{
           padding: theme.spacing.lg,
           paddingBottom: 110,
+          gap: theme.spacing.md,
         }}
       >
         <WorkspaceHeader title="Reports" />
-        <Card>
-          <AppText variant="caption" color={theme.colors.muted}>Selected report</AppText>
+        <HeroSurface accessibilityLabel={`${selectedName} report`}>
+          <AppText variant="caption" color={theme.colors.muted}>Selected report · {periodLabel}</AppText>
           <AppText variant="heading">{selectedName}</AppText>
-          <AppText variant="caption" color={theme.colors.muted}>
-            {periodLabel}
-          </AppText>
-          <AppText variant="caption">
-            {activeFilterSummary}
-          </AppText>
-          <View style={{ marginTop: theme.spacing.sm }}>
+          {selectedReport?.status === "available" && selectedReport.highlights[0] ? (
+            <AppText variant="heading">{selectedReport.highlights[0]}</AppText>
+          ) : null}
+          <AppText variant="caption" color={theme.colors.muted}>{activeFilterSummary}</AppText>
+          <View style={{ alignItems: "flex-start", marginTop: theme.spacing.sm }}>
             <Button label="Filters" variant="secondary" onPress={openFilters} />
           </View>
-        </Card>
-        <Card>
-          <AppText variant="heading">Quick reports</AppText>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: theme.spacing.sm }}>
+        </HeroSurface>
+        <LedgerGroup title="Quick reports">
+          <View style={{ flexDirection: "row", flexWrap: "wrap", padding: theme.spacing.sm, gap: theme.spacing.sm }}>
             {QUICK_REPORT_OPTIONS.map((option) => (
               <Choice
                 key={option.kind}
@@ -270,10 +272,9 @@ export function ReportsScreen(): React.JSX.Element {
               />
             ))}
           </View>
-        </Card>
-        <Card>
-          <AppText variant="heading">More reports</AppText>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: theme.spacing.sm }}>
+        </LedgerGroup>
+        <LedgerGroup title="More reports">
+          <View style={{ flexDirection: "row", flexWrap: "wrap", padding: theme.spacing.sm, gap: theme.spacing.sm }}>
             {MORE_REPORT_OPTIONS.map((option) => (
               <Choice
                 key={option.kind}
@@ -283,7 +284,7 @@ export function ReportsScreen(): React.JSX.Element {
               />
             ))}
           </View>
-        </Card>
+        </LedgerGroup>
         {loading ? <ActivityIndicator /> : null}
         {error ? (
           <EmptyState
@@ -314,25 +315,26 @@ export function ReportsScreen(): React.JSX.Element {
         {exportError ? (
           <EmptyState title="Export failed" description={exportError} />
         ) : null}
-        {data?.map((report) => (
-          <Card key={report.id}>
-            <Row>
-              <AppText variant="heading">{report.name}</AppText>
+        {selectedReport ? (
+          <LedgerGroup
+            title={selectedReport.name}
+            description={selectedReport.description}
+            action={
               <AppText variant="caption">
-                {report.status === "available" ? "Ready" : "No linked data"}
+                {selectedReport.status === "available" ? "Ready" : "No linked data"}
               </AppText>
-            </Row>
-            <AppText>{report.description}</AppText>
-            {report.status === "available" ? (
+            }
+          >
+            {selectedReport.status === "available" ? (
               <Button
                 label={
-                  expanded === report.id
+                  expanded === selectedReport.id
                     ? "Close summary"
                     : "View local summary"
                 }
                 variant="secondary"
                 onPress={() =>
-                  setExpanded(expanded === report.id ? null : report.id)
+                  setExpanded(expanded === selectedReport.id ? null : selectedReport.id)
                 }
               />
             ) : (
@@ -341,23 +343,19 @@ export function ReportsScreen(): React.JSX.Element {
                 workspace.
               </AppText>
             )}
-            <View style={{ marginTop: theme.spacing.sm, gap: theme.spacing.sm }}>
+            <View style={{ paddingHorizontal: theme.spacing.sm, paddingBottom: theme.spacing.sm, gap: theme.spacing.sm }}>
               <Row>
                 <Button
                   label="Export XLSX"
                   variant="secondary"
                   disabled={exportPhase !== "idle" || Platform.OS === "web"}
-                  onPress={() => {
-                    void exportReport(report, "xlsx");
-                  }}
+                  onPress={() => void exportReport(selectedReport, "xlsx")}
                 />
                 <Button
                   label="Export PDF"
                   variant="secondary"
                   disabled={exportPhase !== "idle" || Platform.OS === "web"}
-                  onPress={() => {
-                    void exportReport(report, "pdf");
-                  }}
+                  onPress={() => void exportReport(selectedReport, "pdf")}
                 />
               </Row>
               {Platform.OS === "web" ? (
@@ -366,41 +364,41 @@ export function ReportsScreen(): React.JSX.Element {
                 </AppText>
               ) : null}
             </View>
-            {expanded === report.id ? (
-              <Card
-                style={{
-                  backgroundColor: theme.colors.surfaceStrong,
-                  marginTop: 12,
-                  marginBottom: 0,
-                }}
-              >
-                {report.highlights.map((highlight) => (
-                  <AppText key={highlight}>{highlight}</AppText>
+            {expanded === selectedReport.id ? (
+              <View>
+                {selectedReport.highlights.map((highlight) => (
+                  <LedgerRow key={highlight}>
+                    <AppText>{highlight}</AppText>
+                  </LedgerRow>
                 ))}
-                <AppText variant="caption">
-                  {report.filterSummary}
-                </AppText>
-                {report.rows.map((row) => (
-                  <Row key={row.key} style={{ marginTop: 8 }}>
-                    <AppText>{row.label}</AppText>
-                    <AppText variant="caption">
+                <LedgerRow>
+                  <AppText variant="caption">{selectedReport.filterSummary}</AppText>
+                </LedgerRow>
+                {selectedReport.rows.map((row, index) => (
+                  <LedgerRow key={row.key}>
+                    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: theme.spacing.md }}>
+                      <AppText>{index + 1}. {row.label}</AppText>
+                      <AppText variant="caption">
                       {formatMoney(
                         row.amount.converted.amountMinor,
                         row.amount.converted.currency,
                         row.amount.converted.scale,
                       )}
-                    </AppText>
-                  </Row>
+                      </AppText>
+                    </View>
+                  </LedgerRow>
                 ))}
-                {report.empty ? (
-                  <AppText variant="caption" color={theme.colors.muted}>
+                {selectedReport.empty ? (
+                  <LedgerRow>
+                    <AppText variant="caption" color={theme.colors.muted}>
                     No posted data matches these report filters.
-                  </AppText>
+                    </AppText>
+                  </LedgerRow>
                 ) : null}
-              </Card>
+              </View>
             ) : null}
-          </Card>
-        ))}
+          </LedgerGroup>
+        ) : null}
       </ScrollView>
       <Modal
         animationType="slide"

@@ -5,6 +5,7 @@ import {
   dateFromPicker,
   dateRangeError,
   emptyTransactionFilters,
+  groupTransactionsByPeriod,
   isValidFinancialDate,
   pickerDateFromFinancialDate,
   removeTransactionFilter,
@@ -12,7 +13,9 @@ import {
   toggleFilterValue,
   transactionFilterCount,
   transactionQueryFromFilters,
+  transactionPeriodTitle,
 } from "./transactionFilters";
+import type { TransactionView } from "../data/types";
 
 describe("transaction filter selections", () => {
   it("exposes an accessible Add transaction action that opens FastEntry", () => {
@@ -99,6 +102,44 @@ describe("transaction filter selections", () => {
       categoryIds: ["cat-food", "cat-home"],
       accountId: undefined,
     });
+  });
+});
+
+describe("transaction period grouping", () => {
+  it("creates stable date sections and preserves records within each period", () => {
+    const transaction = (
+      id: string,
+      date: string,
+      merchant: string,
+    ): TransactionView => ({
+      id,
+      workspaceId: "workspace-1",
+      date,
+      merchant,
+      note: "",
+      category: "Food",
+      categoryIds: ["category-food"],
+      account: "Main account",
+      accountIds: ["account-main"],
+      paymentMode: "Cash",
+      type: "expense",
+      amountLabel: "₹100.00",
+      direction: "out",
+      status: "posted",
+    });
+
+    const sections = groupTransactionsByPeriod([
+      transaction("tx-2", "2026-12-23", "Market"),
+      transaction("tx-1", "2026-12-22", "Cafe"),
+      transaction("tx-3", "2026-12-23", "Taxi"),
+    ]);
+
+    expect(transactionPeriodTitle("2026-12-23")).toBe("Wed, 23 Dec 2026");
+    expect(sections.map((section) => section.key)).toEqual([
+      "2026-12-23",
+      "2026-12-22",
+    ]);
+    expect(sections[0]?.data.map((item) => item.id)).toEqual(["tx-2", "tx-3"]);
   });
 });
 

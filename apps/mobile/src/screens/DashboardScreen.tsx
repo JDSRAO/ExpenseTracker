@@ -5,8 +5,13 @@ import {
   EmptyState,
   Field,
   FloatingActionButton,
+  HeroSurface,
+  LedgerGroup,
+  LedgerRow,
+  MetricStrip,
   Row,
   Screen,
+  SectionHeader,
   useTheme,
 } from "@expense/ui";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
@@ -104,16 +109,21 @@ export function DashboardScreen(): React.JSX.Element {
         <WorkspaceHeader title="Overview" />
 
         <Card
+          role="supporting"
           style={{ marginBottom: theme.spacing.lg }}
           accessibilityLabel={`${periodLabel.heading}. ${periodLabel.rangeLabel}`}
         >
-          <AppText variant="caption" color={theme.colors.muted}>
-            Planning period
-          </AppText>
-          <AppText variant="heading">{periodLabel.heading}</AppText>
-          <AppText variant="caption" color={theme.colors.muted}>
-            {periodLabel.rangeLabel}
-          </AppText>
+          <Row>
+            <View>
+              <AppText variant="caption" color={theme.colors.muted}>
+                Planning period
+              </AppText>
+              <AppText variant="heading">{periodLabel.heading}</AppText>
+            </View>
+            <AppText variant="caption" color={theme.colors.muted}>
+              {periodLabel.rangeLabel}
+            </AppText>
+          </Row>
           <View style={{ marginTop: theme.spacing.md, gap: theme.spacing.sm }}>
             <Row style={{ flexWrap: "wrap", gap: theme.spacing.sm }}>
               <PeriodButton
@@ -187,167 +197,152 @@ export function DashboardScreen(): React.JSX.Element {
             />
           ) : (
             <>
-              <Card
+              <HeroSurface
                 delay={0}
                 accessibilityLabel={`Available to spend ${data.remainingBudgetLabel}`}
-                style={{
-                  marginBottom: theme.spacing.sm,
-                  backgroundColor: theme.dark
-                    ? "#17140E"
-                    : theme.colors.surface,
-                  borderColor: theme.dark
-                    ? "#3B3324"
-                    : theme.colors.border,
-                }}
+                style={{ marginBottom: theme.spacing.md }}
               >
                 <AppText variant="caption" color={theme.colors.muted}>
                   Available to spend
                 </AppText>
                 <AppText
-                  variant="title"
-                  color={theme.dark ? theme.colors.primary : theme.colors.text}
+                  role="hero"
+                  color={theme.colors.primary}
                 >
                   {data.remainingBudgetLabel}
                 </AppText>
                 <AppText variant="caption" color={theme.colors.muted}>
                   Ledger-derived remaining budget
                 </AppText>
-              </Card>
+              </HeroSurface>
 
-              <View
-                style={{
-                  flexDirection: "row",
-                  flexWrap: "wrap",
-                  gap: theme.spacing.sm,
-                }}
-              >
-                <Metric
-                  title="Income"
-                  value={data.incomeLabel}
-                  positive
-                  delay={60}
-                />
-                <Metric
-                  title="Spending"
-                  value={data.expensesLabel}
-                  delay={120}
-                />
-              </View>
+              <MetricStrip
+                items={[
+                  { label: "Income", value: data.incomeLabel },
+                  { label: "Spending", value: data.expensesLabel },
+                  { label: "Net cash flow", value: data.netCashFlowLabel },
+                ]}
+                style={{ marginBottom: theme.spacing.lg }}
+              />
 
-              <View style={{ gap: theme.spacing.sm, marginTop: theme.spacing.sm }}>
-                <Card delay={180}>
-                  <AppText variant="heading">Monthly movement</AppText>
+              <View style={{ gap: theme.spacing.lg }}>
+                <LedgerGroup title="Monthly movement" description="Recent period totals">
                   {!data.monthlyEmpty ? (
                     data.trend.length > 0 ? (
                       data.trend.slice(-3).map((item) => (
-                        <Row
+                        <LedgerRow
                           key={item.month}
-                          style={{ marginTop: theme.spacing.sm }}
                         >
-                          <AppText>{item.month}</AppText>
-                          <AppText
-                            variant="caption"
-                            color={theme.colors.muted}
-                          >
-                            {item.expenseLabel}
-                          </AppText>
-                        </Row>
+                          <Row>
+                            <AppText>{item.month}</AppText>
+                            <AppText
+                              variant="caption"
+                              color={theme.colors.muted}
+                            >
+                              {item.expenseLabel}
+                            </AppText>
+                          </Row>
+                        </LedgerRow>
                       ))
                     ) : (
+                      <LedgerRow>
+                        <AppText variant="caption" color={theme.colors.muted}>
+                          No monthly movement data yet.
+                        </AppText>
+                      </LedgerRow>
+                    )
+                  ) : (
+                    <LedgerRow>
                       <AppText variant="caption" color={theme.colors.muted}>
                         No monthly movement data yet.
                       </AppText>
-                    )
-                  ) : (
-                    <AppText variant="caption" color={theme.colors.muted}>
-                      No monthly movement data yet.
-                    </AppText>
+                    </LedgerRow>
                   )}
-                  <AppText
-                    variant="caption"
-                    color={theme.colors.muted}
-                    accessibilityRole="text"
-                  >
-                    Net cash flow: {data.netCashFlowLabel}
-                  </AppText>
-                </Card>
+                </LedgerGroup>
 
-                <Card delay={240}>
-                  <AppText variant="heading">Budget health</AppText>
+                <LedgerGroup title="Net worth and balances">
                   {data.budgetEmpty ? (
-                    <AppText variant="caption" color={theme.colors.muted}>
-                      No active budget data in this period.
-                    </AppText>
+                    <LedgerRow>
+                      <Row>
+                        <AppText>Budget health</AppText>
+                        <AppText variant="caption" color={theme.colors.muted}>
+                          No active budget
+                        </AppText>
+                      </Row>
+                    </LedgerRow>
                   ) : (
-                    <>
-                      <AppText variant="amount">
-                        {data.remainingBudgetLabel}
-                      </AppText>
-                      <AppText variant="caption" color={theme.colors.muted}>
-                        Remaining in period
-                      </AppText>
-                    </>
+                    <LedgerRow>
+                      <Row>
+                        <AppText>Budget health</AppText>
+                        <AppText>{data.remainingBudgetLabel}</AppText>
+                      </Row>
+                    </LedgerRow>
                   )}
-                </Card>
-
-                <Card
-                  delay={300}
-                  accessibilityLabel={
-                    data.cardOutstandingEmpty
-                      ? "Card outstanding: no card data"
-                      : `Card outstanding ${data.cardOutstandingLabel}`
-                  }
-                >
-                  <AppText variant="heading">Card outstanding</AppText>
-                  <AppText
-                    variant="amount"
-                    color={data.cardOutstandingEmpty ? theme.colors.muted : theme.colors.text}
+                  <LedgerRow
+                    accessibilityLabel={
+                      data.cardOutstandingEmpty
+                        ? "Card outstanding: no card data"
+                        : `Card outstanding ${data.cardOutstandingLabel}`
+                    }
                   >
-                    {data.cardOutstandingEmpty
-                      ? "No card data"
-                      : data.cardOutstandingLabel}
-                  </AppText>
-                </Card>
-
-                <Card
-                  delay={360}
-                  accessibilityLabel={
-                    data.netWorthEmpty
-                      ? "Net worth and balances: no balance data"
-                      : `Net worth ${data.netWorthLabel}, assets ${data.assetLabel}, liabilities ${data.liabilityLabel}`
-                  }
-                >
-                  <AppText variant="heading">Net worth and balances</AppText>
+                    <Row>
+                      <AppText>Card outstanding</AppText>
+                      <AppText
+                        color={
+                          data.cardOutstandingEmpty
+                            ? theme.colors.muted
+                            : theme.colors.text
+                        }
+                      >
+                        {data.cardOutstandingEmpty
+                          ? "No card data"
+                          : data.cardOutstandingLabel}
+                      </AppText>
+                    </Row>
+                  </LedgerRow>
                   {data.netWorthEmpty ? (
-                    <AppText variant="caption" color={theme.colors.muted}>
-                      No balance context for this period.
-                    </AppText>
+                    <LedgerRow
+                      accessibilityLabel="Net worth and balances: no balance data"
+                    >
+                      <Row>
+                        <AppText>Net worth</AppText>
+                        <AppText variant="caption" color={theme.colors.muted}>
+                          No balance data
+                        </AppText>
+                      </Row>
+                    </LedgerRow>
                   ) : (
                     <>
-                      <Row style={{ marginTop: theme.spacing.sm }}>
-                        <AppText variant="caption">Net worth</AppText>
-                        <AppText>{data.netWorthLabel}</AppText>
-                      </Row>
-                      <Row style={{ marginTop: theme.spacing.sm }}>
-                        <AppText variant="caption">Assets</AppText>
-                        <AppText>{data.assetLabel}</AppText>
-                      </Row>
-                      <Row style={{ marginTop: theme.spacing.sm }}>
-                        <AppText variant="caption">Liabilities</AppText>
-                        <AppText>{data.liabilityLabel}</AppText>
-                      </Row>
+                      <LedgerRow
+                        accessibilityLabel={`Net worth ${data.netWorthLabel}, assets ${data.assetLabel}, liabilities ${data.liabilityLabel}`}
+                      >
+                        <Row>
+                          <AppText>Net worth</AppText>
+                          <AppText>{data.netWorthLabel}</AppText>
+                        </Row>
+                      </LedgerRow>
+                      <LedgerRow>
+                        <Row>
+                          <AppText variant="caption">Assets</AppText>
+                          <AppText>{data.assetLabel}</AppText>
+                        </Row>
+                      </LedgerRow>
+                      <LedgerRow separator={false}>
+                        <Row>
+                          <AppText variant="caption">Liabilities</AppText>
+                          <AppText>{data.liabilityLabel}</AppText>
+                        </Row>
+                      </LedgerRow>
                     </>
                   )}
-                </Card>
+                </LedgerGroup>
               </View>
 
-              <View
-                style={{
-                  marginTop: theme.spacing.lg,
-                  marginBottom: theme.spacing.sm,
-                }}
-              >
-                <AppText variant="heading">Recent transactions</AppText>
+              <View style={{ marginTop: theme.spacing.lg }}>
+                <SectionHeader
+                  title="Recent transactions"
+                  description="Latest activity in this period"
+                />
               </View>
               {data.recentTransactions.length > 0 ? (
                 data.recentTransactions.map((item) => (
@@ -421,27 +416,3 @@ function PeriodButton({
   );
 }
 
-function Metric({
-  title,
-  value,
-  positive = false,
-  delay = 0,
-}: {
-  title: string;
-  value: string;
-  positive?: boolean;
-  delay?: number;
-}): React.JSX.Element {
-  const { theme } = useTheme();
-  return (
-    <Card delay={delay} style={{ width: "47%", marginBottom: 0 }}>
-      <AppText variant="caption">{title}</AppText>
-      <AppText
-        variant="amount"
-        color={positive ? theme.colors.success : theme.colors.text}
-      >
-        {value}
-      </AppText>
-    </Card>
-  );
-}

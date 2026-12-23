@@ -1,4 +1,4 @@
-**Status:** pending
+**Status:** done
 
 # 004 - Restyle Dashboard
 

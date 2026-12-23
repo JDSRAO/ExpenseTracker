@@ -1,4 +1,54 @@
-import type { TransactionQuery, TransactionType } from "../data/types";
+import type { TransactionQuery, TransactionType, TransactionView } from "../data/types";
+
+export type TransactionPeriodSection = {
+  key: string;
+  title: string;
+  data: TransactionView[];
+};
+
+const weekdayLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+const monthLabels = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+export function transactionPeriodTitle(date: string): string {
+  if (!isValidFinancialDate(date)) return date;
+  const year = Number(date.slice(0, 4));
+  const month = Number(date.slice(5, 7));
+  const day = Number(date.slice(8, 10));
+  const localNoon = new Date(year, month - 1, day, 12);
+  return `${weekdayLabels[localNoon.getDay()]}, ${day} ${monthLabels[month - 1]} ${year}`;
+}
+
+export function groupTransactionsByPeriod(
+  transactions: readonly TransactionView[],
+): readonly TransactionPeriodSection[] {
+  const groups = new Map<string, TransactionView[]>();
+  for (const transaction of transactions) {
+    const existing = groups.get(transaction.date);
+    if (existing) {
+      existing.push(transaction);
+    } else {
+      groups.set(transaction.date, [transaction]);
+    }
+  }
+  return Array.from(groups, ([date, data]) => ({
+    key: date,
+    title: transactionPeriodTitle(date),
+    data,
+  }));
+}
 
 export type DateFilter =
   | { preset: "all" | "this-month" | "last-month" }

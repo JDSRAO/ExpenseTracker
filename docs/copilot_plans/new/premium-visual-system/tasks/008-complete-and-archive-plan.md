@@ -1,4 +1,9 @@
-**Status:** pending
+**Status:** blocked
+
+## Blocker
+
+Task 008 cannot proceed because [Task 007](007-verify-responsive-visual-system.md) is blocked
+on unavailable Android/iOS physical or emulator visual verification.
 
 # 008 - Complete and Archive Plan
 

@@ -1,4 +1,4 @@
-import { AppText, Button, Card, DropdownField, EmptyState, Field, Row, Screen, useTheme } from "@expense/ui";
+import { AppText, Button, Card, DropdownField, EmptyState, Field, LedgerGroup, LedgerRow, Row, Screen, useTheme } from "@expense/ui";
 import { useCallback, useState } from "react";
 import { ActivityIndicator, Alert, ScrollView, View } from "react-native";
 import { WorkspaceHeader } from "../components/WorkspaceHeader";
@@ -212,39 +212,51 @@ export function BudgetsScreen(): React.JSX.Element {
           <EmptyState title="No budgets yet" description="Create an overall or category budget for this workspace." />
         ) : null}
         {budgets.data?.map((budget) => (
-          <Card key={budget.id}>
-            <Row>
-              <AppText variant="heading">{budget.name}</AppText>
-              <Status state={budget.state} />
-            </Row>
-            <AppText variant="caption">{budget.categoryName} · {budget.period}</AppText>
-            <View
-              style={{
-                height: 10,
-                borderRadius: 5,
-                backgroundColor: theme.colors.surfaceStrong,
-                marginVertical: 12,
-              }}
-            >
+          <LedgerGroup
+            key={budget.id}
+            title={budget.name}
+            description={`${budget.categoryName} · ${budget.period}`}
+            action={<Status state={budget.state} />}
+          >
+            <LedgerRow>
               <View
-                accessibilityLabel={`${budget.utilization}% of budget used`}
                 style={{
                   height: 10,
-                  width: `${Math.min(budget.utilization, 100)}%`,
                   borderRadius: 5,
-                  backgroundColor: budget.state === "exceeded" ? theme.colors.danger : budget.state === "warning" ? theme.colors.warning : theme.colors.primary,
+                  backgroundColor: theme.colors.surfaceStrong,
                 }}
-              />
-            </View>
-            <Row>
-              <AppText>{budget.spentLabel} of {budget.limitLabel}</AppText>
-              <AppText>{budget.remainingLabel} left</AppText>
-            </Row>
-            <Row>
-              <Button label="Edit" onPress={() => openEdit(budget)} variant="secondary" />
-              <Button label="Archive" onPress={() => confirmArchive(budget)} variant="secondary" />
-            </Row>
-          </Card>
+              >
+                <View
+                  accessibilityLabel={`${budget.utilization}% of budget used`}
+                  style={{
+                    height: 10,
+                    width: `${Math.min(budget.utilization, 100)}%`,
+                    borderRadius: 5,
+                    backgroundColor: budget.state === "exceeded" ? theme.colors.danger : budget.state === "warning" ? theme.colors.warning : theme.colors.primary,
+                  }}
+                />
+              </View>
+            </LedgerRow>
+            <LedgerRow>
+              <Row>
+                <AppText>{budget.spentLabel} of {budget.limitLabel}</AppText>
+                <AppText>{budget.remainingLabel} left</AppText>
+              </Row>
+            </LedgerRow>
+            <LedgerRow
+              onPress={() => openEdit(budget)}
+              accessibilityLabel={`Edit ${budget.name}`}
+            >
+              <AppText>Edit</AppText>
+            </LedgerRow>
+            <LedgerRow
+              onPress={() => confirmArchive(budget)}
+              accessibilityLabel={`Archive ${budget.name}`}
+              separator={false}
+            >
+              <AppText color={theme.colors.danger}>Archive</AppText>
+            </LedgerRow>
+          </LedgerGroup>
         ))}
       </ScrollView>
     </Screen>

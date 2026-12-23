@@ -16,11 +16,11 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  FlatList,
   Modal,
   Platform,
   Pressable,
   ScrollView,
+  SectionList,
   Text,
   View,
 } from "react-native";
@@ -37,6 +37,7 @@ import {
   dateFromPicker,
   dateRangeError,
   emptyTransactionFilters,
+  groupTransactionsByPeriod,
   pickerDateFromFinancialDate,
   removeTransactionFilter,
   transactionFilterCount,
@@ -89,6 +90,10 @@ export function TransactionsScreen(): React.JSX.Element {
     error,
     retry: retryTransactions,
   } = useRepositoryData(loadTransactions, refreshToken);
+  const transactionSections = useMemo(
+    () => groupTransactionsByPeriod(data ?? []),
+    [data],
+  );
   const loadOptions = useCallback(
     () => repository.transactionFilterOptions(workspaceId),
     [repository, workspaceId],
@@ -294,13 +299,31 @@ export function TransactionsScreen(): React.JSX.Element {
         />
       ) : null}
       {!error ? (
-        <FlatList
+        <SectionList
           style={{ flex: 1, marginTop: theme.spacing.sm }}
-          data={data ?? []}
+          sections={transactionSections}
           contentContainerStyle={{
             paddingBottom: Math.max(112, tabBarHeight + 48),
           }}
           keyExtractor={(item) => item.id}
+          renderSectionHeader={({ section }) => (
+            <View
+              accessibilityRole="header"
+              style={{
+                paddingTop: theme.spacing.md,
+                paddingBottom: theme.spacing.sm,
+                backgroundColor: theme.colors.background,
+              }}
+            >
+              <AppText
+                variant="caption"
+                color={theme.colors.muted}
+                accessibilityRole="header"
+              >
+                {section.title}
+              </AppText>
+            </View>
+          )}
           renderItem={({ item }) => (
             <TransactionRow
               transaction={item}

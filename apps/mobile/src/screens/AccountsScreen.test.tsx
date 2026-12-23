@@ -85,6 +85,33 @@ vi.mock("@expense/ui", async () => {
       ),
     Card: ({ children, ...props }: { children?: React.ReactNode }) =>
       ReactModule.createElement(Native.View, props, children),
+    LedgerGroup: ({ title, description, action, children }: {
+      title?: string;
+      description?: string;
+      action?: React.ReactNode;
+      children?: React.ReactNode;
+    }) =>
+      ReactModule.createElement(
+        Native.View,
+        null,
+        title ? ReactModule.createElement(Native.Text, null, title) : null,
+        description ? ReactModule.createElement(Native.Text, null, description) : null,
+        action,
+        children,
+      ),
+    LedgerRow: ({ children, onPress, accessibilityLabel, style }: {
+      children?: React.ReactNode;
+      onPress?: () => void;
+      accessibilityLabel?: string;
+      style?: unknown;
+    }) =>
+      ReactModule.createElement(
+        onPress
+          ? (Native.Pressable as React.ElementType)
+          : (Native.View as React.ElementType),
+        onPress ? { accessibilityLabel, accessibilityRole: "button", onPress, style } : { style },
+        children,
+      ),
     DropdownField: ({
       label,
       options,

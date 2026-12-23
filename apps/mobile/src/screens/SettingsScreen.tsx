@@ -1,4 +1,4 @@
-import { AppText, Button, Card, Row, Screen, useTheme } from "@expense/ui";
+import { AppText, Button, LedgerGroup, Row, Screen, useTheme } from "@expense/ui";
 import type { BackupSnapshot } from "@expense/database";
 import type { ThemeMode } from "@expense/ui";
 import { useNavigation } from "@react-navigation/native";
@@ -338,8 +338,7 @@ export function SettingsScreen(): React.JSX.Element {
         }}
       >
         <WorkspaceHeader title="Settings" />
-        <Card>
-          <AppText variant="heading">Appearance</AppText>
+        <LedgerGroup title="Appearance">
           <AppText variant="caption">
             Choose a high-contrast light or dark presentation, or follow the
             device.
@@ -354,9 +353,8 @@ export function SettingsScreen(): React.JSX.Element {
               />
             ))}
           </Row>
-        </Card>
-        <Card>
-          <AppText variant="heading">Offline data</AppText>
+        </LedgerGroup>
+        <LedgerGroup title="Offline data">
           <AppText>
             Transactions, workspaces, and journal postings are persisted in the
             local Expense Tracker SQLite database. Core workflows do not require
@@ -377,9 +375,8 @@ export function SettingsScreen(): React.JSX.Element {
             variant="secondary"
             onPress={() => navigation.navigate("RecurringTransactions")}
           />
-        </Card>
-        <Card>
-          <AppText variant="heading">Export and backup</AppText>
+        </LedgerGroup>
+        <LedgerGroup title="Export and backup">
           <AppText>
             CSV export shares transaction records for the selected workspace.
             A backup contains all local workspaces and database records.
@@ -534,9 +531,8 @@ export function SettingsScreen(): React.JSX.Element {
               onPress={() => void chooseBackup()}
             />
           )}
-        </Card>
-        <Card>
-          <AppText variant="heading">Synchronization</AppText>
+        </LedgerGroup>
+        <LedgerGroup title="Synchronization">
           <AppText>
             The MVP is local-only. Cloud sync, sign-in, and shared workspaces
             are intentionally not presented as available controls.
@@ -545,11 +541,10 @@ export function SettingsScreen(): React.JSX.Element {
             Sync contract adapter: {localOnlySyncAdapter.id} ·{" "}
             {localOnlySyncAdapter.available ? "available" : "not configured"}
           </AppText>
-        </Card>
-        <Card>
-          <AppText variant="heading">Version</AppText>
+        </LedgerGroup>
+        <LedgerGroup title="Version">
           <AppText>Expense Tracker 1.0.0 · Local SQLite repository</AppText>
-        </Card>
+        </LedgerGroup>
       </ScrollView>
     </Screen>
   );

@@ -25,28 +25,59 @@ import {
   transitionDropdown,
 } from "./dropdown";
 import { useTheme } from "./theme";
+import type { VisualRole } from "./visualRoles";
+import {
+  ledgerRowAccessibilityProps,
+  metricItemAccessibilityLabel,
+  type MetricItem,
+} from "./primitives";
+
+export type {
+  LedgerRowAccessibilityProps,
+  MetricItem,
+} from "./primitives";
 
 export function AppText({
   children,
   variant = "body",
   color,
   accessibilityRole,
+  role,
 }: PropsWithChildren<{
   variant?: "title" | "heading" | "body" | "caption" | "amount";
   color?: string;
   accessibilityRole?: AccessibilityRole;
+  role?: VisualRole;
 }>): React.JSX.Element {
   const { theme } = useTheme();
+  const semanticSizes = {
+    hero: 28,
+    section: 18,
+    ledger: 16,
+    utility: 16,
+  } as const;
   const sizes = { title: 28, heading: 18, body: 16, caption: 13, amount: 22 };
+  const fontSize = role ? semanticSizes[theme.roles[role].typography] : sizes[variant];
+  const fontWeight =
+    role === "hero" || role === "supporting" || role === "groupedSection"
+      ? "700"
+      : variant === "body" || variant === "caption"
+        ? "500"
+        : "700";
   return (
     <Text
       accessibilityRole={accessibilityRole}
       style={{
         color: color ?? theme.colors.text,
-        fontSize: sizes[variant],
-        fontWeight: variant === "body" || variant === "caption" ? "500" : "700",
-        lineHeight: sizes[variant] * 1.3,
-        letterSpacing: variant === "caption" ? 0.3 : variant === "title" ? -0.8 : -0.2,
+        fontSize,
+        fontWeight,
+        lineHeight: fontSize * (role === "hero" ? 1.25 : 1.3),
+        letterSpacing:
+          role === "hero" || variant === "title"
+            ? -0.8
+            : variant === "caption"
+              ? 0.3
+              : -0.2,
       }}
     >
       {children}
@@ -84,12 +115,18 @@ export function Card({
   style,
   accessibilityLabel,
   delay = 0,
+  role = "supporting",
 }: PropsWithChildren<{
   style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
   delay?: number;
+  role?: VisualRole;
 }>): React.JSX.Element {
   const { theme } = useTheme();
+  const tokens = theme.roles[role];
+  const paddingHorizontal = theme.spacing[tokens.paddingHorizontal];
+  const paddingVertical = theme.spacing[tokens.paddingVertical];
+  const elevation = tokens.elevation;
   const opacity = useRef(new Animated.Value(0)).current;
   const translateY = useRef(new Animated.Value(10)).current;
   const [reduceMotion, setReduceMotion] = useState(false);
@@ -136,13 +173,14 @@ export function Card({
         {
           backgroundColor: theme.colors.surface,
           borderColor: theme.colors.border,
-          borderRadius: theme.radius.md,
-          padding: theme.spacing.lg,
+          borderRadius: theme.radius[tokens.radius],
+          paddingHorizontal,
+          paddingVertical,
           shadowColor: theme.dark ? "#000000" : "#1B211D",
-          shadowOpacity: theme.dark ? 0.12 : 0.05,
-          shadowRadius: 8,
-          shadowOffset: { width: 0, height: 3 },
-          elevation: 1,
+          shadowOpacity: elevation === 0 ? 0 : theme.dark ? 0.12 : 0.05,
+          shadowRadius: elevation === 2 ? 12 : elevation === 1 ? 8 : 0,
+          shadowOffset: { width: 0, height: elevation === 2 ? 4 : elevation === 1 ? 3 : 0 },
+          elevation,
         },
         style,
         {
@@ -153,6 +191,233 @@ export function Card({
     >
       {children}
     </Animated.View>
+  );
+}
+
+export function HeroSurface({
+  children,
+  style,
+  accessibilityLabel,
+  delay = 0,
+}: PropsWithChildren<{
+  style?: StyleProp<ViewStyle>;
+  accessibilityLabel?: string;
+  delay?: number;
+}>): React.JSX.Element {
+  return (
+    <Card
+      role="hero"
+      {...(style ? { style } : {})}
+      {...(accessibilityLabel ? { accessibilityLabel } : {})}
+      delay={delay}
+    >
+      {children}
+    </Card>
+  );
+}
+
+export function SectionHeader({
+  title,
+  description,
+  action,
+  style,
+}: {
+  title: string;
+  description?: string;
+  action?: ReactNode;
+  style?: StyleProp<ViewStyle>;
+}): React.JSX.Element {
+  const { theme } = useTheme();
+  return (
+    <Row
+      style={[
+        {
+          alignItems: "flex-start",
+          marginBottom: theme.spacing.sm,
+        },
+        style,
+      ]}
+    >
+      <View style={{ flex: 1, gap: theme.spacing.xs }}>
+        <AppText
+          variant="heading"
+          accessibilityRole="header"
+        >
+          {title}
+        </AppText>
+        {description ? (
+          <AppText variant="caption" color={theme.colors.muted}>
+            {description}
+          </AppText>
+        ) : null}
+      </View>
+      {action}
+    </Row>
+  );
+}
+
+export function MetricStrip({
+  items,
+  style,
+  itemStyle,
+}: {
+  items: readonly MetricItem[];
+  style?: StyleProp<ViewStyle>;
+  itemStyle?: StyleProp<ViewStyle>;
+}): React.JSX.Element {
+  const { theme } = useTheme();
+  return (
+    <View
+      style={[
+        {
+          flexDirection: "row",
+          flexWrap: "wrap",
+          backgroundColor: theme.colors.surface,
+          borderColor: theme.colors.border,
+          borderRadius: theme.radius.md,
+          borderWidth: 1,
+          paddingHorizontal: theme.spacing.sm,
+          paddingVertical: theme.spacing.sm,
+        },
+        style,
+      ]}
+    >
+      {items.map((item, index) => (
+        <View
+          key={`${item.label}-${index}`}
+          accessibilityLabel={metricItemAccessibilityLabel(item)}
+          style={[
+            {
+              flexGrow: 1,
+              flexBasis: 120,
+              gap: theme.spacing.xs,
+              paddingHorizontal: theme.spacing.sm,
+              paddingVertical: theme.spacing.sm,
+            },
+            itemStyle,
+          ]}
+        >
+          <AppText variant="caption" color={theme.colors.muted}>
+            {item.label}
+          </AppText>
+          <AppText>{item.value}</AppText>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+export function LedgerRow({
+  children,
+  onPress,
+  accessibilityLabel,
+  accessibilityHint,
+  style,
+  separator = true,
+}: PropsWithChildren<
+  | {
+      onPress: () => void;
+      accessibilityLabel: string;
+      accessibilityHint?: string;
+      style?: StyleProp<ViewStyle>;
+      separator?: boolean;
+    }
+  | {
+      onPress?: undefined;
+      accessibilityLabel?: string;
+      accessibilityHint?: string;
+      style?: StyleProp<ViewStyle>;
+      separator?: boolean;
+    }
+>): React.JSX.Element {
+  const { theme } = useTheme();
+  const rowStyle = [
+    {
+      minHeight: 56,
+      paddingHorizontal: theme.spacing.md,
+      paddingVertical: theme.spacing.sm,
+      borderBottomWidth: separator ? 1 : 0,
+      borderBottomColor: theme.colors.border,
+      justifyContent: "center",
+    },
+    style,
+  ] as StyleProp<ViewStyle>;
+
+  if (onPress) {
+    return (
+      <Pressable
+        {...(accessibilityLabel
+          ? ledgerRowAccessibilityProps(
+              accessibilityLabel,
+              accessibilityHint,
+            )
+          : {
+              accessibilityRole: "button" as const,
+              accessibilityHint,
+            })}
+        onPress={onPress}
+        style={({ pressed }) => [
+          rowStyle,
+          { opacity: pressed ? 0.72 : 1 },
+        ]}
+      >
+        {children}
+      </Pressable>
+    );
+  }
+
+  return <View style={rowStyle}>{children}</View>;
+}
+
+export function LedgerGroup({
+  title,
+  description,
+  action,
+  children,
+  style,
+}: PropsWithChildren<{
+  title?: string;
+  description?: string;
+  action?: ReactNode;
+  style?: StyleProp<ViewStyle>;
+}>): React.JSX.Element {
+  const { theme } = useTheme();
+  return (
+    <View style={[{ gap: theme.spacing.sm }, style]}>
+      {title ? (
+        <SectionHeader
+          title={title}
+          {...(description ? { description } : {})}
+          {...(action ? { action } : {})}
+        />
+      ) : description || action ? (
+        <Row
+          style={{
+            alignItems: "flex-start",
+          }}
+        >
+          {description ? (
+            <View style={{ flex: 1 }}>
+              <AppText variant="caption" color={theme.colors.muted}>
+                {description}
+              </AppText>
+            </View>
+          ) : null}
+          {action}
+        </Row>
+      ) : null}
+      <View
+        style={{
+          backgroundColor: theme.colors.surface,
+          borderColor: theme.colors.border,
+          borderRadius: theme.radius.md,
+          borderWidth: 1,
+          overflow: "hidden",
+        }}
+      >
+        {children}
+      </View>
+    </View>
   );
 }
 

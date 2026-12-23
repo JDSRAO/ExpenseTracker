@@ -109,6 +109,66 @@ vi.mock("@expense/ui", async () => {
       ),
     Card: ({ children, ...props }: { children?: React.ReactNode }) =>
       ReactModule.createElement(Native.View, props, children),
+    HeroSurface: ({ children, ...props }: { children?: React.ReactNode }) =>
+      ReactModule.createElement(Native.View, props, children),
+    MetricStrip: ({
+      items,
+    }: {
+      items: readonly { label: string; value: string }[];
+    }) =>
+      ReactModule.createElement(
+        Native.View,
+        null,
+        ...items.map((item) =>
+          ReactModule.createElement(
+            Native.View,
+            { accessibilityLabel: `${item.label}: ${item.value}` },
+            ReactModule.createElement(Native.Text, null, item.label),
+            ReactModule.createElement(Native.Text, null, item.value),
+          ),
+        ),
+      ),
+    LedgerGroup: ({
+      title,
+      description,
+      children,
+    }: {
+      title?: string;
+      description?: string;
+      children?: React.ReactNode;
+    }) =>
+      ReactModule.createElement(
+        Native.View,
+        null,
+        title
+          ? ReactModule.createElement(Native.Text, null, title)
+          : null,
+        description
+          ? ReactModule.createElement(Native.Text, null, description)
+          : null,
+        children,
+      ),
+    LedgerRow: ({
+      children,
+      ...props
+    }: {
+      children?: React.ReactNode;
+    }) => ReactModule.createElement(Native.View, props, children),
+    SectionHeader: ({
+      title,
+      description,
+    }: {
+      title: string;
+      description?: string;
+    }) =>
+      ReactModule.createElement(
+        Native.View,
+        null,
+        ReactModule.createElement(Native.Text, null, title),
+        description
+          ? ReactModule.createElement(Native.Text, null, description)
+          : null,
+      ),
     EmptyState: ({
       title,
       description,
@@ -332,6 +392,8 @@ describe("DashboardScreen Overview", () => {
     expect(text).toContain("$3,000.00");
     expect(text).toContain("Spending");
     expect(text).toContain("$1,250.00");
+    expect(text).toContain("Net cash flow");
+    expect(text).toContain("$1,750.00");
     expect(text).toContain("Monthly movement");
     expect(text).toContain("Budget health");
     expect(text).toContain("Card outstanding");

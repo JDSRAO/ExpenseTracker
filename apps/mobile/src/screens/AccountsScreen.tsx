@@ -5,7 +5,8 @@ import {
   DropdownField,
   EmptyState,
   Field,
-  Row,
+  LedgerGroup,
+  LedgerRow,
   Screen,
   useTheme,
 } from "@expense/ui";
@@ -542,20 +543,17 @@ export function AccountsScreen(): React.JSX.Element {
         ) : null}
 
         {data?.map((account) => (
-          <Card key={account.id} accessibilityLabel={`${account.name} account`}>
-            <Row>
-              <AppText variant="heading">{account.name}</AppText>
+          <LedgerGroup
+            key={account.id}
+            title={account.name}
+            description={`${accountTypeLabel(account.type)} · ${accountClassificationLabel(account.classification)} · ${account.currency}`}
+            action={
               <AppText>{account.balanceLabel}</AppText>
-            </Row>
-            <Row>
-              <AppText variant="caption">{accountTypeLabel(account.type)}</AppText>
-              <AppText variant="caption">
-                {accountClassificationLabel(account.classification)}
-              </AppText>
-            </Row>
-            <AppText variant="caption">{account.currency}</AppText>
+            }
+          >
             {account.availableCreditLabel ? (
-              <>
+              <LedgerRow>
+                <View style={{ gap: theme.spacing.xs }}>
                 <AppText variant="caption">
                   {account.availableCreditLabel}
                 </AppText>
@@ -563,48 +561,51 @@ export function AccountsScreen(): React.JSX.Element {
                   Use Card purchase for spending and Card repayment for payments.
                   Outstanding and available credit come from ledger activity.
                 </AppText>
-              </>
+                </View>
+              </LedgerRow>
             ) : null}
-            <Button
-              label={
+            <LedgerRow
+              onPress={() => setSelected(selected === account.id ? null : account.id)}
+              accessibilityLabel={
                 selected === account.id
                   ? "Hide activity summary"
                   : "View account summary"
               }
-              variant="secondary"
-              onPress={() =>
-                setSelected(selected === account.id ? null : account.id)
-              }
-            />
+            >
+              <AppText>
+                {selected === account.id ? "Hide activity summary" : "View account summary"}
+              </AppText>
+            </LedgerRow>
             {selected === account.id ? (
-              <Card
-                style={{
-                  marginTop: 12,
-                  marginBottom: 0,
-                  backgroundColor: theme.colors.surfaceStrong,
-                }}
-              >
-                <AppText>
+              <View>
+                <LedgerRow>
+                  <AppText>
                   {accountBalanceKindLabel(account.classification)}
                   : {account.balanceLabel}
-                </AppText>
-                <AppText variant="caption">
+                  </AppText>
+                  <AppText variant="caption">
                   Activity is derived from immutable journal postings for this
                   account.
-                </AppText>
-                <AppText variant="caption">
+                  </AppText>
+                  <AppText variant="caption">
                   Historical corrections remain traceable; posted balances are
                   never directly editable.
-                </AppText>
-                <Button
-                  label={
+                  </AppText>
+                </LedgerRow>
+                <LedgerRow
+                  onPress={() => void toggleActivity(account)}
+                  accessibilityLabel={
                     activityAccountId === account.id
                       ? "Hide account history"
                       : "View account history"
                   }
-                  variant="secondary"
-                  onPress={() => void toggleActivity(account)}
-                />
+                >
+                  <AppText>
+                    {activityAccountId === account.id
+                      ? "Hide account history"
+                      : "View account history"}
+                  </AppText>
+                </LedgerRow>
                 {activityAccountId === account.id ? (
                   <View style={{ gap: theme.spacing.sm }}>
                     {activityLoading ? (
@@ -621,7 +622,7 @@ export function AccountsScreen(): React.JSX.Element {
                       </AppText>
                     ) : null}
                     {activity.map((item) => (
-                      <View key={item.entryId}>
+                      <LedgerRow key={item.entryId}>
                         <AppText>
                           {journalKindLabel(item.kind)} · {item.amountLabel}
                         </AppText>
@@ -634,11 +635,11 @@ export function AccountsScreen(): React.JSX.Element {
                             {item.relationLabel}
                           </AppText>
                         ) : null}
-                      </View>
+                      </LedgerRow>
                     ))}
                   </View>
                 ) : null}
-              </Card>
+              </View>
             ) : null}
             {archiveError?.accountId === account.id ? (
               <>
@@ -653,40 +654,42 @@ export function AccountsScreen(): React.JSX.Element {
               </>
             ) : null}
             {isManageableAccount(account) ? (
-              <View style={{ gap: theme.spacing.sm }}>
-                <Button
-                  label="Reconcile account"
-                  variant="secondary"
-                  accessibilityLabel={`Reconcile ${account.name}`}
+              <View>
+                <LedgerRow
                   onPress={() =>
                     navigation.navigate("Reconciliation", {
                       accountId: account.id,
                     })
                   }
-                />
+                  accessibilityLabel={`Reconcile ${account.name}`}
+                >
+                  <AppText>Reconcile account</AppText>
+                </LedgerRow>
                 {account.type === "CREDIT_CARD" &&
                 account.classification === "LIABILITY" ? (
-                  <Button
-                    label="View statements and reminders"
-                    variant="secondary"
-                    accessibilityLabel={`View statements and reminders for ${account.name}`}
+                  <LedgerRow
                     onPress={() =>
                       navigation.navigate("CreditCardStatements", {
                         accountId: account.id,
                       })
                     }
-                  />
+                    accessibilityLabel={`View statements and reminders for ${account.name}`}
+                  >
+                    <AppText>View statements and reminders</AppText>
+                  </LedgerRow>
                 ) : null}
-                <Button
-                  label={
+                <LedgerRow
+                  onPress={() => openOpeningBalanceForm(account)}
+                  accessibilityLabel={`Set or correct opening balance for ${account.name}`}
+                >
+                  <AppText>
+                    {
                     openingAccountId === account.id
                       ? "Hide opening balance form"
                       : "Set or correct opening balance"
-                  }
-                  variant="secondary"
-                  accessibilityLabel={`Set or correct opening balance for ${account.name}`}
-                  onPress={() => openOpeningBalanceForm(account)}
-                />
+                    }
+                  </AppText>
+                </LedgerRow>
                 {openingAccountId === account.id ? (
                   <Card accessibilityLabel={`Opening balance form for ${account.name}`}>
                     <AppText variant="heading" accessibilityRole="header">
@@ -727,26 +730,29 @@ export function AccountsScreen(): React.JSX.Element {
                     />
                   </Card>
                 ) : null}
-                <Button
-                  label="Edit account"
-                  variant="secondary"
-                  accessibilityLabel={`Edit ${account.name}`}
+                <LedgerRow
                   onPress={() => openEditForm(account)}
-                />
-                <Button
-                  label="Archive account"
-                  variant="danger"
-                  accessibilityLabel={`Archive ${account.name}`}
-                  busy={archivingId === account.id}
+                  accessibilityLabel={`Edit ${account.name}`}
+                >
+                  <AppText>Edit account</AppText>
+                </LedgerRow>
+                <LedgerRow
                   onPress={() => confirmArchive(account)}
-                />
+                  accessibilityLabel={`Archive ${account.name}`}
+                  style={archivingId === account.id ? { opacity: 0.72 } : undefined}
+                >
+                  <AppText color={theme.colors.danger}>Archive account</AppText>
+                </LedgerRow>
               </View>
             ) : (
-              <AppText variant="caption">
-                This account type is not directly editable or archivable here.
-              </AppText>
+              <LedgerRow separator={false}>
+                <AppText>{accountClassificationLabel(account.classification)}</AppText>
+                <AppText variant="caption">
+                  This account type is not directly editable or archivable here.
+                </AppText>
+              </LedgerRow>
             )}
-          </Card>
+          </LedgerGroup>
         ))}
       </ScrollView>
     </Screen>

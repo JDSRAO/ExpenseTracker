@@ -1,6 +1,7 @@
 import type { PropsWithChildren } from "react";
 import { createContext, useContext, useMemo, useState } from "react";
 import { useColorScheme } from "react-native";
+import { visualRoles } from "./visualRoles";
 
 export type ThemeMode = "system" | "light" | "dark";
 export type Theme = {
@@ -21,7 +22,9 @@ export type Theme = {
   };
   spacing: { xs: number; sm: number; md: number; lg: number; xl: number };
   radius: { sm: number; md: number; lg: number; pill: number };
+  roles: typeof visualRoles;
 };
+export type { VisualRole } from "./visualRoles";
 
 const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 } as const;
 const radius = { sm: 10, md: 18, lg: 24, pill: 999 } as const;
@@ -72,6 +75,7 @@ export function ThemeProvider({
       colors: dark ? darkColors : lightColors,
       spacing,
       radius,
+      roles: visualRoles,
     }),
     [dark, mode],
   );

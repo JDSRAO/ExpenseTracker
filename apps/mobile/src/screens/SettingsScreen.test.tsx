@@ -68,6 +68,20 @@ vi.mock("@expense/ui", async () => {
       ),
     Card: ({ children }: { children?: React.ReactNode }) =>
       ReactModule.createElement(Native.View, null, children),
+    LedgerGroup: ({ title, description, action, children }: {
+      title?: string;
+      description?: string;
+      action?: React.ReactNode;
+      children?: React.ReactNode;
+    }) =>
+      ReactModule.createElement(
+        Native.View,
+        null,
+        title ? ReactModule.createElement(Native.Text, null, title) : null,
+        description ? ReactModule.createElement(Native.Text, null, description) : null,
+        action,
+        children,
+      ),
     Row: ({ children }: { children?: React.ReactNode }) =>
       ReactModule.createElement(Native.View, null, children),
     Screen: ({ children }: { children?: React.ReactNode }) =>
