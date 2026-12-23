@@ -3,12 +3,19 @@ import TestRenderer, { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ReportsScreen } from "./ReportsScreen";
 
-Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+vi.hoisted(() => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __DEV__: false });
+});
 
 const mocks = vi.hoisted(() => ({
   reports: vi.fn(),
   entryOptions: vi.fn(),
   paymentModes: vi.fn(),
+  exportReportEnvelope: vi.fn(),
+  shareAsync: vi.fn(),
+  fileCreate: vi.fn(),
+  fileWrite: vi.fn(),
+  readFontBase64: vi.fn(),
 }));
 
 vi.mock("react-native", () => ({
@@ -18,6 +25,65 @@ vi.mock("react-native", () => ({
   Text: "Text",
   TextInput: "TextInput",
   View: "View",
+  Platform: { OS: "android" },
+}));
+
+vi.mock("expo", () => ({
+  requireNativeModule: () => ({ Crypto: vi.fn() }),
+}));
+
+vi.mock("expo-crypto", () => ({
+  randomUUID: () => "00000000-0000-4000-8000-000000000001",
+}));
+
+vi.mock("@expense/import-export", () => ({
+  ExportError: class ExportError extends Error {
+    readonly code: string;
+    constructor(code: string, message: string) {
+      super(message);
+      this.code = code;
+    }
+  },
+  exportReportEnvelope: mocks.exportReportEnvelope,
+}));
+
+vi.mock("expo-asset", () => ({
+  Asset: {
+    fromModule: () => ({
+      uri: "asset://NotoSans-Regular.ttf",
+      localUri: "file://cache/NotoSans-Regular.ttf",
+      downloadAsync: vi.fn(async () => undefined),
+    }),
+  },
+}));
+
+vi.mock("expo-file-system", () => ({
+  File: class {
+    public readonly uri: string;
+    public constructor(directory: unknown, name?: string) {
+      this.uri =
+        name === undefined
+          ? String(directory)
+          : `file://cache/${name}`;
+    }
+    public create(options: unknown): void {
+      void options;
+      mocks.fileCreate(options);
+    }
+    public write(contents: Uint8Array): void {
+      mocks.fileWrite(contents);
+    }
+  },
+  Paths: { cache: { uri: "file://cache" } },
+}));
+
+vi.mock("expo-file-system/legacy", () => ({
+  EncodingType: { Base64: "base64" },
+  readAsStringAsync: mocks.readFontBase64,
+}));
+
+vi.mock("expo-sharing", () => ({
+  shareAsync: mocks.shareAsync,
 }));
 
 vi.mock("@expense/ui", async () => {
@@ -105,6 +171,7 @@ vi.mock("../hooks/useRepositoryData", async () => {
             kind: "CASH_FLOW",
             dateRange: { preset: "ALL_TIME" },
             reportingCurrency: "USD",
+            refundPolicy: "ORIGINAL_DATE",
           },
           generatedAt: "2026-12-23T10:00:00.000Z",
           filterSummary: "all dates · USD",
@@ -119,6 +186,7 @@ vi.mock("../hooks/useRepositoryData", async () => {
             sourceEntryIds: ["entry-1"],
           }],
           empty: false,
+          schemaVersion: 1,
         }],
         loading: false,
         error: null,
@@ -154,6 +222,15 @@ function renderedText(root: TestRenderer.ReactTestRenderer): string {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.readFontBase64.mockResolvedValue("");
+  mocks.shareAsync.mockResolvedValue(undefined);
+  mocks.exportReportEnvelope.mockResolvedValue({
+    bytes: new Uint8Array([0x50, 0x4b, 0x03, 0x04]),
+    fileName: "Expenses-ALL_TIME.xlsx",
+    mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    uti: "com.microsoft.Excel.xlsx",
+    formatVersion: 1,
+  });
   mocks.entryOptions.mockResolvedValue({
     accounts: [{ id: "account-1", name: "Bank" }],
     incomeCategories: [{ id: "income-1", name: "Salary" }],
@@ -176,6 +253,7 @@ beforeEach(() => {
         kind: "CASH_FLOW",
         dateRange: { preset: "ALL_TIME" },
         reportingCurrency: "USD",
+        refundPolicy: "ORIGINAL_DATE",
       },
       generatedAt: "2026-12-23T10:00:00.000Z",
       filterSummary: "all dates · USD",
@@ -190,6 +268,7 @@ beforeEach(() => {
         sourceEntryIds: ["entry-1"],
       }],
       empty: false,
+      schemaVersion: 1,
     },
   ]);
 });
@@ -235,6 +314,54 @@ describe("ReportsScreen", () => {
     expect(mocks.reports).toHaveBeenCalledWith(
       "workspace-1",
       expect.objectContaining({ kind: "CASH_FLOW" }),
+    );
+  });
+
+  it("creates and shares an XLSX export from the report DTO", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<ReportsScreen />);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    const control = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Export XLSX")
+      .find((item) => String(item.type) === "Pressable");
+    expect(control).toBeDefined();
+    await act(async () => {
+      control?.props.onPress();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(mocks.exportReportEnvelope).toHaveBeenCalledWith(
+      expect.objectContaining({
+        format: "xlsx",
+        envelope: expect.objectContaining({
+          parameters: expect.objectContaining({ kind: "CASH_FLOW" }),
+        }),
+      }),
+    );
+    expect(mocks.fileWrite).toHaveBeenCalledWith(expect.any(Uint8Array));
+    expect(mocks.shareAsync).toHaveBeenCalledWith(
+      "file://cache/Expenses-ALL_TIME.xlsx",
+      expect.objectContaining({
+        mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      }),
+    );
+  });
+
+  it("passes the selected refund policy to report generation", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<ReportsScreen />);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    const control = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Refund date")
+      .find((item) => String(item.type) === "Pressable");
+    await act(async () => {
+      control?.props.onPress();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    expect(mocks.reports).toHaveBeenCalledWith(
+      "workspace-1",
+      expect.objectContaining({ refundPolicy: "REFUND_DATE" }),
     );
   });
 });

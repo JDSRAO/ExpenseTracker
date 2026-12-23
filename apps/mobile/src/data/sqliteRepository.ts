@@ -297,6 +297,7 @@ function reportParameters(workspace: Workspace, kind: ReportKind) {
     kind,
     dateRange: { preset: "ALL_TIME" as const },
     reportingCurrency: workspace.reportingCurrency,
+    refundPolicy: "ORIGINAL_DATE" as const,
   };
 }
 
@@ -3366,6 +3367,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
         kind,
         dateRange: request?.dateRange ?? { preset: "ALL_TIME" },
         reportingCurrency: workspace.reportingCurrency,
+        refundPolicy: request?.refundPolicy ?? "ORIGINAL_DATE",
         ...(request?.accountIds ? { accountIds: request.accountIds } : {}),
         ...(request?.categoryIds ? { categoryIds: request.categoryIds } : {}),
         ...(request?.paymentModeIds ? { paymentModeIds: request.paymentModeIds } : {}),
@@ -3387,6 +3389,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
         summary: report.summary,
         rows: report.rows,
         empty: report.empty,
+        schemaVersion: report.schemaVersion,
       };
     });
   }

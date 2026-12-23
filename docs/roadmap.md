@@ -1,6 +1,6 @@
 # MVP roadmap and implementation status
 
-**Live status:** 16 completed / 14 planned
+**Live status:** 17 completed / 13 planned
 
 This is the canonical MVP roadmap and implementation-status index. Update it whenever a plan moves
 between `planned`, `in progress`, `completed`, or `archived`, and whenever an implemented feature
@@ -42,7 +42,7 @@ control.
 | Recurring rule generation and missed-date UX | planned |
 | Budget rollout and management workflow | implemented |
 | Advanced reports and richer dashboard | implemented |
-| XLSX/PDF export | planned |
+| XLSX/PDF export | implemented |
 | Bank-specific import adapters | planned |
 | Repeat past transaction | planned |
 | Saved CSV import profiles | implemented |
@@ -77,6 +77,9 @@ controls and shared workspaces remain a separate product decision.
 - CSV parsing/export, retry-safe import batches, the guided local import
   workflow, durable row audit, backup snapshot validation, and local Settings
   backup export and restore with destructive confirmation.
+- XLSX and PDF report exports, including exact minor-unit and display text,
+  report/filter metadata, fixed layouts, empty-report states, typed limit and
+  sharing failures, and Android/iOS temporary-file sharing.
 - Savings allocations and debt goals, including exact shared-account coverage,
   ledger-derived shortfalls, liability baselines and progress, and an accessible
   mobile Goals workflow. Goal CRUD does not create or mutate journals.
@@ -112,7 +115,7 @@ its plan document and archive status say so.
 | Ledger workflow | Credit-card statements and reminders | Completed | [Basic card purchases and repayments](copilot_plans/completed/basic-card-purchase-repayment/plan.md); immutable statement snapshots and explicit reminder-status states | [plan](copilot_plans/completed/credit-card-statements-reminders/plan.md) |
 | Ledger workflow | Savings allocations and debt goals | Completed | [Account management](copilot_plans/completed/account-management/plan.md), [basic card purchases and repayments](copilot_plans/completed/basic-card-purchase-repayment/plan.md); extend backup coverage | [plan](copilot_plans/completed/savings-debt-goals/plan.md) |
 | Reports and export | Advanced reports and dashboard | Completed | Relevant ledger workflow plans; reporting service contracts | [plan](copilot_plans/completed/advanced-reports-dashboard/plan.md) |
-| Reports and export | XLSX/PDF export | Planned | Stable report contract; offline-compatible library/format decision | [plan](copilot_plans/new/xlsx-pdf-export/plan.md) |
+| Reports and export | XLSX/PDF export | Completed | Stable report contract and approved offline-compatible format decision | [plan](copilot_plans/completed/xlsx-pdf-export/plan.md) |
 | Reports and export | Bank-specific import adapters | Planned | [Guided CSV import](copilot_plans/completed/guided-csv-import/plan.md); approved format list | [plan](copilot_plans/new/bank-import-adapters/plan.md) |
 | Cloud and devices | On-device privacy controls | Planned | Platform authentication and lifecycle decision; independent of cloud authentication | [plan](copilot_plans/new/local-privacy-controls/plan.md) |
 | Cloud and devices | Authentication | Planned | Approved identity provider and local-data ownership/recovery decision | [plan](copilot_plans/new/authentication/plan.md) |
@@ -156,8 +159,8 @@ Start the remaining independent work in parallel:
 
 - Advanced reports depend on the data workflows they present and reporting
   service contracts.
-- XLSX/PDF export depends on a stable report contract and an offline-compatible
-  library/format decision.
+- XLSX/PDF export is implemented over the stable report contract with
+  offline-compatible format adapters.
 - Bank-specific imports depend on guided CSV import and an approved format list.
 
 ### 5. Additional local enhancements

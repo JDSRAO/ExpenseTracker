@@ -444,12 +444,13 @@ export type ReportView = {
   summary: Readonly<Record<string, Money>>;
   rows: readonly ExecutableReportRow[];
   empty: boolean;
+  schemaVersion: 1;
 };
 
 export type ReportRequest = Omit<
   ReportParameters,
-  "workspaceId" | "reportingCurrency" | "kind"
-> & { kind?: ReportKind };
+  "workspaceId" | "reportingCurrency" | "kind" | "refundPolicy"
+> & { kind?: ReportKind; refundPolicy?: "ORIGINAL_DATE" | "REFUND_DATE" };
 
 export type TransactionQuery = {
   readonly search: string;

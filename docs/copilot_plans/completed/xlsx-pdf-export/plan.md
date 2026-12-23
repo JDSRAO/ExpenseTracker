@@ -1,6 +1,6 @@
 # XLSX and PDF export
 
-**Status:** planned
+**Status:** completed
 
 ## Goal and user value
 Export reports and transaction data to useful offline spreadsheet and PDF files.
@@ -9,13 +9,17 @@ Export reports and transaction data to useful offline spreadsheet and PDF files.
 Include XLSX/PDF generation, report parameters, safe local file sharing, and failure recovery. Exclude cloud sharing and unsupported document formats.
 
 ## Current behavior and architecture
-CSV export exists; `docs/report-definitions.md` states XLSX/PDF are future adapters over the report contract. Keep serializers in import-export/reporting boundaries, not in UI calculations.
+CSV, XLSX, and PDF exports are implemented over the reporting package DTO. Keep serializers in
+import-export/reporting boundaries, not in UI calculations.
 
 ## Flow, invariants, and risks
 Select report/range/filters/format, preview summary, create local file, share/save, and report errors/empty data. Preserve currency, filter summary, generated timestamp, and exact minor-unit values. Risk: lossy formatting.
 
 ## Decisions and acceptance
 Choose maintained Expo-compatible libraries after checking platform support/licensing. Acceptance: export totals match source report and file errors are explicit.
+
+The approved format, library, layout, and failure contract is documented in
+[Export formats](../../../export-formats.md).
 
 ## Tasks and dependencies
 1. [001 - Export format decision](tasks/001-export-format-and-library-decision.md) — depends on report contract; prerequisite task files: [001 - Report coverage and parameters](../../completed/advanced-reports-dashboard/tasks/001-report-coverage-and-parameters.md).

@@ -1,5 +1,9 @@
 import type { DurableRecord, Money, SyncMetadata } from "@expense/domain";
+import type { ExecutableReportEnvelope } from "@expense/reporting";
 import { assertFinancialDate, currencyScale, isCurrencyCode } from "@expense/validation";
+import fontkit from "@pdf-lib/fontkit";
+import { PDFDocument, rgb, type Color, type PDFFont, type PDFPage } from "pdf-lib";
+import * as XLSX from "xlsx";
 
 export type CsvDelimiter = "," | ";" | "\t" | "|";
 
@@ -1429,4 +1433,685 @@ export function validateLegacyBackupCompatibility(
   }
   return { legacy: true, compatible: true, issues: [] };
 }
+
+export const REPORT_EXPORT_FORMAT_VERSION = 1 as const;
+export const REPORT_EXPORT_MAX_FLATTENED_ROWS = 10_000;
+export const REPORT_EXPORT_MAX_SOURCE_ENTRY_IDS = 50_000;
+export const REPORT_EXPORT_MAX_ROW_TEXT_LENGTH = 200;
+export const REPORT_EXPORT_MAX_BYTES = 25 * 1024 * 1024;
+
+export type ReportExportFormat = "xlsx" | "pdf";
+
+export type ExportErrorCode =
+  | "EXPORT_INVALID_REPORT"
+  | "EXPORT_LIMIT_EXCEEDED"
+  | "EXPORT_FONT_MISSING"
+  | "EXPORT_SERIALIZATION_FAILED"
+  | "EXPORT_OUTPUT_TOO_LARGE"
+  | "EXPORT_WRITE_FAILED"
+  | "EXPORT_SHARE_CANCELLED"
+  | "EXPORT_SHARE_FAILED"
+  | "EXPORT_PLATFORM_UNSUPPORTED";
+
+export class ExportError extends Error {
+  readonly code: ExportErrorCode;
+  readonly limitName?: string;
+  readonly observedCount?: number;
+  readonly observedBytes?: number;
+
+  constructor(
+    code: ExportErrorCode,
+    message: string,
+    details: {
+      readonly limitName?: string;
+      readonly observedCount?: number;
+      readonly observedBytes?: number;
+    } = {},
+  ) {
+    super(message);
+    this.name = "ExportError";
+    this.code = code;
+    if (details.limitName !== undefined) this.limitName = details.limitName;
+    if (details.observedCount !== undefined) this.observedCount = details.observedCount;
+    if (details.observedBytes !== undefined) this.observedBytes = details.observedBytes;
+  }
+}
+
+export interface PdfReportExportRequest {
+  readonly envelope: ExecutableReportEnvelope;
+  readonly fontBytes: Uint8Array;
+}
+
+export interface ReportExportRequest {
+  readonly envelope: ExecutableReportEnvelope;
+  readonly format: ReportExportFormat;
+  readonly fontBytes?: Uint8Array;
+}
+
+export interface ReportExportResult {
+  readonly bytes: Uint8Array;
+  readonly fileName: string;
+  readonly mimeType: "application/pdf" | "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+  readonly uti: "com.adobe.pdf" | "com.microsoft.Excel.xlsx";
+  readonly formatVersion: typeof REPORT_EXPORT_FORMAT_VERSION;
+}
+
+export interface FlatReportRow {
+  readonly rowType: "ROW" | "CHILD";
+  readonly depth: number;
+  readonly key: string;
+  readonly label: string;
+  readonly original?: Money;
+  readonly converted: Money;
+  readonly sourceEntryIds: readonly string[];
+}
+
+function exportInvalid(message: string): never {
+  throw new ExportError("EXPORT_INVALID_REPORT", message);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function exactMoneyDisplay(money: Money): string {
+  if (!Number.isSafeInteger(money.amountMinor)) {
+    exportInvalid("Report amount exceeds the safe integer range.");
+  }
+  if (!Number.isSafeInteger(money.scale) || money.scale < 0) {
+    exportInvalid("Report currency scale is invalid.");
+  }
+  if (!isCurrencyCode(money.currency)) {
+    exportInvalid("Report currency is not an allowed ISO 4217 currency.");
+  }
+  let scale: number;
+  try {
+    scale = currencyScale(money.currency);
+  } catch {
+    exportInvalid("Report currency scale is unknown.");
+  }
+  if (scale !== money.scale) {
+    exportInvalid("Report money scale does not match the currency.");
+  }
+  const amount = BigInt(money.amountMinor);
+  if (scale === 0) return amount.toString();
+  const negative = amount < 0n;
+  const digits = (negative ? -amount : amount).toString();
+  const padded = digits.padStart(scale + 1, "0");
+  const whole = padded.slice(0, -scale);
+  const fraction = padded.slice(-scale);
+  return `${negative ? "-" : ""}${whole}.${fraction}`;
+}
+
+export function formatReportMoneyDisplay(money: Money): string {
+  return exactMoneyDisplay(money);
+}
+
+function validateMoney(value: unknown): asserts value is Money {
+  if (!isRecord(value)) exportInvalid("Report money is missing.");
+  const money = value as unknown as Money;
+  if (!Number.isSafeInteger(money.amountMinor) ||
+    !Number.isSafeInteger(money.scale) ||
+    !isCurrencyCode(money.currency)) {
+    exportInvalid("Report money is invalid.");
+  }
+  try {
+    if (currencyScale(money.currency) !== money.scale) {
+      exportInvalid("Report money scale does not match the currency.");
+    }
+  } catch {
+    exportInvalid("Report currency scale is unknown.");
+  }
+  void exactMoneyDisplay(money);
+}
+
+function reportKindLabel(kind: string): string {
+  const labels: Readonly<Record<string, string>> = {
+    INCOME: "Income",
+    EXPENSES: "Expenses",
+    CASH_FLOW: "Cash flow",
+    ACCOUNT_BALANCE: "Account balances",
+    ACCOUNT_ACTIVITY: "Account activity",
+    CATEGORY: "Category",
+    PAYMENT_MODE: "Payment mode",
+    BUDGET_VS_ACTUAL: "Budget vs actual",
+    CREDIT_CARD_OUTSTANDING: "Card outstanding",
+    NET_WORTH: "Net worth",
+    CURRENCY_EXPOSURE: "Currency exposure",
+    MONTHLY_COMPARISON: "Monthly comparison",
+    YEARLY_COMPARISON: "Yearly comparison",
+  };
+  return labels[kind] ?? kind;
+}
+
+function validateReportEnvelope(envelope: unknown): asserts envelope is ExecutableReportEnvelope {
+  if (!isRecord(envelope)) exportInvalid("Report envelope is missing.");
+  const value = envelope as unknown as ExecutableReportEnvelope;
+  if (!isRecord(value.parameters)) exportInvalid("Report parameters are missing.");
+  const parameters = value.parameters;
+  const knownKinds = new Set([
+    "INCOME", "EXPENSES", "CASH_FLOW", "ACCOUNT_BALANCE", "ACCOUNT_ACTIVITY",
+    "CATEGORY", "PAYMENT_MODE", "BUDGET_VS_ACTUAL", "CREDIT_CARD_OUTSTANDING",
+    "NET_WORTH", "CURRENCY_EXPOSURE", "MONTHLY_COMPARISON", "YEARLY_COMPARISON",
+  ]);
+  if (!knownKinds.has(parameters.kind) ||
+    typeof parameters.workspaceId !== "string" ||
+    parameters.workspaceId.length === 0 ||
+    !isCurrencyCode(parameters.reportingCurrency) ||
+    (parameters.refundPolicy !== "ORIGINAL_DATE" && parameters.refundPolicy !== "REFUND_DATE")) {
+    exportInvalid("Report parameters are invalid.");
+  }
+  if (parameters.dateRange.preset === "CUSTOM") {
+    if (!assertFinancialDateSafe(parameters.dateRange.from) ||
+      !assertFinancialDateSafe(parameters.dateRange.through) ||
+      parameters.dateRange.from > parameters.dateRange.through) {
+      exportInvalid("Report date range is invalid.");
+    }
+  } else if (parameters.dateRange.preset !== "ALL_TIME") {
+    exportInvalid("Report date range is invalid.");
+  }
+  if (value.schemaVersion !== 1 ||
+    typeof value.generatedAt !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(value.generatedAt) ||
+    !Number.isFinite(Date.parse(value.generatedAt)) ||
+    typeof value.filterSummary !== "string" ||
+    typeof value.empty !== "boolean" ||
+    !Array.isArray(value.summary) && !isRecord(value.summary) ||
+    !Array.isArray(value.rows)) {
+    exportInvalid("Report envelope metadata is invalid.");
+  }
+  const reportSummary = value.summary as Record<string, unknown>;
+  for (const money of Object.values(reportSummary)) validateMoney(money);
+  if (!Array.isArray(value.rows)) exportInvalid("Report rows are invalid.");
+  let sourceEntryIdCount = 0;
+  let flattenedRowCount = 0;
+  const visit = (row: unknown, depth: number): void => {
+    if (!isRecord(row) ||
+      typeof row.key !== "string" ||
+      typeof row.label !== "string" ||
+      typeof row.amount !== "object" ||
+      row.amount === null ||
+      !Array.isArray(row.sourceEntryIds)) {
+      exportInvalid("A report row is invalid.");
+    }
+    if (row.key.length > REPORT_EXPORT_MAX_ROW_TEXT_LENGTH ||
+      row.label.length > REPORT_EXPORT_MAX_ROW_TEXT_LENGTH) {
+      throw new ExportError(
+        "EXPORT_LIMIT_EXCEEDED",
+        "Report row key or label exceeds the 200-character limit.",
+        { limitName: "MAX_ROW_KEY_OR_LABEL_LENGTH", observedCount: Math.max(row.key.length, row.label.length) },
+      );
+    }
+    const amount = row.amount as Record<string, unknown>;
+    if (!Array.isArray(amount.originals) || !isRecord(amount.converted)) {
+      exportInvalid("A report row amount is invalid.");
+    }
+    for (const original of amount.originals) validateMoney(original);
+    validateMoney(amount.converted);
+    for (const sourceId of row.sourceEntryIds) {
+      if (typeof sourceId !== "string") exportInvalid("A report source entry ID is invalid.");
+      sourceEntryIdCount += 1;
+    }
+    flattenedRowCount += amount.originals.length === 0 ? 1 : amount.originals.length;
+    if (row.childRows !== undefined) {
+      if (!Array.isArray(row.childRows)) exportInvalid("A report child row list is invalid.");
+      for (const child of row.childRows) visit(child, depth + 1);
+    }
+  };
+  for (const row of value.rows) visit(row, 0);
+  if (flattenedRowCount > REPORT_EXPORT_MAX_FLATTENED_ROWS) {
+    throw new ExportError(
+      "EXPORT_LIMIT_EXCEEDED",
+      "Report flattened row count exceeds the 10,000-row limit.",
+      { limitName: "MAX_FLATTENED_DATA_ROWS", observedCount: flattenedRowCount },
+    );
+  }
+  if (sourceEntryIdCount > REPORT_EXPORT_MAX_SOURCE_ENTRY_IDS) {
+    throw new ExportError(
+      "EXPORT_LIMIT_EXCEEDED",
+      "Report source-entry-ID count exceeds the 50,000-value limit.",
+      { limitName: "MAX_SOURCE_ENTRY_ID_VALUES", observedCount: sourceEntryIdCount },
+    );
+  }
+}
+
+function assertFinancialDateSafe(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  try {
+    assertFinancialDate(value, "report date");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function flattenReportRows(envelope: ExecutableReportEnvelope): readonly FlatReportRow[] {
+  validateReportEnvelope(envelope);
+  const rows: FlatReportRow[] = [];
+  const visit = (
+    row: ExecutableReportEnvelope["rows"][number],
+    depth: number,
+  ): void => {
+    const originals = row.amount.originals;
+    const values = originals.length === 0 ? [undefined] : originals;
+    for (const original of values) {
+      rows.push({
+        rowType: depth === 0 ? "ROW" : "CHILD",
+        depth,
+        key: row.key,
+        label: row.label,
+        converted: row.amount.converted,
+        sourceEntryIds: row.sourceEntryIds,
+        ...(original ? { original } : {}),
+      });
+    }
+    if (row.childRows !== undefined) {
+      for (const child of row.childRows) visit(child, depth + 1);
+    }
+  };
+  for (const row of envelope.rows) visit(row, 0);
+  return rows;
+}
+
+function reportDateRange(envelope: ExecutableReportEnvelope): string {
+  if (envelope.parameters.dateRange.preset === "ALL_TIME") return "ALL_TIME";
+  return `CUSTOM:${envelope.parameters.dateRange.from}|${envelope.parameters.dateRange.through}`;
+}
+
+export function buildReportFileName(
+  envelope: ExecutableReportEnvelope,
+  format: ReportExportFormat,
+): string {
+  validateReportEnvelope(envelope);
+  const label = reportKindLabel(envelope.parameters.kind).replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const range = envelope.parameters.dateRange;
+  const datePart = range.preset === "CUSTOM"
+    ? `${range.from}-${range.through}`
+    : "ALL_TIME";
+  return `${label}-${datePart}.${format}`;
+}
+
+function toArrayBytes(bytes: ArrayBuffer | Uint8Array): Uint8Array {
+  return bytes instanceof Uint8Array
+    ? bytes.slice()
+    : new Uint8Array(bytes);
+}
+
+function assertOutputSize(bytes: Uint8Array): void {
+  if (bytes.byteLength > REPORT_EXPORT_MAX_BYTES) {
+    throw new ExportError(
+      "EXPORT_OUTPUT_TOO_LARGE",
+      "Serialized report exceeds the 25 MiB output limit.",
+      { observedBytes: bytes.byteLength },
+    );
+  }
+}
+
+export function buildXlsxReport(envelope: ExecutableReportEnvelope): Uint8Array {
+  validateReportEnvelope(envelope);
+  const parameters = envelope.parameters;
+  const metadata = [
+    ["Field", "Value"],
+    ["Export Format Version", String(REPORT_EXPORT_FORMAT_VERSION)],
+    ["Report Schema Version", String(envelope.schemaVersion)],
+    ["Report Kind", parameters.kind],
+    ["Workspace ID", parameters.workspaceId],
+    ["Date Range", reportDateRange(envelope)],
+    ["Reporting Currency", parameters.reportingCurrency],
+    ["Account IDs", (parameters.accountIds ?? []).join("|")],
+    ["Category IDs", (parameters.categoryIds ?? []).join("|")],
+    ["Payment Mode IDs", (parameters.paymentModeIds ?? []).join("|")],
+    ["Transaction Types", (parameters.transactionTypes ?? []).join("|")],
+    ["Refund Policy", parameters.refundPolicy],
+    ["Generated At", envelope.generatedAt],
+    ["Filter Summary", envelope.filterSummary],
+    ["Empty", envelope.empty ? "true" : "false"],
+  ];
+  const summaryEntries = Object.entries(envelope.summary as Record<string, unknown>).sort(([left], [right]) =>
+    left < right ? -1 : left > right ? 1 : 0);
+  const summary = [
+    ["Metric", "Amount Minor", "Currency", "Scale", "Amount Display"],
+    ...summaryEntries.map(([metric, money]) => {
+      const summaryMoney = money as Money;
+      validateMoney(summaryMoney);
+      return [
+        metric,
+        String(summaryMoney.amountMinor),
+        summaryMoney.currency,
+        String(summaryMoney.scale),
+        exactMoneyDisplay(summaryMoney),
+      ];
+    }),
+  ];
+  const flatRows = flattenReportRows(envelope);
+  const dataHeader = [
+    "Row Type", "Key", "Label", "Depth",
+    "Original Amount Minor", "Original Currency", "Original Scale", "Original Amount Display",
+    "Converted Amount Minor", "Converted Currency", "Converted Scale", "Converted Amount Display",
+    "Source Entry IDs",
+  ];
+  const data = flatRows.length === 0
+    ? [dataHeader, ["No report data for the selected filters."]]
+    : [
+      dataHeader,
+      ...flatRows.map((row) => [
+        row.rowType,
+        row.key,
+        row.label,
+        String(row.depth),
+        row.original ? String(row.original.amountMinor) : "",
+        row.original?.currency ?? "",
+        row.original ? String(row.original.scale) : "",
+        row.original ? exactMoneyDisplay(row.original) : "",
+        String(row.converted.amountMinor),
+        row.converted.currency,
+        String(row.converted.scale),
+        exactMoneyDisplay(row.converted),
+        row.sourceEntryIds.join("|"),
+      ]),
+    ];
+  metadata.push(["Flattened Data Row Count", String(flatRows.length)]);
+  try {
+    const workbook = XLSX.utils.book_new();
+    workbook.Props = {
+      Author: "Expense Tracker",
+      Title: envelope.generatedAt,
+    };
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(metadata), "Metadata");
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(summary), "Summary");
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(data), "Data");
+    const written = XLSX.write(workbook, {
+      bookType: "xlsx",
+      type: "array",
+      compression: true,
+    });
+    const bytes = toArrayBytes(written as ArrayBuffer | Uint8Array);
+    assertOutputSize(bytes);
+    return bytes;
+  } catch (cause) {
+    if (cause instanceof ExportError) throw cause;
+    throw new ExportError("EXPORT_SERIALIZATION_FAILED", "Could not create the XLSX report.");
+  }
+}
+
+const PDF_PAGE_WIDTH = 841.89;
+const PDF_PAGE_HEIGHT = 595.28;
+const PDF_MARGIN = 36;
+const PDF_FOOTER_Y = 20;
+
+const PDF_DATA_WIDTHS = [150, 70, 85, 45, 35, 85, 45, 35, 130] as const;
+const PDF_DATA_HEADERS = [
+  "Label", "Key", "Original Minor", "Original Currency", "Original Scale",
+  "Converted Minor", "Converted Currency", "Converted Scale", "Source IDs",
+] as const;
+
+function wrapPdfText(
+  text: string,
+  width: number,
+  font: PDFFont,
+  size: number,
+): readonly string[] {
+  const lines: string[] = [];
+  for (const paragraph of text.split(/\r?\n/)) {
+    if (paragraph.length === 0) {
+      lines.push("");
+      continue;
+    }
+    let line = "";
+    for (const word of paragraph.split(/\s+/)) {
+      const candidate = line.length === 0 ? word : `${line} ${word}`;
+      if (font.widthOfTextAtSize(candidate, size) <= width) {
+        line = candidate;
+        continue;
+      }
+      if (line.length > 0) {
+        lines.push(line);
+        line = "";
+      }
+      if (font.widthOfTextAtSize(word, size) <= width) {
+        line = word;
+        continue;
+      }
+      for (const character of Array.from(word)) {
+        const charCandidate = `${line}${character}`;
+        if (line.length > 0 && font.widthOfTextAtSize(charCandidate, size) > width) {
+          lines.push(line);
+          line = character;
+        } else {
+          line = charCandidate;
+        }
+      }
+    }
+    if (line.length > 0) lines.push(line);
+  }
+  return lines;
+}
+
+function drawWrappedCell(
+  page: PDFPage,
+  text: string,
+  x: number,
+  top: number,
+  width: number,
+  font: PDFFont,
+  size: number,
+  color: Color,
+): number {
+  const lines = wrapPdfText(text, Math.max(1, width - 8), font, size);
+  for (let index = 0; index < lines.length; index += 1) {
+    page.drawText(lines[index] ?? "", {
+      x: x + 4,
+      y: top - 4 - size - (index * (size + 3)),
+      size,
+      font,
+      color,
+    });
+  }
+  return Math.max(20, 8 + (lines.length * (size + 3)));
+}
+
+export async function buildPdfReport(request: PdfReportExportRequest): Promise<Uint8Array> {
+  validateReportEnvelope(request.envelope);
+  if (!(request.fontBytes instanceof Uint8Array) || request.fontBytes.byteLength === 0) {
+    throw new ExportError("EXPORT_FONT_MISSING", "PDF font bytes are missing.");
+  }
+  try {
+    const document = await PDFDocument.create();
+    document.registerFontkit(fontkit);
+    let font;
+    try {
+      font = await document.embedFont(request.fontBytes, { subset: false });
+    } catch {
+      throw new ExportError("EXPORT_FONT_MISSING", "PDF font bytes could not be read.");
+    }
+    const dark = rgb(0.08, 0.1, 0.12);
+    const muted = rgb(0.35, 0.38, 0.42);
+    const pages: PDFPage[] = [];
+    const addPage = (): { page: PDFPage; y: number } => {
+      const page = document.addPage([PDF_PAGE_WIDTH, PDF_PAGE_HEIGHT]);
+      pages.push(page);
+      const first = pages.length === 1;
+      const title = `${reportKindLabel(request.envelope.parameters.kind)} — ${request.envelope.parameters.reportingCurrency}`;
+      page.drawText(title, {
+        x: PDF_MARGIN,
+        y: PDF_PAGE_HEIGHT - PDF_MARGIN - (first ? 18 : 18),
+        size: first ? 18 : 18,
+        font,
+        color: dark,
+      });
+      return { page, y: PDF_PAGE_HEIGHT - PDF_MARGIN - (first ? 38 : 44) };
+    };
+    let current = addPage();
+    let page = current.page;
+    let y = current.y;
+
+    const metadataLines: readonly (readonly [string, string])[] = [
+      ["Kind", request.envelope.parameters.kind],
+      ["Workspace", request.envelope.parameters.workspaceId],
+      ["Date range", reportDateRange(request.envelope)],
+      ["Reporting currency", request.envelope.parameters.reportingCurrency],
+      ["Refund policy", request.envelope.parameters.refundPolicy],
+      ["Generated", request.envelope.generatedAt],
+      ["Filter", request.envelope.filterSummary],
+    ];
+    for (let index = 0; index < metadataLines.length; index += 2) {
+      const left = metadataLines[index];
+      const right = metadataLines[index + 1];
+      if (left) page.drawText(`${left[0]}: ${left[1]}`, { x: PDF_MARGIN, y, size: 8, font, color: muted });
+      if (right) page.drawText(`${right[0]}: ${right[1]}`, { x: PDF_MARGIN + 385, y, size: 8, font, color: muted });
+      y -= 12;
+    }
+    y -= 8;
+    page.drawText("Summary", { x: PDF_MARGIN, y, size: 9, font, color: dark });
+    y -= 18;
+
+    const summaryHeaders = ["Metric", "Amount Minor", "Currency", "Scale", "Amount Display"] as const;
+    const summaryWidths = [220, 140, 100, 70, 239] as const;
+    let x = PDF_MARGIN;
+    summaryHeaders.forEach((header, index) => {
+      drawWrappedCell(page, header, x, y, summaryWidths[index]!, font, 7, dark);
+      x += summaryWidths[index]!;
+    });
+    y -= 20;
+    const summaryEntries = Object.entries(request.envelope.summary as Record<string, unknown>)
+      .sort(([left], [right]) =>
+      left < right ? -1 : left > right ? 1 : 0);
+    for (const [metric, money] of summaryEntries) {
+      const summaryMoney = money as Money;
+      validateMoney(summaryMoney);
+      const values = [metric, String(summaryMoney.amountMinor), summaryMoney.currency, String(summaryMoney.scale), exactMoneyDisplay(summaryMoney)];
+      const heights = values.map((value, index) =>
+        wrapPdfText(value, summaryWidths[index]! - 8, font, 7).length * 10 + 8);
+      const rowHeight = Math.max(20, ...heights);
+      if (y - rowHeight < PDF_FOOTER_Y + 28) {
+        current = addPage();
+        page = current.page;
+        y = current.y;
+        x = PDF_MARGIN;
+        summaryHeaders.forEach((header, index) => {
+          drawWrappedCell(page, header, x, y, summaryWidths[index]!, font, 7, dark);
+          x += summaryWidths[index]!;
+        });
+        y -= 20;
+      }
+      x = PDF_MARGIN;
+      values.forEach((value, index) => {
+        drawWrappedCell(page, value, x, y, summaryWidths[index]!, font, 7, dark);
+        x += summaryWidths[index]!;
+      });
+      y -= rowHeight;
+    }
+
+    y -= 12;
+    page.drawText("Data", { x: PDF_MARGIN, y, size: 9, font, color: dark });
+    y -= 18;
+    const drawDataHeader = (targetPage: PDFPage, top: number): void => {
+      let headerX = PDF_MARGIN;
+      PDF_DATA_HEADERS.forEach((header, index) => {
+        drawWrappedCell(targetPage, header, headerX, top, PDF_DATA_WIDTHS[index]!, font, 7, dark);
+        headerX += PDF_DATA_WIDTHS[index]!;
+      });
+    };
+    drawDataHeader(page, y);
+    y -= 24;
+
+    const flatRows = flattenReportRows(request.envelope);
+    if (flatRows.length === 0 || request.envelope.empty) {
+      page.drawText("No report data for the selected filters.", {
+        x: PDF_MARGIN,
+        y,
+        size: 9,
+        font,
+        color: dark,
+      });
+    } else {
+      for (const row of flatRows) {
+        const values = [
+          row.label,
+          row.key,
+          row.original ? String(row.original.amountMinor) : "",
+          row.original?.currency ?? "",
+          row.original ? String(row.original.scale) : "",
+          String(row.converted.amountMinor),
+          row.converted.currency,
+          String(row.converted.scale),
+          row.sourceEntryIds.join("|"),
+        ];
+        const rowHeight = Math.max(20, ...values.map((value, index) =>
+          wrapPdfText(value, PDF_DATA_WIDTHS[index]! - 8, font, 7).length * 10 + 8));
+        if (y - rowHeight < PDF_FOOTER_Y + 28) {
+          current = addPage();
+          page = current.page;
+          y = current.y - 4;
+          y -= 18;
+          drawDataHeader(page, y);
+          y -= 24;
+        }
+        let rowX = PDF_MARGIN;
+        values.forEach((value, index) => {
+          drawWrappedCell(page, value, rowX, y, PDF_DATA_WIDTHS[index]!, font, 7, dark);
+          rowX += PDF_DATA_WIDTHS[index]!;
+        });
+        y -= rowHeight;
+      }
+    }
+
+    const pageCount = pages.length;
+    pages.forEach((targetPage, index) => {
+      const footer = `Expense Tracker  |  Generated ${request.envelope.generatedAt}  |  Page ${index + 1} of ${pageCount}`;
+      targetPage.drawText(footer, {
+        x: PDF_MARGIN,
+        y: PDF_FOOTER_Y,
+        size: 7,
+        font,
+        color: muted,
+      });
+    });
+    const bytes = await document.save({ useObjectStreams: true });
+    const output = new Uint8Array(bytes);
+    assertOutputSize(output);
+    return output;
+  } catch (cause) {
+    if (cause instanceof ExportError) throw cause;
+    throw new ExportError("EXPORT_SERIALIZATION_FAILED", "Could not create the PDF report.");
+  }
+}
+
+export function createReportExportRequest(
+  envelope: ExecutableReportEnvelope,
+  format: ReportExportFormat,
+  fontBytes?: Uint8Array,
+): ReportExportRequest {
+  return { envelope, format, ...(fontBytes ? { fontBytes } : {}) };
+}
+
+export async function exportReportEnvelope(request: ReportExportRequest): Promise<ReportExportResult> {
+  validateReportEnvelope(request.envelope);
+  if (request.format === "xlsx") {
+    const bytes = buildXlsxReport(request.envelope);
+    return {
+      bytes,
+      fileName: buildReportFileName(request.envelope, "xlsx"),
+      mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      uti: "com.microsoft.Excel.xlsx",
+      formatVersion: REPORT_EXPORT_FORMAT_VERSION,
+    };
+  }
+  if (request.format === "pdf") {
+    if (!(request.fontBytes instanceof Uint8Array) || request.fontBytes.byteLength === 0) {
+      throw new ExportError("EXPORT_FONT_MISSING", "PDF font bytes are missing.");
+    }
+    const bytes = await buildPdfReport({ envelope: request.envelope, fontBytes: request.fontBytes });
+    return {
+      bytes,
+      fileName: buildReportFileName(request.envelope, "pdf"),
+      mimeType: "application/pdf",
+      uti: "com.adobe.pdf",
+      formatVersion: REPORT_EXPORT_FORMAT_VERSION,
+    };
+  }
+  throw new ExportError("EXPORT_INVALID_REPORT", "Report export format is invalid.");
+}
+
+export const createReportExport = exportReportEnvelope;
 

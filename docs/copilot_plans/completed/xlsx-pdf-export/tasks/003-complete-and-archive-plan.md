@@ -1,6 +1,6 @@
 # Complete and archive plan
 
-**Status:** pending
+**Status:** done
 **Plan:** [XLSX and PDF export](../plan.md)
 
 ## Goal and scope

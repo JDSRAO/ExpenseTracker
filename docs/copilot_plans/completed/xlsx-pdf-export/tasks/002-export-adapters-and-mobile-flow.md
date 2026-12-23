@@ -1,6 +1,6 @@
 # Export adapters and mobile flow
 
-**Status:** pending
+**Status:** done
 
 **Plan:** [XLSX and PDF export](../plan.md)
 

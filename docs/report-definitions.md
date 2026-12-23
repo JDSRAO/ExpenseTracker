@@ -31,4 +31,24 @@ The Reports screen exposes date, account, category, payment-mode, and report-kin
 dashboard and report screen consume the same reporting service and do not calculate money in mobile
 code.
 
-CSV is implemented in the MVP. XLSX and PDF builders consume the same report contract in Phase 2.
+CSV, XLSX, and PDF export are implemented in the MVP. All builders consume the same report contract.
+The approved workbook, PDF, money, filter, limit, platform, and failure contracts are in
+[XLSX and PDF export formats](export-formats.md).
+
+## Report export guide
+
+- Open **Reports**, choose a report kind and filters, then use **Export XLSX** or **Export PDF**.
+  Exports are available only on Android and iOS.
+- XLSX preserves report metadata, exact minor-unit values, currency/scale columns, and exact
+  decimal display text. PDF uses an embedded Unicode font and a fixed A4 landscape layout.
+- Empty reports are exported explicitly as `No report data for the selected filters.`; they do not
+  add invented zero rows or totals.
+- Refund attribution uses the report's **Original date** or **Refund date** selection. This choice
+  is included in report metadata and export metadata.
+- Exported files are written to temporary app cache storage and opened in the native share sheet.
+  Cancelling sharing does not mark the export as successful. It does not upload report data.
+- Large reports are not sampled or truncated. A narrow-date/filter retry is required when the
+  10,000-row, 50,000-source-ID, 200-character key/label, or 25 MiB limit is exceeded.
+- If export generation, storage, or sharing fails, the screen shows a typed next action:
+  regenerate an invalid report, narrow filters, check storage, retry sharing, or retry after app
+  resources are available.

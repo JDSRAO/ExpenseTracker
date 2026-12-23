@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import * as XLSX from "xlsx";
 import {
   calculateBackupChecksum,
   createImportCommitRequest,
@@ -24,6 +26,12 @@ import {
   suggestCsvImportProfile,
   validateCsvImportProfile,
   csvProfileToImportConfiguration,
+  buildXlsxReport,
+  buildPdfReport,
+  buildReportFileName,
+  exportReportEnvelope,
+  formatReportMoneyDisplay,
+  flattenReportRows,
 } from "./index.js";
 
 describe("CSV import and export", () => {
@@ -236,6 +244,146 @@ describe("CSV import profiles", () => {
       paymentModeId: "mode-1",
     });
     expect(() => csvProfileToImportConfiguration(profile, "")).toThrow(/batchId/);
+  });
+});
+
+describe("report XLSX and PDF exports", () => {
+  const envelope = {
+    parameters: {
+      workspaceId: "workspace-1",
+      kind: "EXPENSES" as const,
+      dateRange: { preset: "CUSTOM" as const, from: "2026-01-01", through: "2026-01-31" },
+      reportingCurrency: "USD",
+      refundPolicy: "ORIGINAL_DATE" as const,
+      accountIds: ["account-2", "account-1"],
+      categoryIds: ["category-1"],
+      paymentModeIds: ["mode-1"],
+      transactionTypes: ["EXPENSE"],
+    },
+    generatedAt: "2026-12-23T10:00:00.000Z",
+    filterSummary: "2026-01-01 through 2026-01-31 · USD",
+    summary: {
+      expenses: { amountMinor: 12345, currency: "USD", scale: 2 },
+      zero: { amountMinor: 0, currency: "USD", scale: 2 },
+    },
+    rows: [
+      {
+        key: "food",
+        label: "Food",
+        amount: {
+          originals: [
+            { amountMinor: 12345, currency: "USD", scale: 2 },
+            { amountMinor: -300, currency: "USD", scale: 2 },
+          ],
+          converted: { amountMinor: 12345, currency: "USD", scale: 2 },
+        },
+        sourceEntryIds: ["entry-2", "entry-1"],
+        childRows: [
+          {
+            key: "coffee",
+            label: "Coffee",
+            amount: {
+              originals: [],
+              converted: { amountMinor: 0, currency: "USD", scale: 2 },
+            },
+            sourceEntryIds: ["entry-3"],
+          },
+        ],
+      },
+    ],
+    empty: false,
+    schemaVersion: 1 as const,
+  };
+
+  it("uses exact minor-unit display without JavaScript floating arithmetic", () => {
+    expect(formatReportMoneyDisplay({ amountMinor: 12345, currency: "USD", scale: 2 })).toBe("123.45");
+    expect(formatReportMoneyDisplay({ amountMinor: -300, currency: "USD", scale: 2 })).toBe("-3.00");
+    expect(formatReportMoneyDisplay({ amountMinor: 12345, currency: "JPY", scale: 0 })).toBe("12345");
+  });
+
+  it("creates a real XLSX workbook with fixed sheets and exact text amount columns", () => {
+    const bytes = buildXlsxReport(envelope);
+    expect(Array.from(bytes.slice(0, 4))).toEqual([0x50, 0x4b, 0x03, 0x04]);
+    const workbook = XLSX.read(bytes, { type: "array" });
+    expect(workbook.SheetNames).toEqual(["Metadata", "Summary", "Data"]);
+    const metadata = XLSX.utils.sheet_to_json(workbook.Sheets.Metadata!, { header: 1 }) as string[][];
+    expect(metadata[1]).toEqual(["Export Format Version", "1"]);
+    expect(metadata[4]).toEqual(["Workspace ID", "workspace-1"]);
+    expect(metadata[11]).toEqual(["Refund Policy", "ORIGINAL_DATE"]);
+    expect(metadata[15]).toEqual(["Flattened Data Row Count", "3"]);
+    const data = XLSX.utils.sheet_to_json(workbook.Sheets.Data!, { header: 1 }) as string[][];
+    expect(data[0]).toContain("Original Amount Display");
+    expect(data[1]?.slice(4, 8)).toEqual(["12345", "USD", "2", "123.45"]);
+    expect(data[2]?.slice(4, 8)).toEqual(["-300", "USD", "2", "-3.00"]);
+    expect(data[3]?.slice(0, 4)).toEqual(["CHILD", "coffee", "Coffee", "1"]);
+    expect(buildReportFileName(envelope, "xlsx")).toBe("Expenses-2026-01-01-2026-01-31.xlsx");
+  });
+
+  it("creates a PDF with the PDF signature and explicit empty-state support", async () => {
+    const fontBytes = readFileSync(new URL("../../../apps/mobile/assets/fonts/NotoSans-Regular.ttf", import.meta.url));
+    const pdf = await buildPdfReport({ envelope, fontBytes: new Uint8Array(fontBytes) });
+    expect(Array.from(pdf.slice(0, 4))).toEqual([0x25, 0x50, 0x44, 0x46]);
+    const emptyPdf = await buildPdfReport({
+      envelope: { ...envelope, empty: true, rows: [] },
+      fontBytes: new Uint8Array(fontBytes),
+    });
+    expect(emptyPdf.byteLength).toBeGreaterThan(200);
+  });
+
+  it("exports empty and flat rows deterministically", () => {
+    const rows = flattenReportRows(envelope);
+    expect(rows).toHaveLength(3);
+    expect(rows.map((row) => row.rowType)).toEqual(["ROW", "ROW", "CHILD"]);
+    expect(flattenReportRows({ ...envelope, empty: true, rows: [] })).toEqual([]);
+  });
+
+  it("rejects unsafe and oversized report inputs with stable typed errors", () => {
+    expect(() => buildXlsxReport({
+      ...envelope,
+      parameters: { ...envelope.parameters, reportingCurrency: "NOPE" },
+    })).toThrow(expect.objectContaining({ code: "EXPORT_INVALID_REPORT" }));
+    expect(() => buildXlsxReport({
+      ...envelope,
+      rows: Array.from({ length: 10_001 }, (_, index) => ({
+        key: `row-${index}`,
+        label: `Row ${index}`,
+        amount: {
+          originals: [],
+          converted: { amountMinor: 0, currency: "USD", scale: 2 },
+        },
+        sourceEntryIds: [],
+      })),
+    })).toThrow(expect.objectContaining({
+      code: "EXPORT_LIMIT_EXCEEDED",
+      limitName: "MAX_FLATTENED_DATA_ROWS",
+      observedCount: 10001,
+    }));
+  });
+
+  it("requires PDF font bytes and returns stable export metadata", async () => {
+    await expect(exportReportEnvelope({ envelope, format: "pdf" })).rejects.toMatchObject({
+      code: "EXPORT_FONT_MISSING",
+    });
+    const fontBytes = readFileSync(new URL("../../../apps/mobile/assets/fonts/NotoSans-Regular.ttf", import.meta.url));
+    await expect(exportReportEnvelope({
+      envelope,
+      format: "xlsx",
+    })).resolves.toMatchObject({
+      fileName: "Expenses-2026-01-01-2026-01-31.xlsx",
+      mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      uti: "com.microsoft.Excel.xlsx",
+      formatVersion: 1,
+    });
+    await expect(exportReportEnvelope({
+      envelope,
+      format: "pdf",
+      fontBytes: new Uint8Array(fontBytes),
+    })).resolves.toMatchObject({
+      fileName: "Expenses-2026-01-01-2026-01-31.pdf",
+      mimeType: "application/pdf",
+      uti: "com.adobe.pdf",
+      formatVersion: 1,
+    });
   });
 });
 

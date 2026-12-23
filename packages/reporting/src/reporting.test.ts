@@ -146,6 +146,7 @@ const parameters = {
   kind: "CASH_FLOW" as const,
   dateRange: { preset: "ALL_TIME" as const },
   reportingCurrency: "USD",
+  refundPolicy: "ORIGINAL_DATE" as const,
 };
 const input: ReportingInput = {
   entries: [expense, income],
@@ -209,6 +210,7 @@ describe("ledger-derived reporting", () => {
     expect(februaryOriginalDate.summary["expenses"]).toEqual(usd(0));
     const refundDate = generateExpenseReport({
       ...parameters,
+      refundPolicy: "REFUND_DATE",
       dateRange: { preset: "CUSTOM", from: "2026-02-01", through: "2026-02-28" },
     }, {
       ...inputWithRefund,

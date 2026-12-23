@@ -87,26 +87,33 @@ function dateBounds(range: DateRange): { from?: string; through?: string } {
   return { from: range.from, through: range.through };
 }
 
-function effectiveRefundDate(entry: JournalEntry, input: ReportingInput): string {
+function effectiveRefundDate(
+  entry: JournalEntry,
+  input: ReportingInput,
+  refundPolicy: "ORIGINAL_DATE" | "REFUND_DATE",
+): string {
   const relations = input.refundRelations?.filter((relation) =>
     relation.refundTransactionId === entry.transactionId,
   ) ?? [];
-  if (relations.length > 0) {
-    if (relations.every((relation) => relation.refundPolicy === "ORIGINAL_DATE")) {
-      const originalId = relations[0]?.originalTransactionId;
-      const originalDate = input.transactions?.find((transaction) => transaction.id === originalId)?.financialDate;
-      if (originalDate !== undefined) return originalDate;
-    }
-    return entry.financialDate;
+  if (refundPolicy === "ORIGINAL_DATE" && relations.length > 0) {
+    const originalId = relations[0]?.originalTransactionId;
+    const originalDate = input.transactions?.find((transaction) => transaction.id === originalId)?.financialDate;
+    if (originalDate !== undefined) return originalDate;
   }
-  return input.refundOriginalDates?.get(entry.transactionId) ?? entry.financialDate;
+  if (refundPolicy === "ORIGINAL_DATE") {
+    return input.refundOriginalDates?.get(entry.transactionId) ?? entry.financialDate;
+  }
+  return entry.financialDate;
 }
 
-function originalRefundDates(input: ReportingInput): ReadonlyMap<string, string> {
+function originalRefundDates(
+  input: ReportingInput,
+  refundPolicy: "ORIGINAL_DATE" | "REFUND_DATE",
+): ReadonlyMap<string, string> {
   const dates = new Map(input.refundOriginalDates ?? []);
+  if (refundPolicy === "REFUND_DATE") return dates;
   const transactions = new Map(input.transactions?.map((transaction) => [transaction.id, transaction]) ?? []);
   for (const relation of input.refundRelations ?? []) {
-    if (relation.refundPolicy !== "ORIGINAL_DATE") continue;
     const original = transactions.get(relation.originalTransactionId);
     if (original !== undefined) dates.set(relation.refundTransactionId, original.financialDate);
   }
@@ -132,7 +139,7 @@ function applicableEntries(
     if (entry.workspaceId !== parameters.workspaceId) return false;
     if (entry.reportingCurrency !== parameters.reportingCurrency) return false;
     const effectiveDate = attributeRefundDates && entry.kind === "REFUND"
-      ? effectiveRefundDate(entry, input)
+      ? effectiveRefundDate(entry, input, parameters.refundPolicy)
       : entry.financialDate;
     if (bounds.from !== undefined && effectiveDate < bounds.from) return false;
     if (bounds.through !== undefined && effectiveDate > bounds.through) return false;
@@ -250,7 +257,7 @@ function classificationMovements(
         ? (normalSide === 1 ? -1 : 1)
         : normalSide;
       const financialDate = attributeRefundDates && entry.kind === "REFUND"
-        ? effectiveRefundDate(entry, input)
+        ? effectiveRefundDate(entry, input, parameters.refundPolicy)
         : entry.financialDate;
       const movementKey = key === "month"
         ? financialDate.slice(0, 7)
@@ -548,7 +555,7 @@ export function generateBudgetActualReport(
       budget,
       workspaceAccounts(parameters, input),
       applicableEntries(parameters, input),
-      { refundOriginalDates: originalRefundDates(input) },
+      { refundOriginalDates: originalRefundDates(input, parameters.refundPolicy) },
     );
     return {
       key: budget.id,

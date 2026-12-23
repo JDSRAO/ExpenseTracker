@@ -24,6 +24,7 @@ export interface ReportParameters {
   readonly kind: ReportKind;
   readonly dateRange: DateRange;
   readonly reportingCurrency: string;
+  readonly refundPolicy: "ORIGINAL_DATE" | "REFUND_DATE";
   readonly accountIds?: readonly string[];
   readonly categoryIds?: readonly string[];
   readonly paymentModeIds?: readonly string[];
