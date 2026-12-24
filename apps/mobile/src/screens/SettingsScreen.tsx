@@ -650,21 +650,6 @@ export function SettingsScreen(): React.JSX.Element {
             local Expense Tracker SQLite database. Core workflows do not require
             network access.
           </AppText>
-          <Button
-            label="Manage categories"
-            variant="secondary"
-            onPress={() => navigation.navigate("Categories")}
-          />
-          <Button
-            label="Manage payment modes"
-            variant="secondary"
-            onPress={() => navigation.navigate("PaymentModes")}
-          />
-          <Button
-            label="Manage recurring transactions"
-            variant="secondary"
-            onPress={() => navigation.navigate("RecurringTransactions")}
-          />
           <AppText variant="heading">Synchronization</AppText>
           <AppText>
             The MVP is local-only. Cloud sync, sign-in, and shared workspaces

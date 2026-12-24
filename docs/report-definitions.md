@@ -27,11 +27,28 @@ date range, reporting currency, account IDs, category IDs, payment-mode IDs, and
 when applicable. Results expose their effective parameters, generation timestamp, filter summary,
 original and converted amounts, source entry IDs, and an explicit empty flag.
 
-The Reports screen leads with quick categories for cash flow, category spending, account balances,
-card outstanding, net worth, and monthly comparison. It also keeps less common report kinds in a
-More reports section. Date, account, category, payment-mode, and refund-policy filters are staged
-in an explicit filter sheet and applied together. The Overview and Reports screens consume the same
-reporting service and do not calculate money in mobile code.
+## Presentation contracts
+
+The core report-chart set is fixed to **Cash flow**, **Category**, and **Budget vs. actual**. These
+chart kinds use `@expense/reporting` output only: serializable parameters, exact rows, summary
+values, generation timestamp, filter summary, and empty state. Mobile presentation must not derive
+money, currency conversion, account classification, or budget values.
+
+All later chart kinds remain existing `ReportKind` values. The chart input contract is reusable by
+future export and presentation adapters, and switching workspaces resets staged/applied report
+filters to the default period and refreshes report data for the active workspace.
+
+The shared UI package provides a chart summary contract, SVG bar-chart foundation, exact-value
+table fallback, currency context, signed-value cues, and readable loading/empty/requires-data/error
+descriptions. Report values and currency text come from the reporting service and existing money
+formatting adapters; React Native does not derive money, exchange rates, account classifications,
+or budget values.
+
+The Reports screen leads with quick categories for cash flow, category spending, budget vs. actual,
+account balances, and card outstanding. It also keeps less common report kinds in a More reports
+section. Date, account, category, payment-mode, and refund-policy filters are staged in an explicit
+filter sheet and applied together. The Overview and Reports screens consume the same reporting
+service and do not calculate money in mobile code.
 
 CSV, XLSX, and PDF export are implemented in the MVP. All builders consume the same report contract.
 The approved workbook, PDF, money, filter, limit, platform, and failure contracts are in

@@ -1,6 +1,6 @@
 # 007 - Complete verification and archive
 
-**Status:** pending
+**Status:** done
 
 ## Goal
 
@@ -46,3 +46,37 @@ Do not mark the plan complete or move the folder if any required task is incompl
 - Plan and task statuses are consistent.
 - The plan folder is under `docs/copilot_plans/completed/navigation-workspace-reports/`.
 - Plan/task links resolve after the move.
+
+## Final verification audit
+
+**Status:** done
+
+Predecessor audit:
+
+- [001 - Define navigation and report contracts](001-navigation-report-contracts.md): done.
+- [002 - Add workspace settings](002-workspace-settings.md): done.
+- [003 - Refocus account and budget monitoring](003-monitoring-screens.md): done.
+- [004 - Build accessible report presentation](004-accessible-report-presentation.md): done.
+- [005 - Add phased report charts](005-phased-report-charts.md): done.
+- [006 - Add navigation and interaction verification](006-navigation-interaction-tests.md): done.
+
+Required command results:
+
+- `pnpm test:accounting`: pass; ledger 26 tests and database 53 tests passed.
+- `pnpm --filter @expense/reporting test`: pass; 10 tests passed.
+- `pnpm --filter @expense/mobile test`: pass; 34 files and 264 tests passed.
+- `pnpm typecheck`: pass on rerun; 9 package tasks passed.
+- `pnpm lint`: pass; 9 package tasks passed.
+- `pnpm --filter @expense/ui test`: pass as the recorded focused shared-UI verification; 10 tests passed.
+
+Documentation audit:
+
+- README and mobile package README: implementation remains accurate; no change required.
+- Report definitions and export-format guides: chart presentation, exact text fallback, staged filters,
+  and XLSX/PDF behavior are documented; no change required.
+- Architecture and accounting rules: mobile/reporting boundaries and exact-money/immutable-ledger
+  requirements remain unchanged; no change required.
+- Schema and migrations, data dictionary, and accounting rules: no durable schema or migration
+  change exists in tasks 001-006; explicitly unaffected.
+- Roadmap: not edited; task instructions prohibit roadmap status/content edits.
+- No incoming Markdown links to `navigation-workspace-reports` exist outside this folder.

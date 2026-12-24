@@ -33,6 +33,7 @@ import { RecurringTransactionsScreen } from "./screens/RecurringTransactionsScre
 import { AboutScreen } from "./screens/AboutScreen";
 import { AccountEditorScreen } from "./screens/AccountEditorScreen";
 import { BudgetEditorScreen } from "./screens/BudgetEditorScreen";
+import { WorkspaceSettingsScreen } from "./screens/WorkspaceSettingsScreen";
 import { FinanceProvider, useFinance } from "./state/FinanceProvider";
 
 const Tab = createBottomTabNavigator<TabsParamList>();
@@ -296,6 +297,11 @@ export function AppNavigation(): React.JSX.Element {
           name="Settings"
           component={SettingsScreen}
           options={{ title: "Settings" }}
+        />
+        <Stack.Screen
+          name="WorkspaceSettings"
+          component={WorkspaceSettingsScreen}
+          options={{ title: "Workspace settings" }}
         />
         <Stack.Screen
           name="About"

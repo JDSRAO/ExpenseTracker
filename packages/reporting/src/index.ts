@@ -23,6 +23,22 @@ import { assertFinancialDate, currencyScale } from "@expense/validation";
 
 export type { ReportKind, ReportParameters, DateRange } from "@expense/ledger";
 
+export type CoreReportChartKind =
+  | "CASH_FLOW"
+  | "CATEGORY"
+  | "BUDGET_VS_ACTUAL";
+
+export const CORE_REPORT_CHART_KINDS = [
+  "CASH_FLOW",
+  "CATEGORY",
+  "BUDGET_VS_ACTUAL",
+] as const satisfies readonly CoreReportChartKind[];
+
+export type ReportChartInput<TSummary = Record<string, Money>> =
+  ExecutableReportEnvelope<TSummary> & {
+    readonly kind: CoreReportChartKind;
+  };
+
 export interface SerializableReportAmount {
   readonly originals: readonly Money[];
   readonly converted: Money;
@@ -34,6 +50,8 @@ export interface ExecutableReportRow {
   readonly amount: SerializableReportAmount;
   readonly sourceEntryIds: readonly string[];
   readonly childRows?: readonly ExecutableReportRow[];
+  readonly chartRatioBasisPoints?: number;
+  readonly status?: "ON_TRACK" | "WARNING" | "EXCEEDED";
 }
 
 export interface ExecutableReportEnvelope<TSummary = Record<string, Money>> {
@@ -224,6 +242,24 @@ function aggregate(
     }));
 }
 
+function withChartRatios(
+  rows: readonly ExecutableReportRow[],
+): readonly ExecutableReportRow[] {
+  const maximum = rows.reduce((max, row) => {
+    const amount = BigInt(row.amount.converted.amountMinor);
+    const absolute = amount < 0n ? -amount : amount;
+    return absolute > max ? absolute : max;
+  }, 0n);
+  if (maximum === 0n) return rows.map((row) => ({ ...row, chartRatioBasisPoints: 0 }));
+  return rows.map((row) => ({
+    ...row,
+    chartRatioBasisPoints: signedMinor(
+      (BigInt(Math.abs(row.amount.converted.amountMinor)) * 10_000n + maximum / 2n) / maximum,
+      "chart ratio basis points",
+    ),
+  }));
+}
+
 function classificationMovements(
   parameters: ReportParameters,
   input: ReportingInput,
@@ -371,8 +407,8 @@ export function generateCashFlowReport(
     parameters.reportingCurrency,
   );
   const rows = [
-    ...incomeRows,
-    ...expenseRows.map((row) => ({
+    ...withChartRatios(incomeRows),
+    ...withChartRatios(expenseRows).map((row) => ({
       ...row,
       key: `expense:${row.key}`,
     })),
@@ -500,7 +536,7 @@ export function generateCategoryReport(
         parameters.reportingCurrency,
       ),
     },
-    rows,
+    withChartRatios(rows),
   );
 }
 
@@ -560,6 +596,14 @@ export function generateBudgetActualReport(
     return {
       key: budget.id,
       label: budget.name,
+      status: result.exceeded
+        ? "EXCEEDED"
+        : result.warning
+          ? "WARNING"
+          : "ON_TRACK",
+      chartRatioBasisPoints: result.allocatedMinor === 0
+        ? 0
+        : Math.min(10_000, result.utilizationBasisPoints),
       amount: {
         originals: [money(result.actualMinor, result.currency)],
         converted: money(result.actualMinor, result.currency),

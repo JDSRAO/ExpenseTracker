@@ -19,9 +19,13 @@ import type {
 import type { BackupSnapshot, ImportCommitResult } from "@expense/database";
 import type {
   ExecutableReportRow,
+  ReportChartInput,
   ReportKind,
   ReportParameters,
 } from "@expense/reporting";
+
+export type MobileReportChartInput<TSummary = Readonly<Record<string, Money>>> =
+  ReportChartInput<TSummary>;
 
 export type TransactionType =
   | "expense"

@@ -30,3 +30,16 @@ export type {
   SectionHeaderProps,
 } from "./components";
 export { visualRoleDescriptions, visualRoles } from "./visualRoles";
+export {
+  chartSummaryAccessibilityLabel,
+  ReportBarChart,
+  ReportChartFrame,
+  ReportExactTable,
+  reportStatusDescription,
+} from "./reportPresentation";
+export type {
+  ChartSummaryContract,
+  ReportChartItem,
+  ReportExactValueRow,
+  ReportPresentationStatus,
+} from "./reportPresentation";

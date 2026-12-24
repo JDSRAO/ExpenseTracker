@@ -6,8 +6,9 @@ import {
   Field,
   HeroSurface,
   LedgerGroup,
-  LedgerRow,
+  ReportBarChart,
   Row,
+  ReportChartFrame,
   Screen,
   useTheme,
 } from "@expense/ui";
@@ -20,10 +21,10 @@ import { Asset } from "expo-asset";
 import { File, Paths } from "expo-file-system";
 import * as FileSystemLegacy from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Modal, Platform, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import type { ReportKind } from "@expense/reporting";
+import type { ExecutableReportRow, ReportKind } from "@expense/reporting";
 import type { EntryOptions, ReportView } from "../data/types";
 import { formatMoney } from "../data/money";
 import { base64ToBytes } from "../data/mediaBackup";
@@ -56,6 +57,34 @@ export function ReportsScreen(): React.JSX.Element {
     format: ReportExportFormat;
   } | null>(null);
   const exportAttempt = useRef(0);
+  const previousWorkspaceId = useRef(workspaceId);
+  useEffect(() => {
+    if (previousWorkspaceId.current === workspaceId) return;
+    previousWorkspaceId.current = workspaceId;
+    exportAttempt.current += 1;
+    setSelectedKind("CASH_FLOW");
+    setAppliedFilters({
+      date: { preset: "CURRENT_MONTH" },
+      accountIds: [],
+      categoryIds: [],
+      paymentModeIds: [],
+      refundPolicy: "ORIGINAL_DATE",
+    });
+    setDraftFilters({
+      date: { preset: "CURRENT_MONTH" },
+      accountIds: [],
+      categoryIds: [],
+      paymentModeIds: [],
+      refundPolicy: "ORIGINAL_DATE",
+    });
+    setExpanded(null);
+    setAdvancedOpen(false);
+    setFilterSheetOpen(false);
+    setExportPhase("idle");
+    setExportMessage("");
+    setExportError("");
+    setExportRetry(null);
+  }, [workspaceId]);
   const load = useCallback(
     () => {
       const dateRange = appliedFilters.date.preset === "ALL_TIME"
@@ -436,37 +465,70 @@ export function ReportsScreen(): React.JSX.Element {
                 </AppText>
               ) : null}
             </View>
-            {expanded === selectedReport.id ? (
+            {selectedReport.status === "available" &&
+              (selectedReport.kind === "CASH_FLOW" ||
+                selectedReport.kind === "CATEGORY" ||
+                selectedReport.kind === "BUDGET_VS_ACTUAL") &&
+              !selectedReport.empty &&
+              selectedReport.rows.length > 0 ? (() => {
+                const presentation = coreReportPresentation(selectedReport);
+                return (
+                  <View>
+                    <ReportChartFrame
+                      chart={
+                        <ReportBarChart
+                          title={selectedReport.name}
+                          items={presentation.chartItems}
+                        />
+                      }
+                      contract={{
+                        title: selectedReport.name,
+                        currencyLabel: mixedCurrencyLabel(selectedReport),
+                        filterSummary: selectedReport.filterSummary,
+                        status: "ready",
+                        readingLabel: `${selectedReport.name} chart and exact report summary`,
+                        exactRows: presentation.exactRows,
+                      }}
+                    />
+                  </View>
+                );
+              })() : null}
+            {expanded === selectedReport.id &&
+              !(selectedReport.kind === "CASH_FLOW" ||
+                selectedReport.kind === "CATEGORY" ||
+                selectedReport.kind === "BUDGET_VS_ACTUAL") ? (
               <View>
-                {selectedReport.highlights.slice(1).map((highlight) => (
-                  <LedgerRow key={highlight}>
-                    <AppText>{highlight}</AppText>
-                  </LedgerRow>
-                ))}
-                <LedgerRow>
-                  <AppText variant="caption">{selectedReport.filterSummary}</AppText>
-                </LedgerRow>
-                {selectedReport.rows.map((row, index) => (
-                  <LedgerRow key={row.key}>
-                    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: theme.spacing.md }}>
-                      <AppText>{index + 1}. {row.label}</AppText>
-                      <AppText variant="caption">
-                      {formatMoney(
+                <ReportChartFrame
+                  contract={{
+                    title: selectedReport.name,
+                    currencyLabel: mixedCurrencyLabel(selectedReport),
+                    filterSummary: selectedReport.filterSummary,
+                    status: selectedReport.status === "requires-data"
+                      ? "requires-data"
+                      : selectedReport.empty
+                        ? "empty"
+                        : "ready",
+                    readingLabel: `${selectedReport.name} exact report summary`,
+                    exactRows: selectedReport.rows.map((row) => {
+                      const exactText = formatMoney(
                         row.amount.converted.amountMinor,
                         row.amount.converted.currency,
                         row.amount.converted.scale,
-                      )}
-                      </AppText>
-                    </View>
-                  </LedgerRow>
-                ))}
-                {selectedReport.empty ? (
-                  <LedgerRow>
-                    <AppText variant="caption" color={theme.colors.muted}>
-                    No posted data matches these report filters.
-                    </AppText>
-                  </LedgerRow>
-                ) : null}
+                      );
+                      const sign = row.amount.converted.amountMinor < 0
+                        ? "Negative"
+                        : row.amount.converted.amountMinor > 0
+                          ? "Positive"
+                          : "Zero";
+                      return {
+                        label: row.label,
+                        exactText,
+                        cue: `${sign} signed value`,
+                        accessibilityLabel: `${row.label}: ${exactText}, ${sign} signed value`,
+                      };
+                    }),
+                  }}
+                />
               </View>
             ) : null}
           </Card>
@@ -638,6 +700,7 @@ type AppliedReportFilters = {
 const QUICK_REPORT_OPTIONS: readonly { kind: ReportKind; label: string }[] = [
   { kind: "CASH_FLOW", label: "Cash flow" },
   { kind: "CATEGORY", label: "Category spending" },
+  { kind: "BUDGET_VS_ACTUAL", label: "Budget vs actual" },
   { kind: "ACCOUNT_BALANCE", label: "Account balances" },
   { kind: "CREDIT_CARD_OUTSTANDING", label: "Card outstanding" },
 ];
@@ -649,12 +712,151 @@ const MORE_REPORT_OPTIONS: readonly { kind: ReportKind; label: string }[] = [
   { kind: "YEARLY_COMPARISON", label: "Yearly comparison" },
   { kind: "ACCOUNT_ACTIVITY", label: "Account activity" },
   { kind: "PAYMENT_MODE", label: "Payment modes" },
-  { kind: "BUDGET_VS_ACTUAL", label: "Budget vs actual" },
   { kind: "NET_WORTH", label: "Net worth" },
   { kind: "CURRENCY_EXPOSURE", label: "Currency exposure" },
 ];
 
 const REPORT_OPTIONS = [...QUICK_REPORT_OPTIONS, ...MORE_REPORT_OPTIONS];
+
+function statusText(status: ExecutableReportRow["status"]): string {
+  if (status === "EXCEEDED") return "Exceeded";
+  if (status === "WARNING") return "Warning";
+  if (status === "ON_TRACK") return "On track";
+  return "";
+}
+
+function mixedCurrencyLabel(report: ReportView): string {
+  const reportingCurrency = report.parameters.reportingCurrency;
+  const currencies = new Set(
+    report.rows.flatMap((row) =>
+      row.amount.originals.map((amount) => amount.currency),
+    ),
+  );
+  currencies.delete(reportingCurrency);
+  if (currencies.size === 0) return reportingCurrency;
+  return `${reportingCurrency} · Mixed original currencies: ${reportingCurrency}, ${[...currencies].sort().join(", ")}`;
+}
+
+function coreReportPresentation(report: ReportView): {
+  readonly exactRows: readonly {
+    readonly label: string;
+    readonly exactText: string;
+    readonly cue?: string;
+  }[];
+  readonly chartItems: readonly {
+    readonly label: string;
+    readonly exactText: string;
+    readonly ratio: number;
+    readonly cue: string;
+  }[];
+} {
+  if (report.kind === "CASH_FLOW") {
+    const exactRows = (["income", "expenses", "netCashFlow"] as const)
+      .flatMap((key) => {
+        const amount = report.summary[key];
+        return amount
+          ? [{
+              label: key === "netCashFlow" ? "Net" : key === "income" ? "Income" : "Expenses",
+              exactText: formatMoney(amount.amountMinor, amount.currency, amount.scale),
+              cue: amount.amountMinor < 0
+                ? "Negative signed value"
+                : amount.amountMinor > 0
+                  ? "Positive signed value"
+                  : "Zero signed value",
+            }]
+          : [];
+      });
+    if (exactRows.length === 0) {
+      const fallbackRows = report.rows.map((row) => {
+        const amount = row.amount.converted;
+        const exactText = formatMoney(amount.amountMinor, amount.currency, amount.scale);
+        const cue = amount.amountMinor < 0
+          ? "Negative signed value"
+          : amount.amountMinor > 0
+            ? "Positive signed value"
+            : "Zero signed value";
+        return { label: row.label, exactText, cue };
+      });
+      return {
+        exactRows: fallbackRows,
+        chartItems: fallbackRows.map((row) => ({
+          label: row.label,
+          exactText: row.exactText,
+          ratio: 1,
+          cue: row.cue,
+        })),
+      };
+    }
+    const chartItems = exactRows.map((row) => ({
+      label: row.label,
+      exactText: row.exactText,
+      ratio: 1,
+      cue: row.cue ?? "",
+    }));
+    return { exactRows, chartItems };
+  }
+  if (report.kind === "CATEGORY") {
+    const exactRows = report.rows.map((row) => {
+      const amount = row.amount.converted;
+      const exactText = formatMoney(amount.amountMinor, amount.currency, amount.scale);
+      const cue = amount.amountMinor < 0
+        ? "Negative signed value"
+        : amount.amountMinor > 0
+          ? "Positive signed value"
+          : "Zero signed value";
+      return { label: row.label, exactText, cue };
+    });
+    const chartItems = report.rows.map((row) => {
+      const amount = row.amount.converted;
+      const exactText = formatMoney(amount.amountMinor, amount.currency, amount.scale);
+      const cue = amount.amountMinor < 0
+        ? "Negative signed value"
+        : amount.amountMinor > 0
+          ? "Positive signed value"
+          : "Zero signed value";
+      return {
+        label: row.label,
+        exactText,
+        ratio: (row.chartRatioBasisPoints ?? 0) / 10_000,
+        cue,
+      };
+    });
+    return { exactRows, chartItems };
+  }
+  const exactRows = report.rows.flatMap((row) => {
+    const actual = row.amount.converted;
+    const allocated = row.childRows?.find((child) => child.key.endsWith(":allocated"))?.amount.converted;
+    const remaining = row.childRows?.find((child) => child.key.endsWith(":remaining"))?.amount.converted;
+    const state = statusText(row.status);
+    const rows: { label: string; exactText: string; cue: string }[] = [{
+      label: `${row.label} · Actual`,
+      exactText: formatMoney(actual.amountMinor, actual.currency, actual.scale),
+      cue: state,
+    }];
+    if (allocated) rows.push({
+      label: `${row.label} · Allocated`,
+      exactText: formatMoney(allocated.amountMinor, allocated.currency, allocated.scale),
+      cue: state,
+    });
+    if (remaining) rows.push({
+      label: `${row.label} · Remaining`,
+      exactText: formatMoney(remaining.amountMinor, remaining.currency, remaining.scale),
+      cue: state,
+    });
+    return rows;
+  });
+  const chartItems = report.rows.map((row) => {
+    const amount = row.amount.converted;
+    const exactText = formatMoney(amount.amountMinor, amount.currency, amount.scale);
+    return {
+      label: row.label,
+      exactText,
+      ratio: (row.chartRatioBasisPoints ?? 0) / 10_000,
+      cue: statusText(row.status),
+    };
+  });
+  return { exactRows, chartItems };
+}
 
 function toggleFilterValue(values: readonly string[], value: string): string[] {
   return values.includes(value)

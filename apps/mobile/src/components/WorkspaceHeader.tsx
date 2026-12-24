@@ -133,6 +133,15 @@ export function WorkspaceHeader({
             />
           </Row>
           <Button
+            label="Workspace settings"
+            accessibilityLabel="Open Workspace settings"
+            variant="secondary"
+            onPress={() => {
+              setOpen(false);
+              navigation.navigate("WorkspaceSettings");
+            }}
+          />
+          <Button
             label="Settings"
             accessibilityLabel="Open Settings"
             variant="secondary"

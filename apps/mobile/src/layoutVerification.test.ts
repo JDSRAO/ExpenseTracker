@@ -42,6 +42,14 @@ describe("layout and navigation invariants", () => {
     expect(source).not.toMatch(/<Tab\.Screen\s+name="Settings"/);
   });
 
+  it("defines the workspace settings root-stack contract without changing the five tabs", () => {
+    const types = readFileSync(
+      new URL("./navigation/types.ts", import.meta.url),
+      "utf8",
+    );
+    expect(types).toMatch(/WorkspaceSettings:\s*undefined/);
+  });
+
   it("registers Settings as a root stack route", () => {
     const source = appSource();
     expect(source).toMatch(
@@ -62,6 +70,7 @@ describe("layout and navigation invariants", () => {
     const rootRoutes = [
       "Tabs",
       "Settings",
+      "WorkspaceSettings",
       "FastEntry",
       "TransactionDetail",
       "Categories",
@@ -163,6 +172,16 @@ describe("layout and navigation invariants", () => {
     expect(source).toMatch(
       /<Stack\.Screen\s+name="FastEntry"[\s\S]*?presentation:\s*"modal"/,
     );
+  });
+
+  it("defines the core report choices and workspace reset contract", () => {
+    const reports = screenSource("ReportsScreen.tsx");
+    expect(reports).toMatch(/\{\s*kind:\s*"CASH_FLOW"/);
+    expect(reports).toMatch(/\{\s*kind:\s*"CATEGORY"/);
+    expect(reports).toMatch(/\{\s*kind:\s*"BUDGET_VS_ACTUAL"/);
+    expect(reports).toMatch(/previousWorkspaceId/);
+    expect(reports).toMatch(/setAppliedFilters/);
+    expect(reports).toMatch(/setDraftFilters/);
   });
 
   it("does not introduce financial calculations into Overview or Reports UI", () => {

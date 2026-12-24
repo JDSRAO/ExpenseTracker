@@ -1,6 +1,6 @@
 # 005 - Add phased report charts
 
-**Status:** pending
+**Status:** done
 
 ## Goal
 

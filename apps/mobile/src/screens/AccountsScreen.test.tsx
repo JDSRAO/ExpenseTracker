@@ -140,15 +140,18 @@ vi.mock("@expense/ui", async () => {
     EmptyState: ({
       title,
       description,
+      action,
     }: {
       title: string;
       description: string;
+      action?: React.ReactNode;
     }) =>
       ReactModule.createElement(
         Native.View,
         null,
         ReactModule.createElement(Native.Text, null, title),
         ReactModule.createElement(Native.Text, null, description),
+        action,
       ),
     Field: ({
       label,
@@ -307,6 +310,16 @@ afterEach(() => {
 });
 
 describe("AccountsScreen lifecycle", () => {
+  it("offers management from the empty state", async () => {
+    mocks.repository.accounts.mockResolvedValue([]);
+    await act(async () => {
+      renderer = TestRenderer.create(<AccountsScreen />);
+      await Promise.resolve();
+    });
+    act(() => pressByLabel(renderer!, "Manage accounts"));
+    expect(mocks.navigate).toHaveBeenCalledWith("WorkspaceSettings");
+  });
+
   it("shows primary recovery copy and a retry action when account choices fail", async () => {
     mocks.repository.accounts
       .mockRejectedValueOnce(new Error("SELECT * FROM accounts"))
@@ -328,93 +341,19 @@ describe("AccountsScreen lifecycle", () => {
     expect(text).not.toContain("FROM ");
   });
 
-  it("navigates to the account editor for creation", async () => {
+  it("opens account management without lifecycle setup on the monitoring screen", async () => {
     await act(async () => {
       renderer = TestRenderer.create(<AccountsScreen />);
       await Promise.resolve();
     });
     const root = renderer!;
 
-    act(() => pressByLabel(root, "Add a new account"));
-    expect(mocks.navigate).toHaveBeenCalledWith("AccountEditor", {});
-  });
-
-  it("navigates to the account editor for editing", async () => {
-    await act(async () => {
-      renderer = TestRenderer.create(<AccountsScreen />);
-      await Promise.resolve();
-    });
-    const root = renderer!;
-    act(() => pressByLabel(root, "Edit Everyday account"));
-    expect(mocks.navigate).toHaveBeenCalledWith("AccountEditor", {
-      accountId: "account-1",
-    });
-  });
-
-  it("requires confirmation before archiving an account", async () => {
-    await act(async () => {
-      renderer = TestRenderer.create(<AccountsScreen />);
-      await Promise.resolve();
-    });
-    const root = renderer!;
-    act(() => pressByLabel(root, "Archive Everyday account"));
-    expect(mocks.alert).toHaveBeenCalledOnce();
-    expect(mocks.repository.archiveAccount).not.toHaveBeenCalled();
-
-    const buttons = mocks.alert.mock.calls[0]?.[2] as
-      | readonly { text?: string; onPress?: () => void }[]
-      | undefined;
-    const confirm = buttons?.find((button) => button.text === "Archive account");
-    expect(confirm).toBeDefined();
-    await act(async () => {
-      confirm?.onPress?.();
-      await Promise.resolve();
-    });
-    expect(mocks.repository.archiveAccount).toHaveBeenCalledWith("account-1");
-    expect(mocks.refresh).toHaveBeenCalledOnce();
-  });
-
-  it("confirms opening-balance posting and sends a signed exact amount", async () => {
-    await act(async () => {
-      renderer = TestRenderer.create(<AccountsScreen />);
-      await Promise.resolve();
-    });
-    const root = renderer!;
-    act(() =>
-      pressByLabel(root, "Set or correct opening balance for Everyday account"),
-    );
-    const fields = root.root.findAll(
-      (item) => String(item.type) === "TextInput",
-    );
-    const amount = fields.find(
-      (input) =>
-        input.props.accessibilityLabel === "Opening balance amount in INR",
-    );
-    const date = fields.find(
-      (input) => input.props.accessibilityLabel === "Opening balance date",
-    );
-    if (!amount || !date) throw new Error("Opening-balance fields were not rendered.");
-    act(() => amount.props.onChangeText?.("-125.50"));
-    act(() => date.props.onChangeText?.("2026-03-01"));
-    act(() => pressByLabel(root, "Post opening balance"));
-
-    expect(mocks.repository.setOpeningBalance).not.toHaveBeenCalled();
-    const buttons = mocks.alert.mock.calls[0]?.[2] as
-      | readonly { text?: string; onPress?: () => void }[]
-      | undefined;
-    expect(mocks.alert.mock.calls[0]?.[1]).toContain("reversal and replacement");
-    const confirm = buttons?.find((button) => button.text === "Post balance");
-    await act(async () => {
-      confirm?.onPress?.();
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(mocks.repository.setOpeningBalance).toHaveBeenCalledWith({
-      accountId: "account-1",
-      amountMinor: -12550,
-      financialDate: "2026-03-01",
-    });
-    expect(mocks.refresh).toHaveBeenCalledOnce();
+    act(() => pressByLabel(root, "Manage accounts"));
+    expect(mocks.navigate).toHaveBeenCalledWith("WorkspaceSettings");
+    expect(root.root.findAll((item) =>
+      String(item.type) === "Pressable" &&
+      item.props.accessibilityLabel === "Add a new account"
+    )).toHaveLength(0);
   });
 
   it("shows correction and reversal links in posted account history", async () => {

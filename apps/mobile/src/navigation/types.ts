@@ -11,6 +11,7 @@ export type TabsParamList = {
 
 export type RootStackParamList = {
   Tabs: NavigatorScreenParams<TabsParamList>;
+  WorkspaceSettings: undefined;
   Settings: undefined;
   About: undefined;
   AccountEditor: { accountId?: string };

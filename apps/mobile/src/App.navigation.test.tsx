@@ -230,6 +230,7 @@ vi.mock("./screens/RecurringTransactionsScreen", mockScreenModule("RecurringTran
 vi.mock("./screens/AboutScreen", mockScreenModule("AboutScreen"));
 vi.mock("./screens/AccountEditorScreen", mockScreenModule("AccountEditorScreen"));
 vi.mock("./screens/BudgetEditorScreen", mockScreenModule("BudgetEditorScreen"));
+vi.mock("./screens/WorkspaceSettingsScreen", mockScreenModule("WorkspaceSettingsScreen"));
 
 import {
   AppNavigation,
@@ -339,17 +340,21 @@ describe("bottom navigation behavior", () => {
     ]);
     expect(tabs[0]!.props.accessibilityState.selected).toBe(true);
 
-    await act(async () => {
-      tabs.find((tab) => tab.props.accessibilityLabel === "Accounts")?.props.onPress();
-    });
-
-    const selected = renderer!.root.findAll(
-      (item) => item.props.accessibilityRole === "tab",
-    );
-    expect(
-      selected.find((tab) => tab.props.accessibilityLabel === "Accounts")?.props
-        .accessibilityState.selected,
-    ).toBe(true);
+    for (const label of ["Overview", "Transactions", "Budgets", "Accounts", "Reports"]) {
+      await act(async () => {
+        renderer!.root
+          .findAll((item) => item.props.accessibilityRole === "tab")
+          .find((tab) => tab.props.accessibilityLabel === label)
+          ?.props.onPress();
+      });
+      const selected = renderer!.root.findAll(
+        (item) => item.props.accessibilityRole === "tab",
+      );
+      expect(
+        selected.find((tab) => tab.props.accessibilityLabel === label)?.props
+          .accessibilityState.selected,
+      ).toBe(true);
+    }
   });
 
   it("opens direct root-stack routes and back navigation returns to Tabs", async () => {

@@ -1,6 +1,6 @@
 # Navigation, workspace settings, and report visualization
 
-**Status:** planned
+**Status:** completed
 
 ## Goal
 
@@ -46,7 +46,7 @@ Users can monitor their current finances quickly, manage workspace setup deliber
 
 - [App navigation](../../../../apps/mobile/src/App.tsx) currently owns five bottom tabs.
 - [Navigation types](../../../../apps/mobile/src/navigation/types.ts) define the tab and stack routes.
-- [Workspace header](../../../../apps/mobile/src/components/WorkspaceHeader.tsx) switches workspaces and opens app Settings.
+- [Workspace header](../../../../apps/mobile/src/components/WorkspaceHeader.tsx) switches workspaces and provides separate Workspace settings and app Settings entry points.
 - [Accounts screen](../../../../apps/mobile/src/screens/AccountsScreen.tsx) combines ledger-derived account monitoring with add/edit/archival actions.
 - [Budgets screen](../../../../apps/mobile/src/screens/BudgetsScreen.tsx) combines period monitoring with add/edit/archival actions.
 - [Settings screen](../../../../apps/mobile/src/screens/SettingsScreen.tsx) contains app preferences and some financial setup entry points.

@@ -3,7 +3,6 @@ import {
   Button,
   Card,
   EmptyState,
-  Field,
   LedgerGroup,
   LedgerRow,
   Screen,
@@ -14,12 +13,11 @@ import type { CompositeNavigationProp } from "@react-navigation/native";
 import type { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useCallback, useState } from "react";
-import { ActivityIndicator, Alert, ScrollView, View } from "react-native";
+import { ActivityIndicator, ScrollView, View } from "react-native";
 import { WorkspaceHeader } from "../components/WorkspaceHeader";
 import {
   ACCOUNT_TYPE_OPTIONS,
   accountTypeLabel,
-  validateOpeningBalance,
 } from "../data/accounts";
 import type {
   AccountActivityView,
@@ -110,24 +108,10 @@ export function AccountsScreen(): React.JSX.Element {
         NativeStackNavigationProp<RootStackParamList>
       >
     >();
-  const { repository, workspaceId, refreshToken, refresh } =
+  const { repository, workspaceId, refreshToken } =
     useFinance();
   const { theme } = useTheme();
   const [selected, setSelected] = useState<string | null>(null);
-  const [archiveError, setArchiveError] = useState<{
-    accountId: string;
-    message: string;
-  } | null>(null);
-  const [archivingId, setArchivingId] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState("");
-  const [openingAccountId, setOpeningAccountId] = useState<string | null>(null);
-  const [openingAmount, setOpeningAmount] = useState("");
-  const [openingDate, setOpeningDate] = useState(() => {
-    const now = new Date();
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-  });
-  const [openingError, setOpeningError] = useState("");
-  const [openingSaving, setOpeningSaving] = useState(false);
   const [activityAccountId, setActivityAccountId] = useState<string | null>(null);
   const [activity, setActivity] = useState<readonly AccountActivityView[]>([]);
   const [activityLoading, setActivityLoading] = useState(false);
@@ -138,105 +122,6 @@ export function AccountsScreen(): React.JSX.Element {
     [repository, workspaceId],
   );
   const { data, loading, error, recovery, retry } = useRepositoryData(load, refreshToken);
-
-  const archive = async (account: AccountView): Promise<void> => {
-    setArchivingId(account.id);
-    setArchiveError(null);
-    setSuccessMessage("");
-    try {
-      await repository.archiveAccount(account.id);
-      setSuccessMessage(
-        `${account.name} archived. Posted transaction history is unchanged.`,
-      );
-      setSelected(null);
-      refresh();
-    } catch (cause) {
-      setArchiveError({
-        accountId: account.id,
-        message:
-          cause instanceof Error
-            ? cause.message
-            : "The account could not be archived.",
-      });
-    } finally {
-      setArchivingId(null);
-    }
-  };
-
-  const confirmArchive = (account: AccountView): void => {
-    Alert.alert(
-      `Archive ${account.name}?`,
-      "The account will be hidden from new activity. Existing posted transactions and ledger history will remain unchanged.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Archive account",
-          style: "destructive",
-          onPress: () => void archive(account),
-        },
-      ],
-    );
-  };
-
-  const openOpeningBalanceForm = (account: AccountView): void => {
-    setOpeningAccountId((current) =>
-      current === account.id ? null : account.id,
-    );
-    setOpeningAmount("");
-    const now = new Date();
-    setOpeningDate(
-      `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`,
-    );
-    setOpeningError("");
-  };
-
-  const saveOpeningBalance = (account: AccountView): void => {
-    const result = validateOpeningBalance(
-      openingAmount,
-      openingDate,
-      account.currency,
-    );
-    if (!result.valid) {
-      setOpeningError(result.error);
-      return;
-    }
-
-    Alert.alert(
-      "Post opening balance?",
-      "This records the balance against opening equity, not income or expense. If an opening balance already exists, the app will add a reversal and replacement; posted entries are never edited.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Post balance",
-          onPress: () => {
-            setOpeningSaving(true);
-            setOpeningError("");
-            void repository
-              .setOpeningBalance({
-                accountId: account.id,
-                amountMinor: result.value.amountMinor,
-                financialDate: result.value.financialDate,
-              })
-              .then(() => {
-                setOpeningAccountId(null);
-                setSuccessMessage(
-                  "Opening balance saved. Corrections remain in the account history.",
-                );
-                refresh();
-              })
-              .catch((cause: unknown) => {
-                setOpeningError(
-                  cause instanceof Error
-                    ? `${cause.message} You can review the amount and retry.`
-                    : "The opening balance could not be saved. Review the amount and retry.",
-                );
-              })
-              .finally(() => setOpeningSaving(false));
-          },
-        },
-      ],
-    );
-  };
 
   const toggleActivity = async (account: AccountView): Promise<void> => {
     if (activityAccountId === account.id) {
@@ -277,12 +162,6 @@ export function AccountsScreen(): React.JSX.Element {
           or archiving an account never changes posted history.
         </AppText>
 
-        {successMessage ? (
-          <AppText accessibilityRole="alert" color={theme.colors.primary}>
-            {successMessage}
-          </AppText>
-        ) : null}
-
         {error ? (
           <Card>
             <EmptyState
@@ -298,9 +177,9 @@ export function AccountsScreen(): React.JSX.Element {
         ) : null}
 
         <Button
-          label="Add account"
-          accessibilityLabel="Add a new account"
-          onPress={() => navigation.navigate("AccountEditor", {})}
+          label="Manage accounts"
+          accessibilityLabel="Manage accounts"
+          onPress={() => navigation.navigate("WorkspaceSettings")}
         />
 
         {loading ? (
@@ -314,6 +193,13 @@ export function AccountsScreen(): React.JSX.Element {
           <EmptyState
             title="No accounts"
             description="Create an account to organize new activity. Existing transaction history is retained."
+            action={
+              <Button
+                label="Manage accounts"
+                accessibilityLabel="Manage accounts"
+                onPress={() => navigation.navigate("WorkspaceSettings")}
+              />
+            }
           />
         ) : null}
 
@@ -416,18 +302,6 @@ export function AccountsScreen(): React.JSX.Element {
                 ) : null}
               </View>
             ) : null}
-            {archiveError?.accountId === account.id ? (
-              <>
-                <AppText accessibilityRole="alert" color={theme.colors.danger}>
-                  {archiveError.message} You can retry archiving this account.
-                </AppText>
-                <Button
-                  label="Retry archive"
-                  variant="danger"
-                  onPress={() => confirmArchive(account)}
-                />
-              </>
-            ) : null}
             {isManageableAccount(account) ? (
               <View>
                 <LedgerRow
@@ -453,75 +327,6 @@ export function AccountsScreen(): React.JSX.Element {
                     <AppText>View statements and reminders</AppText>
                   </LedgerRow>
                 ) : null}
-                <LedgerRow
-                  onPress={() => openOpeningBalanceForm(account)}
-                  accessibilityLabel={`Set or correct opening balance for ${account.name}`}
-                >
-                  <AppText>
-                    {
-                    openingAccountId === account.id
-                      ? "Hide opening balance form"
-                      : "Set or correct opening balance"
-                    }
-                  </AppText>
-                </LedgerRow>
-                {openingAccountId === account.id ? (
-                  <Card accessibilityLabel={`Opening balance form for ${account.name}`}>
-                    <AppText variant="heading" accessibilityRole="header">
-                      Opening balance
-                    </AppText>
-                    <AppText variant="caption">
-                      Use a negative amount for a balance opposite the account's normal direction.
-                    </AppText>
-                    <Field
-                      label={`Opening balance amount in ${account.currency}`}
-                      value={openingAmount}
-                      onChangeText={setOpeningAmount}
-                      placeholder="125.00 or -125.00"
-                      autoCorrect={false}
-                    />
-                    <Field
-                      label="Opening balance date"
-                      value={openingDate}
-                      onChangeText={setOpeningDate}
-                      placeholder="YYYY-MM-DD"
-                      autoCorrect={false}
-                    />
-                    {openingError ? (
-                      <AppText accessibilityRole="alert" color={theme.colors.danger}>
-                        {openingError}
-                      </AppText>
-                    ) : null}
-                    <Button
-                      label="Post opening balance"
-                      busy={openingSaving}
-                      onPress={() => saveOpeningBalance(account)}
-                    />
-                    <Button
-                      label="Cancel opening balance"
-                      variant="secondary"
-                      disabled={openingSaving}
-                      onPress={() => setOpeningAccountId(null)}
-                    />
-                  </Card>
-                ) : null}
-                <LedgerRow
-                  onPress={() =>
-                    navigation.navigate("AccountEditor", {
-                      accountId: account.id,
-                    })
-                  }
-                  accessibilityLabel={`Edit ${account.name}`}
-                >
-                  <AppText>Edit account</AppText>
-                </LedgerRow>
-                <LedgerRow
-                  onPress={() => confirmArchive(account)}
-                  accessibilityLabel={`Archive ${account.name}`}
-                  style={archivingId === account.id ? { opacity: 0.72 } : undefined}
-                >
-                  <AppText color={theme.colors.danger}>Archive account</AppText>
-                </LedgerRow>
               </View>
             ) : (
               <LedgerRow separator={false}>

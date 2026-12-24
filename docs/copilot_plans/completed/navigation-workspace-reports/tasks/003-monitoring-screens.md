@@ -1,6 +1,6 @@
 # 003 - Refocus account and budget monitoring
 
-**Status:** pending
+**Status:** done
 
 ## Goal
 

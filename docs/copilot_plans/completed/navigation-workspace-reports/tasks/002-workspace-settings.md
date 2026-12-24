@@ -1,6 +1,6 @@
 # 002 - Add workspace settings
 
-**Status:** pending
+**Status:** done
 
 ## Goal
 

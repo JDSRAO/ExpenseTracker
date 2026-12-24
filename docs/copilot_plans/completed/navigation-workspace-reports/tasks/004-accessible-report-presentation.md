@@ -1,6 +1,6 @@
 # 004 - Build accessible report presentation
 
-**Status:** pending
+**Status:** done
 
 ## Goal
 

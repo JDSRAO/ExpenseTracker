@@ -17,6 +17,10 @@ const mocks = vi.hoisted(() => ({
   fileCreate: vi.fn(),
   fileWrite: vi.fn(),
   readFontBase64: vi.fn(),
+  financeState: {
+    workspaceId: "workspace-1",
+    refreshToken: 1,
+  },
 }));
 
 vi.mock("react-native", () => ({
@@ -165,6 +169,53 @@ vi.mock("@expense/ui", async () => {
       ),
     Row: ({ children }: { children?: React.ReactNode }) =>
       ReactModule.createElement(Native.View, null, children),
+    ReportBarChart: ({ title, items }: {
+      title: string;
+      items: readonly { label: string; exactText: string; cue: string }[];
+    }) =>
+      ReactModule.createElement(
+        Native.View,
+        { accessibilityLabel: title },
+        items.map((item) =>
+          ReactModule.createElement(
+            Native.Text,
+            { key: `${item.label}-${item.exactText}` },
+            `${item.label}: ${item.exactText}, ${item.cue}`,
+          ),
+        ),
+      ),
+    ReportChartFrame: ({ contract }: {
+      contract: {
+        title: string;
+        currencyLabel: string;
+        filterSummary: string;
+        status: string;
+        exactRows: readonly {
+          label: string;
+          exactText: string;
+          cue?: string;
+        }[];
+      };
+    }) =>
+      ReactModule.createElement(
+        Native.View,
+        { accessibilityLabel: `${contract.title} exact report summary` },
+        ReactModule.createElement(Native.Text, null, contract.title),
+        ReactModule.createElement(
+          Native.Text,
+          null,
+          `Currency: ${contract.currencyLabel} · ${contract.filterSummary}`,
+        ),
+        contract.status === "ready"
+          ? contract.exactRows.map((row) =>
+              ReactModule.createElement(
+                Native.Text,
+                { key: `${row.label}-${row.exactText}` },
+                `${row.label}: ${row.exactText}${row.cue ? `, ${row.cue}` : ""}`,
+              ),
+            )
+          : null,
+      ),
     Screen: ({ children }: { children?: React.ReactNode }) =>
       ReactModule.createElement(Native.View, null, children),
     useTheme: () => ({
@@ -257,8 +308,8 @@ vi.mock("../state/FinanceProvider", () => ({
     };
     return () => ({
       repository,
-      workspaceId: "workspace-1",
-      refreshToken: 1,
+      workspaceId: mocks.financeState.workspaceId,
+      refreshToken: mocks.financeState.refreshToken,
     });
   })(),
 }));
@@ -278,6 +329,8 @@ function renderedText(root: TestRenderer.ReactTestRenderer): string {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.financeState.workspaceId = "workspace-1";
+  mocks.financeState.refreshToken = 1;
   Object.assign(Platform, { OS: "android" });
   mocks.readFontBase64.mockResolvedValue("");
   mocks.shareAsync.mockResolvedValue(undefined);
@@ -346,6 +399,23 @@ describe("ReportsScreen", () => {
     const text = renderedText(renderer as TestRenderer.ReactTestRenderer);
     expect(text).toContain("Cash flow");
     expect(text).toContain("income: $50.00");
+  });
+
+  it("shows exact currency and signed fallback values when local summary is opened", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<ReportsScreen />);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    const view = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "View local summary")
+      .find((item) => String(item.type) === "Pressable");
+    await act(async () => {
+      view?.props.onPress();
+    });
+    const text = renderedText(renderer as TestRenderer.ReactTestRenderer);
+    expect(text).toContain("Currency: USD");
+    expect(text).toContain("Income: $50.00");
+    expect(text).toContain("Positive signed value");
   });
 
   it("hides export controls when the selected report has no data", async () => {
@@ -605,6 +675,56 @@ describe("ReportsScreen", () => {
     expect(renderedText(renderer as TestRenderer.ReactTestRenderer)).toContain("Food: $12.50");
   });
 
+  it("renders category and budget chart fallbacks from reporting rows", async () => {
+    mocks.reports.mockResolvedValue([
+      {
+        id: "category",
+        kind: "CATEGORY",
+        name: "Category spending",
+        description: "Ledger-derived category spending.",
+        status: "available",
+        highlights: ["Food: $12.50"],
+        parameters: {
+          workspaceId: "workspace-1",
+          kind: "CATEGORY",
+          dateRange: { preset: "ALL_TIME" },
+          reportingCurrency: "USD",
+          refundPolicy: "ORIGINAL_DATE",
+        },
+        generatedAt: "2026-12-23T10:00:00.000Z",
+        filterSummary: "all dates · USD",
+        summary: {},
+        rows: [{
+          key: "food",
+          label: "Food",
+          amount: {
+            originals: [{ amountMinor: 1250, currency: "USD", scale: 2 }],
+            converted: { amountMinor: 1250, currency: "USD", scale: 2 },
+          },
+          sourceEntryIds: ["entry-1"],
+          chartRatioBasisPoints: 10000,
+        }],
+        empty: false,
+        schemaVersion: 1,
+      },
+    ]);
+    await act(async () => {
+      renderer = TestRenderer.create(<ReportsScreen />);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    mocks.reports.mockClear();
+    const control = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Category spending")
+      .find((item) => String(item.type) === "Pressable");
+    await act(async () => {
+      control?.props.onPress();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const text = renderedText(renderer as TestRenderer.ReactTestRenderer);
+    expect(text).toContain("Food: $12.50");
+    expect(text).toContain("Positive signed value");
+  });
+
   it("selects an advanced report from the disclosed More path", async () => {
     await act(async () => {
       renderer = TestRenderer.create(<ReportsScreen />);
@@ -793,6 +913,97 @@ describe("ReportsScreen", () => {
     expect(text).toContain("XLSX and PDF exports are unavailable on web. Use Android or iOS.");
     expect((renderer as TestRenderer.ReactTestRenderer).root
       .findAll((item) => item.props.accessibilityLabel === "Export XLSX")).toHaveLength(0);
+  });
+
+  it("shows an export failure and retries safely", async () => {
+    mocks.exportReportEnvelope
+      .mockRejectedValueOnce(new Error("Could not create export"))
+      .mockResolvedValueOnce({
+        bytes: new Uint8Array([0x50, 0x4b]),
+        fileName: "Expenses-ALL_TIME.xlsx",
+        mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        uti: "com.microsoft.Excel.xlsx",
+        formatVersion: 1,
+      });
+    await act(async () => {
+      renderer = TestRenderer.create(<ReportsScreen />);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const exportButton = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Export XLSX")
+      .find((item) => String(item.type) === "Pressable");
+    await act(async () => {
+      exportButton?.props.onPress();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(renderedText(renderer as TestRenderer.ReactTestRenderer)).toContain("Export failed");
+    expect(mocks.shareAsync).not.toHaveBeenCalled();
+    const retry = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Retry export")
+      .find((item) => String(item.type) === "Pressable");
+    await act(async () => {
+      retry?.props.onPress();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(mocks.exportReportEnvelope).toHaveBeenCalledTimes(2);
+    expect(mocks.shareAsync).toHaveBeenCalledOnce();
+  });
+
+  it("resets stale report and filter state when the workspace switches", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<ReportsScreen />);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const category = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Category spending")
+      .find((item) => String(item.type) === "Pressable");
+    await act(async () => {
+      category?.props.onPress();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const filters = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Filters")
+      .find((item) => String(item.type) === "Pressable");
+    await act(async () => { filters?.props.onPress(); });
+    await act(async () => {
+      (renderer as TestRenderer.ReactTestRenderer).root
+        .findAll((item) => item.props.accessibilityLabel === "All time")
+        .find((item) => String(item.type) === "Pressable")?.props.onPress();
+      (renderer as TestRenderer.ReactTestRenderer).root
+        .findAll((item) => item.props.accessibilityLabel === "Food")
+        .find((item) => String(item.type) === "Pressable")?.props.onPress();
+    });
+    const apply = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Apply filters")
+      .find((item) => String(item.type) === "Pressable");
+    await act(async () => {
+      apply?.props.onPress();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(renderedText(renderer as TestRenderer.ReactTestRenderer)).toContain("1 active filter");
+
+    mocks.reports.mockClear();
+    mocks.financeState.workspaceId = "workspace-2";
+    mocks.financeState.refreshToken = 2;
+    await act(async () => {
+      renderer!.update(<ReportsScreen />);
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+
+    const text = renderedText(renderer as TestRenderer.ReactTestRenderer);
+    expect(text).not.toContain("1 active filter");
+    expect(text).not.toContain("Refunds by refund date");
+    expect(mocks.reports).toHaveBeenCalledWith(
+      "workspace-2",
+      expect.objectContaining({
+        kind: "CASH_FLOW",
+        dateRange: expect.objectContaining({ preset: "CUSTOM" }),
+      }),
+    );
+    const lastCall = mocks.reports.mock.calls.at(-1)?.[1] as { accountIds?: string[]; categoryIds?: string[]; paymentModeIds?: string[] } | undefined;
+    expect(lastCall).not.toHaveProperty("accountIds");
+    expect(lastCall).not.toHaveProperty("categoryIds");
+    expect(lastCall).not.toHaveProperty("paymentModeIds");
   });
 
   it("passes the selected refund policy to report generation", async () => {

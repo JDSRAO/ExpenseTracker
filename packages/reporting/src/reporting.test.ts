@@ -12,6 +12,7 @@ import type {
 } from "@expense/domain";
 import type { JournalEntry } from "@expense/ledger";
 import {
+  CORE_REPORT_CHART_KINDS,
   calculateDebtGoalProgressReadModel,
   calculateSavingsGoalAllocationReadModel,
   generateBudgetActualReport,
@@ -236,6 +237,8 @@ describe("ledger-derived reporting", () => {
       budgets: [budget],
     });
     expect(budgetReport.rows[0]?.amount.converted).toEqual(usd(500));
+    expect(budgetReport.rows[0]?.status).toBe("ON_TRACK");
+    expect(budgetReport.rows[0]?.chartRatioBasisPoints).toBeGreaterThanOrEqual(0);
   });
 
   it("matches split transaction facts with posted category postings", () => {
@@ -437,6 +440,14 @@ describe("ledger-derived reporting", () => {
     );
     expect(regression.netLiabilityChangeMinor).toBeGreaterThan(0);
     expect(regression.targetReached).toBe(false);
+  });
+
+  it("defines the three core chart kinds without changing later ReportKind values", () => {
+    expect(CORE_REPORT_CHART_KINDS).toEqual([
+      "CASH_FLOW",
+      "CATEGORY",
+      "BUDGET_VS_ACTUAL",
+    ]);
   });
 
   it("executes every typed report kind with serializable filter context", () => {

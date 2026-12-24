@@ -497,15 +497,12 @@ describe("Settings daily expense reminder", () => {
 });
 
 describe("Settings backup and restore", () => {
-  it("keeps lower-frequency routes reachable from Settings", async () => {
+  it("keeps app-only routes reachable from Settings", async () => {
     await act(async () => {
       renderer = TestRenderer.create(<SettingsScreen />);
     });
 
     const cases = [
-      ["Manage categories", "Categories"],
-      ["Manage payment modes", "PaymentModes"],
-      ["Manage recurring transactions", "RecurringTransactions"],
       ["Import transactions from CSV", "GuidedCsvImport"],
       ["About Expense Tracker", "About"],
     ] as const;

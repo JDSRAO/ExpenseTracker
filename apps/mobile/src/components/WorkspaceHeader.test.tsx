@@ -111,6 +111,27 @@ afterEach(() => {
 });
 
 describe("WorkspaceHeader Settings entry", () => {
+  it("exposes separate workspace and app settings entries", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<WorkspaceHeader title="Overview" />);
+    });
+    await act(async () => {
+      renderer!.root
+        .findAll((item) => String(item.type) === "Pressable")[0]
+        ?.props.onPress();
+    });
+
+    const workspaceSettings = renderer!.root
+      .findAll((item) => String(item.type) === "Pressable")
+      .find((item) => item.props.accessibilityLabel === "Open Workspace settings");
+    expect(workspaceSettings?.props.accessibilityRole).toBe("button");
+
+    await act(async () => {
+      workspaceSettings?.props.onPress();
+    });
+    expect(mocks.navigate).toHaveBeenCalledWith("WorkspaceSettings");
+  });
+
   it("opens the workspace menu and exposes an accessible Settings entry", async () => {
     await act(async () => {
       renderer = TestRenderer.create(<WorkspaceHeader title="Overview" />);
