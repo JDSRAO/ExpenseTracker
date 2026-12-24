@@ -37,7 +37,6 @@ describe("fast entry validation and error targeting", () => {
 
     expect(Object.keys(result.errors)).toEqual([
       "amount",
-      "merchant",
       "date",
       "category",
       "account",
@@ -58,6 +57,35 @@ describe("fast entry validation and error targeting", () => {
     expect(firstInvalidEntryField(result.errors)).toBe("category");
   });
 
+  it("returns the first hidden or later validation target in visual order", () => {
+    const allocationResult = validateSplitAllocations({
+      amount: "12.34",
+      currency: "INR",
+      scale: 2,
+      categoryType: "expense",
+      categories: [{ id: "food", name: "Food" }],
+      allocations: [
+        { key: "one", categoryId: "food", amount: "12.33" },
+      ],
+    });
+    expect(firstInvalidEntryField(allocationResult.errors)).toBe("allocations");
+
+    const transferResult = validateTransferForm({
+      amount: "12.34",
+      merchant: "",
+      date: "2025-03-08",
+      sourceAccountId: "",
+      destinationAccountId: "",
+      transferRate: "",
+      destinationAmount: "",
+      feeAmount: "",
+      feeExpenseCategoryId: "",
+      accounts: [],
+      expenseCategories: [],
+    });
+    expect(firstInvalidEntryField(transferResult.errors)).toBe("amount");
+  });
+
   it("clears corrected errors when values are validated again", () => {
     const invalid = validateEntryForm({ ...validValues, amount: "" });
     const corrected = validateEntryForm(validValues);
@@ -75,7 +103,7 @@ describe("fast entry validation and error targeting", () => {
       categoryId: "missing",
       categories: [{ id: "salary", name: "Salary" }],
     });
-    expect(firstInvalidEntryField(income.errors)).toBe("merchant");
+    expect(firstInvalidEntryField(income.errors)).toBe("category");
 
     const cardPurchase = validateCardEntryForm({
       direction: "purchase",

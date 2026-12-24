@@ -71,8 +71,9 @@ boundary without claiming network behavior.
 - The app stores exact integer minor units and a rational exchange rate; no JavaScript
   floating-point money is permitted.
 - User edits to posted transactions are represented by reversal and replacement journals.
-- Fast Entry uses capture, details, and review stages while preserving existing exact-money
-  validation, advanced entry variants, repeat drafts, receipts, and safe retry behavior.
+- Fast Entry uses one concise, scrollable entry form with an explicit final review stage while
+  preserving exact-money validation, advanced entry variants, repeat drafts, receipts, and safe retry
+  behavior.
 - Refunds reduce expense in the original transaction period by default; report filters can request
   refund-date attribution.
 - Backups are unencrypted versioned ZIP packages and include database records plus receipt bytes.

@@ -30,11 +30,12 @@ to a compatible backup or app update. Core data screens replace raw SQLite detai
 calm recovery copy, and Fast Entry disables save/continue controls until entry choices
 can be loaded successfully.
 
-Fast entry is a staged workflow. It opens in a concise capture stage for
-transaction type and amount, continues to type-relevant required details and
-clearly optional fields, and ends with a review before posting. Transfer,
-card, split, cross-currency, repeat-draft, and receipt options remain available
-only in the details that apply to the selected transaction type.
+Fast entry is one concise, scrollable form with an explicit final review before
+posting. Expense, Income, Transfer, Card purchase, and Card repayment are available from
+the accessible Transaction type dropdown, which defaults to Expense.
+Required type-specific fields and description/merchant remain visible, while split,
+note, and receipt controls live in More details. Transfer, card, split, cross-currency,
+repeat-draft, and receipt options remain available only for the selected type.
 
 Fast entry parses monetary text directly into safe integer minor units. The
 ledger builder creates the balanced postings, and the transaction plus journal

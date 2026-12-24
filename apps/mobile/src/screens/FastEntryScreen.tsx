@@ -45,7 +45,6 @@ import {
   classifyEntryRepositoryError,
   firstInvalidEntryField,
   canTransitionFastEntryStage,
-  validateEntryCapture,
   validateFastEntryDetails,
   validateEntryForm,
   validateCardEntryForm,
@@ -53,6 +52,8 @@ import {
   type EntryField,
   type EntryFieldErrors,
   validateSplitAllocations,
+  getFastEntryTypeSwitchState,
+  type FastEntryTransactionType,
 } from "./entryFormValidation";
 
 type Props = NativeStackScreenProps<RootStackParamList, "FastEntry">;
@@ -68,9 +69,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const { repository, workspaceId, refresh, workspace } = useFinance();
-  const [type, setType] = useState<
-    "expense" | "income" | "transfer" | "card-purchase" | "card-repayment"
-  >("expense");
+  const [type, setType] = useState<FastEntryTransactionType>("expense");
   const typeRef = useRef(type);
   const [amount, setAmount] = useState("");
   const [merchant, setMerchant] = useState("");
@@ -129,7 +128,9 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
   });
   const repeatDraft = route.params?.repeatDraft;
   const repeatAppliedRef = useRef(false);
-  const [entryStage, setEntryStage] = useState<FastEntryStage>("capture");
+  const [entryStage, setEntryStage] = useState<FastEntryStage>("details");
+  const [moreDetailsOpen, setMoreDetailsOpen] = useState(false);
+  const [typeSwitchNotice, setTypeSwitchNotice] = useState("");
 
   const transitionEntryStage = useCallback(
     (
@@ -163,11 +164,13 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
   const firstInvalidField = firstInvalidEntryField(fieldErrors);
   useEffect(() => {
     if (!firstInvalidField) return;
+    if (firstInvalidField === "merchant" || firstInvalidField === "allocations") {
+      setMoreDetailsOpen(true);
+    }
     if (keyboardVisible) {
       Keyboard.dismiss();
       return;
     }
-
     const anchor = fieldAnchors.current[firstInvalidField];
     const scrollView = scrollRef.current;
     if (!anchor || !scrollView) return;
@@ -619,7 +622,11 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
       expenseCategories,
     });
     setFieldErrors(validation.errors);
-    if (firstInvalidEntryField(validation.errors)) {
+    const firstInvalid = firstInvalidEntryField(validation.errors);
+    if (firstInvalid) {
+      if (firstInvalid === "merchant" || firstInvalid === "allocations") {
+        setMoreDetailsOpen(true);
+      }
       Keyboard.dismiss();
       return false;
     }
@@ -659,7 +666,11 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
       expenseCategories,
     });
     setFieldErrors(detailsValidation.errors);
-    if (firstInvalidEntryField(detailsValidation.errors)) {
+    const firstInvalid = firstInvalidEntryField(detailsValidation.errors);
+    if (firstInvalid) {
+      if (firstInvalid === "merchant" || firstInvalid === "allocations") {
+        setMoreDetailsOpen(true);
+      }
       setEntryStage("details");
       Keyboard.dismiss();
       return;
@@ -885,12 +896,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
   };
 
   const changeType = (
-    nextType:
-      | "expense"
-      | "income"
-      | "transfer"
-      | "card-purchase"
-      | "card-repayment",
+    nextType: FastEntryTransactionType,
   ): void => {
     if (entryStage === "review") {
       transitionEntryStage("details", {
@@ -898,28 +904,59 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
         detailsValid: true,
       });
     }
-    const categories =
-      nextType === "income"
-        ? incomeCategories
-        : nextType === "transfer"
-        ? [] // transfers don't use categories
-        : expenseCategories;
-    typeRef.current = nextType;
-    setType(nextType);
-    setSplitEnabled(false);
-    setAllocations([]);
-    setCategoryId((current) => validCategoryId(current, categories));
-    // When switching away from transfer, reset transfer fields
-    if (nextType !== "transfer") {
-      setTransfer({
-        sourceAccountId: "",
-        destinationAccountId: "",
-        transferRate: "",
-        destinationAmount: "",
-        feeAmount: "",
-        feeExpenseCategoryId: "",
-      });
-    }
+    const switched = getFastEntryTypeSwitchState(
+      typeRef.current,
+      nextType,
+      {
+        categoryId,
+        splitEnabled,
+        allocations,
+        accountId,
+        cardAccountId,
+        paymentModeId,
+        transferSourceAccountId: transfer.sourceAccountId,
+        transferDestinationAccountId: transfer.destinationAccountId,
+        transferRate: transfer.transferRate,
+        destinationAmount: transfer.destinationAmount,
+        feeAmount: transfer.feeAmount,
+        feeExpenseCategoryId: transfer.feeExpenseCategoryId,
+      },
+      {
+        incomeCategoryIds: incomeCategories
+          .filter((category) => category.active !== false)
+          .map((category) => category.id),
+        expenseCategoryIds: expenseCategories
+          .filter((category) => category.active !== false)
+          .map((category) => category.id),
+      },
+    );
+    typeRef.current = switched.type;
+    setType(switched.type);
+    const typeLabel =
+      switched.type === "card-purchase"
+        ? "Card purchase"
+        : switched.type === "card-repayment"
+          ? "Card repayment"
+          : switched.type.charAt(0).toUpperCase() + switched.type.slice(1);
+    setTypeSwitchNotice(
+      switched.cleared.length === 0
+        ? `Selected ${typeLabel}.`
+        : `Selected ${typeLabel}. Cleared incompatible ${switched.cleared.join(", ")} selections.`,
+    );
+    setCategoryId(switched.categoryId);
+    setSplitEnabled(switched.splitEnabled);
+    setAllocations(switched.allocations);
+    setAccountId(switched.accountId);
+    setCardAccountId(switched.cardAccountId);
+    setPaymentModeId(switched.paymentModeId);
+    setTransfer({
+      sourceAccountId: switched.transferSourceAccountId,
+      destinationAccountId: switched.transferDestinationAccountId,
+      transferRate: switched.transferRate,
+      destinationAmount: switched.destinationAmount,
+      feeAmount: switched.feeAmount,
+      feeExpenseCategoryId: switched.feeExpenseCategoryId,
+    });
   };
 
   const openDatePicker = (): void => {
@@ -954,7 +991,11 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
       <ScrollView
         ref={scrollRef}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ padding: theme.spacing.lg, paddingBottom: theme.spacing.xl }}
+        keyboardDismissMode="interactive"
+        contentContainerStyle={{
+          padding: theme.spacing.lg,
+          paddingBottom: Math.max(theme.spacing.xl, insets.bottom + theme.spacing.lg),
+        }}
       >
         <AppText variant="title" accessibilityRole="header">
           Fast transaction entry
@@ -1007,6 +1048,11 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
             ) : null}
           </View>
         ) : null}
+        {typeSwitchNotice ? (
+          <View accessibilityRole="alert" accessibilityLiveRegion="polite">
+            <AppText color={theme.colors.muted}>{typeSwitchNotice}</AppText>
+          </View>
+        ) : null}
         {entryOptionsRecovery ? (
           <View
             accessibilityRole="alert"
@@ -1036,44 +1082,26 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
             )}
           </View>
         ) : null}
-        {entryStage === "capture" ? (
+        {entryStage !== "review" ? (
           <>
-            <AppText variant="heading" accessibilityRole="header">
-              Choose a transaction type
-            </AppText>
-            <Row
-              style={{
-                marginVertical: theme.spacing.md,
-                justifyContent: "flex-start",
-                flexWrap: "wrap",
-              }}
-            >
-              <Choice
-                selected={type === "expense"}
-                label="Expense"
-                onPress={() => changeType("expense")}
+            <View style={{ marginBottom: theme.spacing.md }}>
+              <DropdownField
+                label="Transaction type"
+                options={[
+                  { id: "expense", name: "Expense" },
+                  { id: "income", name: "Income" },
+                  { id: "transfer", name: "Transfer" },
+                  { id: "card-purchase", name: "Card purchase" },
+                  { id: "card-repayment", name: "Card repayment" },
+                ]}
+                selectedId={type}
+                onSelect={(selectedId) =>
+                  changeType(selectedId as FastEntryTransactionType)
+                }
+                disabled={loadingOptions}
+                emptyMessage="Entry choices are loading."
               />
-              <Choice
-                selected={type === "income"}
-                label="Income"
-                onPress={() => changeType("income")}
-              />
-              <Choice
-                selected={type === "transfer"}
-                label="Transfer"
-                onPress={() => changeType("transfer")}
-              />
-              <Choice
-                selected={type === "card-purchase"}
-                label="Card purchase"
-                onPress={() => changeType("card-purchase")}
-              />
-              <Choice
-                selected={type === "card-repayment"}
-                label="Card repayment"
-                onPress={() => changeType("card-repayment")}
-              />
-            </Row>
+            </View>
             <View
               ref={(node) => setFieldAnchor("amount", node)}
               collapsable={false}
@@ -1094,83 +1122,33 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                   : {})}
               />
             </View>
-            <Button
-              label="Continue"
-              accessibilityLabel="Continue to details"
-              disabled={loadingOptions || entryOptionsRecovery !== null}
-              busy={loadingOptions}
-              onPress={() => {
-                const capture = validateEntryCapture({
-                  amount,
-                  currency: workspace.currency,
-                  scale: currencyScale(workspace.currency),
-                });
-                setFieldErrors(capture.errors);
-                if (firstInvalidEntryField(capture.errors)) {
-                  Keyboard.dismiss();
-                  return;
-                }
-                transitionEntryStage("details", {
-                  captureValid: capture.amountMinor !== undefined,
-                  detailsValid: false,
-                });
-              }}
-            />
-            <Button
-              label="Cancel"
-              variant="secondary"
-              onPress={() => {
-                if (amount || merchant || note || pendingReceipts.length > 0) {
-                  Alert.alert(
-                    "Discard entry?",
-                    "Your unsaved transaction will be lost.",
-                    [
-                      { text: "Keep editing", style: "cancel" },
-                      {
-                        text: "Discard",
-                        style: "destructive",
-                        onPress: () => navigation.goBack(),
-                      },
-                    ],
-                  );
-                } else navigation.goBack();
-              }}
-            />
+            <View
+              ref={(node) => setFieldAnchor("merchant", node)}
+              collapsable={false}
+            >
+              <Field
+                label="Description or merchant"
+                value={merchant}
+                onChangeText={setMerchant}
+                autoCapitalize="sentences"
+                {...(fieldErrors.merchant
+                  ? {
+                      error: fieldErrors.merchant,
+                      accessibilityHint: fieldErrors.merchant,
+                    }
+                  : {})}
+              />
+            </View>
           </>
         ) : null}
         {entryStage === "details" ? (
           <>
-        <AppText variant="heading" accessibilityRole="header">
-          Details for {type === "card-purchase"
-            ? "card purchase"
-            : type === "card-repayment"
-              ? "card repayment"
-              : type}
-        </AppText>
         <AppText variant="caption">
-          Complete the fields required for this transaction type. Optional
-          context can be added below.
+          Complete the required fields for this transaction type.
         </AppText>
         <AppText variant="heading" accessibilityRole="header">
           Required transaction details
         </AppText>
-        <View
-          ref={(node) => setFieldAnchor("merchant", node)}
-          collapsable={false}
-        >
-          <Field
-            label="Description or merchant"
-            value={merchant}
-            onChangeText={setMerchant}
-            autoCapitalize="sentences"
-            {...(fieldErrors.merchant
-              ? {
-                  error: fieldErrors.merchant,
-                  accessibilityHint: fieldErrors.merchant,
-                }
-              : {})}
-          />
-        </View>
         <View
           ref={(node) => setFieldAnchor("date", node)}
           collapsable={false}
@@ -1238,6 +1216,78 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
         type !== "card-purchase" &&
         type !== "card-repayment" ? (
           <>
+            {!splitEnabled ? (
+              <View
+                ref={(node) => setFieldAnchor("category", node)}
+                collapsable={false}
+              >
+                <DropdownField
+                  label="Category"
+                  options={sortedCategories}
+                  selectedId={categoryId}
+                  onSelect={setCategoryId}
+                  disabled={loadingOptions}
+                  emptyMessage={
+                    loadingOptions
+                      ? "Loading categories…"
+                      : "No categories available."
+                  }
+                />
+                <InlineFieldError message={fieldErrors.category} />
+              </View>
+            ) : (
+              <AppText variant="caption">
+                Split allocation is active. Manage allocations in More details.
+              </AppText>
+            )}
+            <View
+              ref={(node) => setFieldAnchor("account", node)}
+              collapsable={false}
+            >
+              <DropdownField
+                label="Account"
+                options={sortedAccounts}
+                selectedId={accountId}
+                onSelect={setAccountId}
+                disabled={loadingOptions}
+                emptyMessage={
+                  loadingOptions ? "Loading accounts…" : "No accounts available."
+                }
+              />
+              <InlineFieldError message={fieldErrors.account} />
+            </View>
+            <View
+              ref={(node) => setFieldAnchor("paymentMode", node)}
+              collapsable={false}
+            >
+              <DropdownField
+                label="Payment mode"
+                options={sortedPaymentModes}
+                selectedId={paymentModeId}
+                onSelect={setPaymentModeId}
+                disabled={loadingOptions}
+                emptyMessage={
+                  loadingOptions
+                    ? "Loading payment modes…"
+                    : activePaymentModes.length === 0
+                      ? "No payment modes available."
+                      : "No active payment modes available."
+                }
+              />
+              <InlineFieldError message={fieldErrors.paymentMode} />
+            </View>
+          </>
+        ) : null}
+        <Button
+          label={moreDetailsOpen ? "Hide more details" : "More details"}
+          accessibilityLabel={moreDetailsOpen ? "Hide more details" : "More details"}
+          variant="secondary"
+          onPress={() => setMoreDetailsOpen((open) => !open)}
+        />
+        {moreDetailsOpen && type !== "transfer" &&
+        type !== "card-purchase" &&
+        type !== "card-repayment" ? (
+          <>
         <View
           ref={(node) =>
             setFieldAnchor(splitEnabled ? "allocations" : "category", node)
@@ -1274,25 +1324,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
               Split entry is unavailable because no {type} categories are available. Add or activate a {type} category before retrying.
             </AppText>
           ) : null}
-          {!splitEnabled ? (
-            <>
-              <View style={{ marginTop: theme.spacing.md }}>
-                <DropdownField
-                  label="Category"
-                  options={sortedCategories}
-                  selectedId={categoryId}
-                  onSelect={setCategoryId}
-                  disabled={loadingOptions}
-                  emptyMessage={
-                    loadingOptions
-                      ? "Loading categories…"
-                      : "No categories available."
-                  }
-                />
-              </View>
-              <InlineFieldError message={fieldErrors.category} />
-            </>
-          ) : (
+          {splitEnabled ? (
             <View style={{ marginTop: theme.spacing.md }}>
               {allocations.map((allocation, index) => (
                 <View
@@ -1422,46 +1454,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
               )}
               <InlineFieldError message={fieldErrors.allocations} />
             </View>
-          )}
-        </View>
-        <AppText variant="heading" accessibilityRole="header">
-          Category and account
-        </AppText>
-        <View
-          ref={(node) => setFieldAnchor("account", node)}
-          collapsable={false}
-        >
-          <DropdownField
-            label="Account"
-            options={sortedAccounts}
-            selectedId={accountId}
-            onSelect={setAccountId}
-            disabled={loadingOptions}
-            emptyMessage={
-              loadingOptions ? "Loading accounts…" : "No accounts available."
-            }
-          />
-          <InlineFieldError message={fieldErrors.account} />
-        </View>
-        <View
-          ref={(node) => setFieldAnchor("paymentMode", node)}
-          collapsable={false}
-        >
-          <DropdownField
-            label="Payment mode"
-            options={sortedPaymentModes}
-            selectedId={paymentModeId}
-            onSelect={setPaymentModeId}
-            disabled={loadingOptions}
-            emptyMessage={
-              loadingOptions
-                ? "Loading payment modes…"
-                : activePaymentModes.length === 0
-                  ? "No payment modes available."
-                  : "No active payment modes available. Add a payment mode first."
-            }
-          />
-          <InlineFieldError message={fieldErrors.paymentMode} />
+          ) : null}
         </View>
           </>
         ) : null}
@@ -1708,16 +1701,18 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
             </View>
           </View>
         ) : null}
-        <AppText variant="heading" accessibilityRole="header">
-          Optional context
-        </AppText>
-        <Field
-          label="Note (optional)"
-          value={note}
-          onChangeText={setNote}
-          multiline
-          numberOfLines={3}
-        />
+        {moreDetailsOpen ? (
+          <>
+            <AppText variant="heading" accessibilityRole="header">
+              Optional context
+            </AppText>
+            <Field
+              label="Note (optional)"
+              value={note}
+              onChangeText={setNote}
+              multiline
+              numberOfLines={3}
+            />
         <AppText variant="heading" accessibilityRole="header">
           Receipts
         </AppText>
@@ -1778,6 +1773,8 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
             </View>
           ))
         )}
+          </>
+        ) : null}
         {generalError ? (
           <Text
             accessibilityRole="alert"
@@ -1844,16 +1841,6 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
             } else navigation.goBack();
           }}
         />
-        <Button
-          label="Back to capture"
-          variant="secondary"
-          onPress={() =>
-            transitionEntryStage("capture", {
-              captureValid: true,
-              detailsValid: false,
-            })
-          }
-        />
           </>
         ) : null}
         {entryStage === "review" ? (
@@ -1885,6 +1872,14 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
               )}
             />
             <CardPreview
+              label="Currency"
+              value={
+                  type === "transfer"
+                    ? transferSource?.currency ?? workspace.currency
+                    : workspace.currency
+              }
+            />
+            <CardPreview
               label="Type"
               value={type === "card-purchase"
                 ? "Card purchase"
@@ -1905,6 +1900,33 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                 <CardPreview
                   label="To"
                   value={transferDestination?.name ?? "Destination account"}
+                />
+                <CardPreview
+                  label="Posting consequence"
+                  value={`${formatMoney(
+                    parseExactMoney(
+                      amount,
+                      transferSource?.currency ?? workspace.currency,
+                      transferSource?.scale ?? currencyScale(workspace.currency),
+                    ).amountMinor,
+                    transferSource?.currency ?? workspace.currency,
+                    transferSource?.scale ?? currencyScale(workspace.currency),
+                  )} leaves ${transferSource?.name ?? "the source account"}${
+                    transfer.feeAmount.trim()
+                      ? `; the fee leaves ${transferSource?.name ?? "the source account"}`
+                      : ""
+                  } and ${crossCurrency
+                    ? `${transfer.destinationAmount.trim()} ${transferDestination?.currency ?? ""}`
+                    : formatMoney(
+                        parseExactMoney(
+                          amount,
+                          transferSource?.currency ?? workspace.currency,
+                          transferSource?.scale ?? currencyScale(workspace.currency),
+                        ).amountMinor,
+                        transferDestination?.currency ?? transferSource?.currency ?? workspace.currency,
+                        transferDestination?.scale ?? transferSource?.scale ?? currencyScale(workspace.currency),
+                      )
+                  } arrives in ${transferDestination?.name ?? "the destination account"}.`}
                 />
                 {crossCurrency ? (
                   <>
@@ -1941,6 +1963,18 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                   label="Card account"
                   value={accounts.find((item) => item.id === cardAccountId)?.name ?? "Card account"}
                 />
+                <CardPreview
+                  label="Posting consequence"
+                  value={`${formatMoney(
+                    parseExactMoney(
+                      amount,
+                      workspace.currency,
+                      currencyScale(workspace.currency),
+                    ).amountMinor,
+                    workspace.currency,
+                    currencyScale(workspace.currency),
+                  )} is charged to ${accounts.find((item) => item.id === cardAccountId)?.name ?? "the card"}; ${expenseCategories.find((item) => item.id === categoryId)?.name ?? "the expense category"} records the expense.`}
+                />
               </>
             ) : type === "card-repayment" ? (
               <>
@@ -1951,6 +1985,18 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                 <CardPreview
                   label="Payment account"
                   value={accounts.find((item) => item.id === accountId)?.name ?? "Payment account"}
+                />
+                <CardPreview
+                  label="Posting consequence"
+                  value={`${formatMoney(
+                    parseExactMoney(
+                      amount,
+                      accounts.find((item) => item.id === accountId)?.currency ?? workspace.currency,
+                      accounts.find((item) => item.id === accountId)?.scale ?? currencyScale(workspace.currency),
+                    ).amountMinor,
+                    accounts.find((item) => item.id === accountId)?.currency ?? workspace.currency,
+                    accounts.find((item) => item.id === accountId)?.scale ?? currencyScale(workspace.currency),
+                  )} leaves ${accounts.find((item) => item.id === accountId)?.name ?? "the payment account"} and reduces the ${accounts.find((item) => item.id === cardAccountId)?.name ?? "card"} liability.`}
                 />
               </>
             ) : (
@@ -1971,6 +2017,28 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                   label="Account"
                   value={accounts.find((item) => item.id === accountId)?.name ?? "Account"}
                 />
+                <CardPreview
+                  label="Posting consequence"
+                  value={type === "income"
+                    ? `${formatMoney(
+                        parseExactMoney(
+                          amount,
+                          workspace.currency,
+                          currencyScale(workspace.currency),
+                        ).amountMinor,
+                        workspace.currency,
+                        currencyScale(workspace.currency),
+                      )} enters ${accounts.find((item) => item.id === accountId)?.name ?? "the account"} and increases income in ${splitEnabled ? "the listed categories" : activeCategories.find((item) => item.id === categoryId)?.name ?? "the income category"}.`
+                    : `${formatMoney(
+                        parseExactMoney(
+                          amount,
+                          workspace.currency,
+                          currencyScale(workspace.currency),
+                        ).amountMinor,
+                        workspace.currency,
+                        currencyScale(workspace.currency),
+                      )} leaves ${accounts.find((item) => item.id === accountId)?.name ?? "the account"} and is recorded as an expense against ${splitEnabled ? "the listed categories" : activeCategories.find((item) => item.id === categoryId)?.name ?? "the expense category"}.`}
+                />
                 {paymentModeId ? (
                   <CardPreview
                     label="Payment mode"
@@ -1988,7 +2056,9 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                 label="Receipts"
                 value={pendingReceipts.map((receipt) => receipt.fileName).join(", ")}
               />
-            ) : null}
+            ) : (
+              <CardPreview label="Receipts" value="No receipts attached" />
+            )}
             {generalError ? (
               <Text
                 accessibilityRole="alert"
@@ -2143,23 +2213,5 @@ function CardPreview({
       <AppText variant="caption">{label}</AppText>
       <AppText>{value}</AppText>
     </Row>
-  );
-}
-
-function Choice({
-  label,
-  selected,
-  onPress,
-}: {
-  label: string;
-  selected: boolean;
-  onPress: () => void;
-}): React.JSX.Element {
-  return (
-    <Button
-      label={label}
-      variant={selected ? "primary" : "secondary"}
-      onPress={onPress}
-    />
   );
 }

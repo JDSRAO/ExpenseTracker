@@ -1,6 +1,6 @@
 # MVP roadmap and implementation status
 
-**Live status:** 18 completed / 12 planned
+**Live status:** 18 completed / 13 planned
 
 This is the canonical MVP roadmap and implementation-status index. Update it whenever a plan moves
 between `planned`, `in progress`, `completed`, or `archived`, and whenever an implemented feature
@@ -49,6 +49,22 @@ control.
 | Transaction receipt attachments | implemented |
 | On-device privacy controls | planned |
 | Savings allocations and debt goals | implemented |
+| Daily expense-entry reminders | planned | opt-in 8:30 PM local default, one daily notification, permission/scheduling status, notification tap opens expense Fast Entry |
+
+#### Phase 2 deferred expense-reminder capabilities
+
+The daily expense-entry reminder MVP excludes the following from Phase 2 implementation scope:
+
+- Multiple reminders or schedules.
+- Weekday or selected-date configuration.
+- Snooze controls.
+- Smart, activity-based, or contextual reminders.
+- Push notifications or server-side scheduling.
+- Cloud synchronization of reminder preferences.
+- Reminder-created or reminder-prefilled transactions.
+- Preselected categories or accounts.
+- Notification history or analytics.
+- Scheduling on unsupported web builds.
 
 ### Phase 3
 
@@ -113,6 +129,7 @@ its plan document and archive status say so.
 | Ledger workflow | Reconciliation | Completed | [Account management](copilot_plans/completed/account-management/plan.md); ledger-derived account activity | [plan](copilot_plans/completed/reconciliation/plan.md) |
 | Ledger workflow | Recurring transactions | Completed | Approved recurrence behavior | [plan](copilot_plans/completed/recurring-transactions/plan.md) |
 | Ledger workflow | Budget workflows | Completed | [Category management](copilot_plans/completed/category-management/plan.md), [Split transactions](copilot_plans/completed/split-transactions/plan.md), and [Refunds and corrections](copilot_plans/completed/refunds-corrections/plan.md) semantics | [plan](copilot_plans/completed/budget-workflows/plan.md) |
+| Ledger workflow | Daily expense-entry reminders | Planned | Device notification dependency and native permission/scheduling configuration; no accounting or schema prerequisite | [plan](copilot_plans/new/expense-entry-reminders/plan.md) |
 | Ledger workflow | Credit-card statements and reminders | Completed | [Basic card purchases and repayments](copilot_plans/completed/basic-card-purchase-repayment/plan.md); immutable statement snapshots and explicit reminder-status states | [plan](copilot_plans/completed/credit-card-statements-reminders/plan.md) |
 | Ledger workflow | Savings allocations and debt goals | Completed | [Account management](copilot_plans/completed/account-management/plan.md), [basic card purchases and repayments](copilot_plans/completed/basic-card-purchase-repayment/plan.md); extend backup coverage | [plan](copilot_plans/completed/savings-debt-goals/plan.md) |
 | Reports and export | Advanced reports and dashboard | Completed | Relevant ledger workflow plans; reporting service contracts | [plan](copilot_plans/completed/advanced-reports-dashboard/plan.md) |

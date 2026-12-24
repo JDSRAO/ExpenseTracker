@@ -1,6 +1,6 @@
 # 005 - Add focused mobile tests
 
-**Status:** pending
+**Status:** done
 
 [Back to plan](../plan.md)
 
@@ -17,8 +17,7 @@ paths.
 
 ## Scope
 
-- Test top-tab tap and swipe behavior.
-- Test More-sheet card selection and cancel.
+- Test Transaction type dropdown selection, card options, and cancel behavior.
 - Test compatible value preservation and incompatible resets.
 - Test hidden validation expansion and first-error navigation.
 - Test repeat drafts and unavailable selections.

@@ -1,6 +1,6 @@
 # 001 - Define type-switch state
 
-**Status:** pending
+**Status:** done
 
 [Back to plan](../plan.md)
 
@@ -24,7 +24,8 @@ No prerequisites.
 
 - Map existing expense, income, transfer, card-purchase, and card-repayment values to a UI type
   selector.
-- Specify which values survive Expense, Income, or Transfer swipe switching.
+- Specify which values survive dropdown changes among Expense, Income, Transfer, Card purchase, and
+  Card repayment.
 - Specify which category, split, card, funding, transfer, exchange, and fee values reset.
 - Preserve repeat-draft restoration and unavailable-selection messaging.
 - Keep gesture state separate from posting and validation state.

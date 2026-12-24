@@ -1,6 +1,6 @@
 # 003 - Consolidate entry layout
 
-**Status:** pending
+**Status:** done
 
 [Back to plan](../plan.md)
 
@@ -15,8 +15,8 @@ Replace the capture/details stage split with one concise, scrollable entry layou
 
 ## Scope
 
-- Put amount and required type-specific fields directly in the form.
-- Keep merchant, split controls, note, and receipts under More details.
+- Put amount, description/merchant, and required type-specific fields directly in the form.
+- Keep split controls, note, and receipts under More details.
 - Preserve existing dropdown, date picker, validation anchor, and first-error scrolling behavior.
 - Auto-expand More details when a hidden field fails validation.
 - Preserve loading, empty, retry, unavailable-option, and repeat-draft states.

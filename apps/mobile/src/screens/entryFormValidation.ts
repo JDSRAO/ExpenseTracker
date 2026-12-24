@@ -97,6 +97,220 @@ export type AllocationFormRow = {
   note?: string;
 };
 
+export type FastEntryTransactionType =
+  | "expense"
+  | "income"
+  | "transfer"
+  | "card-purchase"
+  | "card-repayment";
+
+export type FastEntryTypeSwitchCleared =
+  | "category"
+  | "split"
+  | "card"
+  | "funding"
+  | "transfer"
+  | "exchange"
+  | "fee"
+  | "paymentMode";
+
+export type FastEntryTypeSwitchValues = {
+  categoryId: string;
+  splitEnabled: boolean;
+  allocations: readonly AllocationFormRow[];
+  accountId: string;
+  cardAccountId: string;
+  paymentModeId: string;
+  transferSourceAccountId: string;
+  transferDestinationAccountId: string;
+  transferRate: string;
+  destinationAmount: string;
+  feeAmount: string;
+  feeExpenseCategoryId: string;
+};
+
+export type FastEntryTypeSwitchState = FastEntryTypeSwitchValues & {
+  type: FastEntryTransactionType;
+  cleared: readonly FastEntryTypeSwitchCleared[];
+};
+
+export function getFastEntryTypeSwitchState(
+  currentType: FastEntryTransactionType,
+  nextType: FastEntryTransactionType,
+  values: FastEntryTypeSwitchValues,
+  options: {
+    incomeCategoryIds: readonly string[];
+    expenseCategoryIds: readonly string[];
+  },
+): FastEntryTypeSwitchState {
+  if (currentType === nextType) {
+    return { type: nextType, ...values, cleared: [] };
+  }
+
+  const cleared = new Set<FastEntryTypeSwitchCleared>();
+  let categoryId = values.categoryId;
+  let splitEnabled = values.splitEnabled;
+  let allocations = values.allocations;
+  let accountId = values.accountId;
+  let cardAccountId = values.cardAccountId;
+  let paymentModeId = values.paymentModeId;
+  let transferSourceAccountId = values.transferSourceAccountId;
+  let transferDestinationAccountId = values.transferDestinationAccountId;
+  let transferRate = values.transferRate;
+  let destinationAmount = values.destinationAmount;
+  let feeAmount = values.feeAmount;
+  let feeExpenseCategoryId = values.feeExpenseCategoryId;
+
+  const isCardType = (type: FastEntryTransactionType) =>
+    type === "card-purchase" || type === "card-repayment";
+  const targetCategoryIds =
+    nextType === "income"
+      ? options.incomeCategoryIds
+      : nextType === "expense" || nextType === "card-purchase"
+        ? options.expenseCategoryIds
+        : [];
+
+  const categoryCompatible =
+    targetCategoryIds.includes(categoryId);
+  if (categoryCompatible) {
+    if (!splitEnabled) {
+      // Keep the compatible category itself.
+    } else if (
+      nextType === "expense" ||
+      nextType === "income"
+    ) {
+      const splitCompatible = allocations.every((allocation) =>
+        targetCategoryIds.includes(allocation.categoryId),
+      );
+      if (!splitCompatible) {
+        splitEnabled = false;
+        allocations = [];
+        cleared.add("split");
+      }
+    } else {
+      splitEnabled = false;
+      allocations = [];
+      cleared.add("split");
+    }
+  } else {
+    categoryId = "";
+    splitEnabled = false;
+    allocations = [];
+    if (nextType !== "transfer" && targetCategoryIds.length > 0) {
+      cleared.add("category");
+    }
+    if (values.splitEnabled) cleared.add("split");
+  }
+
+  if (nextType === "transfer") {
+    categoryId = "";
+    splitEnabled = false;
+    allocations = [];
+    if (values.categoryId) cleared.add("category");
+    if (values.splitEnabled) cleared.add("split");
+  }
+
+  if (currentType === "transfer" && nextType !== "transfer") {
+    transferSourceAccountId = "";
+    transferDestinationAccountId = "";
+    transferRate = "";
+    destinationAmount = "";
+    feeAmount = "";
+    feeExpenseCategoryId = "";
+    cleared.add("transfer");
+    cleared.add("exchange");
+    cleared.add("fee");
+  } else if (nextType === "transfer" && currentType !== "transfer") {
+    transferSourceAccountId = "";
+    transferDestinationAccountId = "";
+    transferRate = "";
+    destinationAmount = "";
+    feeAmount = "";
+    feeExpenseCategoryId = "";
+  }
+
+  if (isCardType(nextType)) {
+    if (!isCardType(currentType)) {
+      cardAccountId = "";
+      if (values.cardAccountId) cleared.add("card");
+    }
+  } else if (isCardType(currentType) || values.cardAccountId) {
+    cardAccountId = "";
+    if (isCardType(currentType)) cleared.add("card");
+  }
+
+  if (
+    (currentType === "expense" || currentType === "income") &&
+    (nextType === "expense" || nextType === "income")
+  ) {
+    // Expense and income keep a compatible asset account and payment mode.
+  } else if (
+    currentType === "card-repayment" ||
+    nextType === "card-repayment" ||
+    isCardType(currentType) ||
+    isCardType(nextType)
+  ) {
+    if (nextType === "card-repayment") {
+      if (currentType === "expense" || currentType === "income") {
+        // Expense/income asset accounts are compatible funding accounts.
+      } else if (currentType === "card-purchase") {
+        accountId = "";
+        if (values.accountId) cleared.add("funding");
+      }
+    } else if (currentType === "card-repayment" &&
+      (nextType === "expense" || nextType === "income")) {
+      // Card repayment funding assets remain compatible for expense and income drafts.
+    } else if (nextType === "transfer" ||
+      nextType === "card-purchase" ||
+      currentType === "card-repayment") {
+      accountId = "";
+      if (values.accountId) cleared.add("funding");
+    }
+  }
+
+  const commonAccountTypes =
+    (currentType === "expense" || currentType === "income") &&
+    (nextType === "expense" || nextType === "income");
+  if (!commonAccountTypes) {
+    if (nextType === "transfer") {
+      accountId = "";
+      paymentModeId = "";
+      if (values.accountId) cleared.add("funding");
+      if (values.paymentModeId) cleared.add("paymentMode");
+    } else if (isCardType(nextType)) {
+      paymentModeId = "";
+      if (values.paymentModeId) cleared.add("paymentMode");
+    } else if (isCardType(currentType)) {
+      paymentModeId = "";
+      if (values.paymentModeId) cleared.add("paymentMode");
+    }
+  }
+
+  if (
+    nextType !== "expense" &&
+    nextType !== "income"
+  ) {
+    // Category/split, card, transfer, and funding state is isolated by type.
+  }
+
+  return {
+    type: nextType,
+    categoryId,
+    splitEnabled,
+    allocations,
+    accountId,
+    cardAccountId,
+    paymentModeId,
+    transferSourceAccountId,
+    transferDestinationAccountId,
+    transferRate,
+    destinationAmount,
+    feeAmount,
+    feeExpenseCategoryId,
+    cleared: [...cleared],
+  };
+}
+
 export type EntryFormValidation = {
   errors: EntryFieldErrors;
   amountMinor: number | undefined;
@@ -216,9 +430,6 @@ export function validateCardEntryForm(
     errors.cardAccount = "Choose an available credit-card liability.";
   }
 
-  if (!values.merchant.trim()) {
-    errors.merchant = "Description is required.";
-  }
   try {
     assertFinancialDate(values.date, "financialDate");
   } catch (cause) {
@@ -312,9 +523,6 @@ export function validateTransferForm(
   ) {
     errors.transferDestination =
       "Source and destination accounts must be different.";
-  }
-  if (!values.merchant.trim()) {
-    errors.merchant = "Description is required.";
   }
   try {
     assertFinancialDate(values.date, "financialDate");
@@ -450,9 +658,6 @@ export function validateEntryForm(
       cause instanceof Error ? cause.message : "Enter a valid amount.";
   }
 
-  if (!values.merchant.trim()) {
-    errors.merchant = "Description is required.";
-  }
 
   try {
     assertFinancialDate(values.date, "financialDate");

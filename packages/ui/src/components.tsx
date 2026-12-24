@@ -538,6 +538,8 @@ export function Button({
   disabled = false,
   busy = false,
   accessibilityLabel,
+  accessibilityRole = "button",
+  accessibilityState,
 }: {
   label: string;
   onPress: () => void;
@@ -545,6 +547,8 @@ export function Button({
   disabled?: boolean;
   busy?: boolean;
   accessibilityLabel?: string;
+  accessibilityRole?: AccessibilityRole;
+  accessibilityState?: { selected?: boolean; disabled?: boolean; busy?: boolean };
 }): React.JSX.Element {
   const { theme } = useTheme();
   const background =
@@ -562,8 +566,12 @@ export function Button({
   return (
     <Pressable
       accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityRole="button"
-      accessibilityState={{ disabled: disabled || busy, busy }}
+      accessibilityRole={accessibilityRole}
+      accessibilityState={{
+        ...accessibilityState,
+        disabled: disabled || busy,
+        busy,
+      }}
       disabled={disabled || busy}
       onPress={onPress}
       style={({ pressed }) => [

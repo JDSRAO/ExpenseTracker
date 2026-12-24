@@ -1,24 +1,23 @@
-**Status:** planned
+**Status:** completed
 
 # Concise Single-Screen Transaction Entry
 
 ## Goal and user value
 
 Make adding a transaction faster and less visually dense by keeping all five supported types on
-one entry flow: Expense, Income, Transfer, Card purchase, and Card repayment. Common types remain
-easy to switch with top tabs or deliberate swipe; specialized card types use an explicit More
-selection sheet. Required details stay visible while merchant, split, note, and receipt controls
-remain discoverable in More details.
+one entry flow: Expense, Income, Transfer, Card purchase, and Card repayment. An accessible
+Transaction type dropdown defaults to Expense and provides all five choices. Required details,
+including description/merchant, stay visible while split, note, and receipt controls remain
+discoverable in More details.
 
 ## Scope
 
 - Keep the existing `FastEntry` modal route and a single screen.
 - Replace the current wrapped transaction-type choice row and separate capture/details stages with
   one scrollable entry layout.
-- Add accessible top tabs for Expense, Income, Transfer, and More.
-- Add a selection sheet or menu for Card purchase and Card repayment.
-- After selecting a card type, show that selected card type as the active top tab.
-- Allow deliberate horizontal swipe between Expense, Income, and Transfer.
+- Add an accessible Transaction type dropdown for Expense, Income, Transfer, Card purchase, and Card
+  repayment.
+- Default the dropdown to Expense.
 - Preserve amount, date, merchant, note, and compatible selections during type switches.
 - Clear incompatible category, split, card, transfer, exchange-rate, and fee state visibly.
 - Retain the final review/confirmation step and duplicate-submit protection.
@@ -34,9 +33,8 @@ remain discoverable in More details.
 
 ## Assumptions
 
-- Expense, Income, and Transfer are the only types that support swipe switching.
-- Card purchase and Card repayment require explicit selection through More.
-- Tapping a top tab remains the primary and accessible interaction.
+- The Transaction type dropdown remains the primary and accessible type-selection interaction.
+- Card purchase and Card repayment are directly selectable from the same dropdown.
 - Compatible draft values survive a type switch; incompatible values are cleared and disclosed.
 - More details remains optional, but validation expands it when a required or invalid field is
   inside it.
@@ -58,33 +56,31 @@ remain discoverable in More details.
 ## Proposed architecture
 
 - Keep screen state and repository calls in `FastEntryScreen`.
-- Add a typed top tab selection contract that maps Expense, Income, Transfer, Card purchase, and
+- Add a typed transaction-type selection contract that maps Expense, Income, Transfer, Card purchase, and
   Card repayment to the existing `type` state.
 - Reuse existing exact validation functions instead of duplicating field rules in UI state.
 - Extract private UI sections or a reusable top-type control only if it keeps state transitions
   readable and testable.
 - Reuse the existing dropdown, date, field, button, and screen primitives.
-- Keep swipe gesture state independent from form field state.
 - Preserve review as a stage and keep submission in the existing guarded `submit()` path.
 
 ## End-to-end UX flow
 
 1. Open Fast Entry with Expense selected and the amount control focused.
-2. The user enters amount and uses taps or deliberate swipe for Expense, Income, or Transfer.
+2. The user enters amount and selects a transaction type from the Transaction type dropdown.
 3. Required type-specific fields are shown directly in the form.
-4. More details contains merchant, split controls, note, and receipts.
-5. The More control opens Card purchase or Card repayment explicitly.
-6. Selecting a card type replaces More with the selected card-type top tab.
-7. Switching type preserves compatible values and explains cleared incompatible values.
-8. Review validates the complete draft, expands hidden invalid sections, and scrolls to the first
+4. Description/merchant remains visible directly in the form.
+5. More details contains split controls, note, and receipts.
+6. Switching type preserves compatible values and explains cleared incompatible values.
+7. Review validates the complete draft, expands hidden invalid sections, and scrolls to the first
    visible error.
-9. Review summarizes amount, currency, type, category or split, account/card relationships, date,
+8. Review summarizes amount, currency, type, category or split, account/card relationships, date,
    merchant, note, and receipts.
-10. Confirm and post preserves existing duplicate-submission and failure-retry behavior.
+9. Confirm and post preserves existing duplicate-submission and failure-retry behavior.
 
 ## State and recovery
 
-- Loading: top tabs and save/review remain unavailable until entry choices are ready or clearly
+- Loading: the Transaction type dropdown and save/review remain unavailable until entry choices are ready or clearly
   expose retry.
 - Empty: explain missing accounts/categories/cards and provide a usable next action.
 - Validation: attach errors to fields and scroll to the earliest invalid visible control.
@@ -106,8 +102,7 @@ remain discoverable in More details.
 
 ## Risks
 
-- Swipe gestures can conflict with horizontal dropdown or picker interactions.
-- Card labels and top-tab replacement can become ambiguous or truncate with large text.
+- Dropdown labels can truncate or become ambiguous at extreme text scaling.
 - Switching types may discard selected values silently or expose stale review state.
 - Consolidating stages may hide advanced fields or make the screen too long.
 - Hidden validation can leave users at a form section without a visible error.
@@ -133,8 +128,9 @@ remain discoverable in More details.
 ## Feature acceptance criteria
 
 - **AC1:** All five transaction types are reachable within one Fast Entry screen.
-- **AC2:** Expense, Income, and Transfer support taps and deliberate swipe switching.
-- **AC3:** Card purchase and Card repayment use explicit More-sheet selection.
+- **AC2:** Expense, Income, Transfer, Card purchase, and Card repayment are selectable from the
+  Transaction type dropdown.
+- **AC3:** Card purchase and Card repayment are directly available in the dropdown.
 - **AC4:** The active type is visible, readable, and announced to assistive technology.
 - **AC5:** Compatible values survive type switches; incompatible selections are cleared explicitly.
 - **AC6:** Required fields stay visible and validation expands/scrolls to the first invalid field.

@@ -1,6 +1,6 @@
 # 004 - Improve review confirmation
 
-**Status:** pending
+**Status:** done
 
 [Back to plan](../plan.md)
 
