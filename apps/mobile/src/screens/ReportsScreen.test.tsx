@@ -195,19 +195,27 @@ vi.mock("../hooks/useRepositoryData", async () => {
         data: unknown;
         loading: boolean;
         error: string;
-      }>({ data: null, loading: true, error: "" });
+        recovery: unknown;
+      }>({ data: null, loading: true, error: "", recovery: null });
       ReactModule.useEffect(() => {
         let active = true;
-        setState((current) => ({ ...current, loading: true, error: "" }));
+        setState((current) => ({ ...current, loading: true, error: "", recovery: null }));
         void load()
           .then((data) => {
-            if (active) setState({ data, loading: false, error: "" });
+            if (active) setState({ data, loading: false, error: "", recovery: null });
           })
           .catch((cause) => {
             if (active) setState({
               data: null,
               loading: false,
               error: cause instanceof Error ? cause.message : "The local data could not be loaded.",
+              recovery: {
+                category: "storage",
+                retryability: "retryable",
+                nextAction: "retry",
+                title: "Local data unavailable",
+                description: "The local data could not be loaded. Try again.",
+              },
             });
           });
         return () => { active = false; };
@@ -217,11 +225,18 @@ vi.mock("../hooks/useRepositoryData", async () => {
         retry: () => {
           setState((current) => ({ ...current, loading: true, error: "" }));
           void load()
-            .then((data) => setState({ data, loading: false, error: "" }))
+            .then((data) => setState({ data, loading: false, error: "", recovery: null }))
             .catch((cause) => setState({
               data: null,
               loading: false,
               error: cause instanceof Error ? cause.message : "The local data could not be loaded.",
+              recovery: {
+                category: "storage",
+                retryability: "retryable",
+                nextAction: "retry",
+                title: "Local data unavailable",
+                description: "The local data could not be loaded. Try again.",
+              },
             }));
         },
       };
@@ -663,8 +678,18 @@ describe("ReportsScreen", () => {
       renderer = TestRenderer.create(<ReportsScreen />);
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
-    expect((renderer as TestRenderer.ReactTestRenderer).root
+    const root = renderer as TestRenderer.ReactTestRenderer;
+    expect(root.root
       .findAll((item) => item.props.accessibilityLabel === "Try again").length).toBeGreaterThan(0);
+    const text = root.root
+      .findAll((node) => String(node.type) === "Text")
+      .flatMap((node) => node.children)
+      .filter((child): child is string => typeof child === "string")
+      .join(" ");
+    expect(text).toContain("Local data unavailable");
+    expect(text).not.toContain("Could not read report data");
+    expect(text).not.toContain("SELECT");
+    expect(text).not.toContain("FROM ");
   });
 
   it("shows the requires-data state for linked report availability", async () => {

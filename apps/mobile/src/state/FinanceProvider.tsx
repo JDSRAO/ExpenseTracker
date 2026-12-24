@@ -6,7 +6,12 @@ import {
   useEffect,
   useMemo,
   useState,
+  useRef,
 } from "react";
+import {
+  classifyRecoveryError,
+  type RecoveryInfo,
+} from "@expense/database";
 import { SqliteFinanceRepository } from "../data/sqliteRepository";
 import type { FinanceRepository, WorkspaceView } from "../data/types";
 
@@ -17,6 +22,7 @@ type FinanceContextValue = {
   workspace: WorkspaceView;
   loading: boolean;
   error: string;
+  recovery: RecoveryInfo | null;
   retry: () => void;
   selectWorkspace: (id: string) => Promise<void>;
   createWorkspace: (name: string) => Promise<void>;
@@ -36,33 +42,41 @@ export function FinanceProvider({
   const [refreshToken, setRefreshToken] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [recovery, setRecovery] = useState<RecoveryInfo | null>(null);
+  const loadPromise = useRef<Promise<void> | null>(null);
 
   const load = useCallback(async () => {
+    if (loadPromise.current !== null) return loadPromise.current;
     setLoading(true);
     setError("");
-    try {
-      await repository.initialize();
-      const [available, selected] = await Promise.all([
-        repository.workspaces(),
-        repository.activeWorkspaceId(),
-      ]);
-      const selectedWorkspace =
-        available.find((workspace) => workspace.id === selected) ??
-        available[0];
-      if (selectedWorkspace !== undefined && selectedWorkspace.id !== selected) {
-        await repository.selectWorkspace(selectedWorkspace.id);
+    setRecovery(null);
+    const promise = (async () => {
+      try {
+        await repository.initialize();
+        const [available, selected] = await Promise.all([
+          repository.workspaces(),
+          repository.activeWorkspaceId(),
+        ]);
+        const selectedWorkspace =
+          available.find((workspace) => workspace.id === selected) ??
+          available[0];
+        if (selectedWorkspace !== undefined && selectedWorkspace.id !== selected) {
+          await repository.selectWorkspace(selectedWorkspace.id);
+        }
+        setWorkspaces(available);
+        setWorkspaceId(selectedWorkspace?.id ?? "");
+      } catch (cause) {
+        const recoveryInfo = classifyRecoveryError(cause);
+        setRecovery(recoveryInfo);
+        setError(recoveryInfo.description);
+        console.error("Local database could not be opened", recoveryInfo.details);
+      } finally {
+        setLoading(false);
+        loadPromise.current = null;
       }
-      setWorkspaces(available);
-      setWorkspaceId(selectedWorkspace?.id ?? "");
-    } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : "The local database could not be opened.",
-      );
-    } finally {
-      setLoading(false);
-    }
+    })();
+    loadPromise.current = promise;
+    return promise;
   }, []);
 
   useEffect(() => {
@@ -75,6 +89,7 @@ export function FinanceProvider({
 
   const reload = useCallback(async () => {
     setError("");
+    setRecovery(null);
     try {
       await repository.initialize();
       const [available, selected] = await Promise.all([
@@ -91,11 +106,10 @@ export function FinanceProvider({
       setWorkspaceId(selectedWorkspace?.id ?? "");
       setRefreshToken((token) => token + 1);
     } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : "The restored local workspace could not be loaded. Try again.",
-      );
+      const recoveryInfo = classifyRecoveryError(cause);
+      setRecovery(recoveryInfo);
+      setError(recoveryInfo.description);
+      console.error("Restored local workspace could not be loaded", recoveryInfo.details);
       throw cause;
     }
   }, []);
@@ -126,6 +140,7 @@ export function FinanceProvider({
       },
       loading,
       error,
+      recovery,
       retry,
       selectWorkspace,
       createWorkspace,
@@ -136,6 +151,7 @@ export function FinanceProvider({
     [
       createWorkspace,
       error,
+      recovery,
       loading,
       refreshToken,
       reload,

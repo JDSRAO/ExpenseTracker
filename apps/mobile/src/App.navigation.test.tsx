@@ -4,6 +4,21 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
+const financeMocks = vi.hoisted(() => ({
+  retry: vi.fn(),
+  state: {
+    loading: false,
+    error: null as string | null,
+    recovery: null as {
+      category: "migration" | "storage" | "unsupported_schema";
+      retryability: "retryable" | "non_retryable";
+      nextAction: "retry" | "restore_supported_backup";
+      title: string;
+      description: string;
+    } | null,
+  },
+}));
+
 vi.mock("react-native", () => {
   return {
     ActivityIndicator: "ActivityIndicator",
@@ -146,9 +161,10 @@ vi.mock("@react-navigation/native-stack", async () => {
 vi.mock("./state/FinanceProvider", () => ({
   FinanceProvider: ({ children }: { children?: React.ReactNode }) => children,
   useFinance: () => ({
-    loading: false,
-    error: null,
-    retry: vi.fn(),
+    loading: financeMocks.state.loading,
+    error: financeMocks.state.error,
+    recovery: financeMocks.state.recovery,
+    retry: financeMocks.retry,
   }),
 }));
 
@@ -187,9 +203,78 @@ afterEach(() => {
     act(() => renderer?.unmount());
     renderer = undefined;
   }
+  financeMocks.state.loading = false;
+  financeMocks.state.error = null;
+  financeMocks.state.recovery = null;
+  financeMocks.retry.mockReset();
 });
 
 describe("bottom navigation behavior", () => {
+  it("shows retryable database recovery copy and runs the retry action", async () => {
+    financeMocks.state.error = "The local database update could not be completed. Try again.";
+    financeMocks.state.recovery = {
+      category: "migration",
+      retryability: "retryable",
+      nextAction: "retry",
+      title: "Local database update failed",
+      description: financeMocks.state.error,
+    };
+
+    await act(async () => {
+      renderer = TestRenderer.create(<AppNavigation />);
+    });
+
+    const text = renderer!.root
+      .findAll((item) => String(item.type) === "Text")
+      .flatMap((item) => item.children)
+      .filter((child): child is string => typeof child === "string")
+      .join(" ");
+    expect(text).toContain("Local database update failed");
+    expect(text).toContain("Try again");
+    expect(text).not.toContain("SELECT");
+    expect(text).not.toContain("CREATE TABLE");
+
+    const retry = renderer!.root.findAll(
+      (item) =>
+        item.props.accessibilityRole === "button" &&
+        item.props.onPress === financeMocks.retry,
+    )[0];
+    expect(retry).toBeDefined();
+    act(() => retry!.props.onPress());
+    expect(financeMocks.retry).toHaveBeenCalledOnce();
+  });
+
+  it("renders permanent unsupported-schema failures without a retry control", async () => {
+    financeMocks.state.error =
+      "This database was created with a newer format. Restore a compatible backup or update the app.";
+    financeMocks.state.recovery = {
+      category: "unsupported_schema",
+      retryability: "non_retryable",
+      nextAction: "restore_supported_backup",
+      title: "Unsupported local database",
+      description: financeMocks.state.error,
+    };
+
+    await act(async () => {
+      renderer = TestRenderer.create(<AppNavigation />);
+    });
+
+    const text = renderer!.root
+      .findAll((item) => String(item.type) === "Text")
+      .flatMap((item) => item.children)
+      .filter((child): child is string => typeof child === "string")
+      .join(" ");
+    expect(text).toContain("Unsupported local database");
+    expect(text).toContain("Restore a compatible backup");
+    expect(
+      renderer!.root.findAll(
+        (item) =>
+          item.props.accessibilityRole === "button" &&
+          item.props.onPress === financeMocks.retry,
+      ),
+    ).toHaveLength(0);
+  });
+
   it("renders exactly five primary tabs and updates the selected tab", async () => {
     await act(async () => {
       renderer = TestRenderer.create(<Tabs />);

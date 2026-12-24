@@ -1,4 +1,4 @@
-**Status:** planned
+**Status:** completed
 
 # Database Failure Recovery
 

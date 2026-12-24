@@ -1,5 +1,9 @@
-import type { SqliteDatabase } from "./types.js";
-import { MigrationError } from "./errors.js";
+import type { SqliteDatabase, SqliteRow } from "./types.js";
+import {
+  CoreSchemaValidationError,
+  MigrationError,
+  UnsupportedSchemaError,
+} from "./errors.js";
 
 const IMMUTABILITY_TRIGGERS = `
 CREATE TRIGGER IF NOT EXISTS journal_batches_no_update
@@ -41,12 +45,12 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   name TEXT NOT NULL,
   applied_at TEXT NOT NULL
 );
-CREATE TABLE workspaces (
+CREATE TABLE IF NOT EXISTS workspaces (
   id TEXT PRIMARY KEY,
   archived_at TEXT,
   payload TEXT NOT NULL
 );
-CREATE TABLE accounts (
+CREATE TABLE IF NOT EXISTS accounts (
   id TEXT PRIMARY KEY,
   workspace_id TEXT NOT NULL,
   classification TEXT NOT NULL,
@@ -55,7 +59,7 @@ CREATE TABLE accounts (
   payload TEXT NOT NULL,
   FOREIGN KEY (workspace_id) REFERENCES workspaces(id)
 );
-CREATE TABLE categories (
+CREATE TABLE IF NOT EXISTS categories (
   id TEXT PRIMARY KEY,
   workspace_id TEXT NOT NULL,
   type TEXT NOT NULL,
@@ -65,15 +69,14 @@ CREATE TABLE categories (
   FOREIGN KEY (workspace_id) REFERENCES workspaces(id),
   FOREIGN KEY (parent_id) REFERENCES categories(id)
 );
-CREATE TABLE payment_modes (
+CREATE TABLE IF NOT EXISTS payment_modes (
   id TEXT PRIMARY KEY,
   workspace_id TEXT NOT NULL,
-  code TEXT NOT NULL,
   archived_at TEXT,
   payload TEXT NOT NULL,
   FOREIGN KEY (workspace_id) REFERENCES workspaces(id)
 );
-CREATE TABLE transactions (
+CREATE TABLE IF NOT EXISTS transactions (
   id TEXT PRIMARY KEY,
   workspace_id TEXT NOT NULL,
   idempotency_key TEXT NOT NULL,
@@ -82,7 +85,7 @@ CREATE TABLE transactions (
   UNIQUE(workspace_id, idempotency_key),
   FOREIGN KEY (workspace_id) REFERENCES workspaces(id)
 );
-CREATE TABLE journal_batches (
+CREATE TABLE IF NOT EXISTS journal_batches (
   id TEXT PRIMARY KEY,
   workspace_id TEXT NOT NULL,
   transaction_id TEXT NOT NULL,
@@ -90,7 +93,7 @@ CREATE TABLE journal_batches (
   payload TEXT NOT NULL,
   FOREIGN KEY (workspace_id) REFERENCES workspaces(id)
 );
-CREATE TABLE journal_entries (
+CREATE TABLE IF NOT EXISTS journal_entries (
   id TEXT PRIMARY KEY,
   workspace_id TEXT NOT NULL,
   transaction_id TEXT NOT NULL,
@@ -102,7 +105,7 @@ CREATE TABLE journal_entries (
   FOREIGN KEY (workspace_id) REFERENCES workspaces(id),
   FOREIGN KEY (batch_id) REFERENCES journal_batches(id)
 );
-CREATE TABLE journal_postings (
+CREATE TABLE IF NOT EXISTS journal_postings (
   id TEXT PRIMARY KEY,
   workspace_id TEXT NOT NULL,
   entry_id TEXT NOT NULL,
@@ -116,7 +119,7 @@ CREATE TABLE journal_postings (
   FOREIGN KEY (entry_id) REFERENCES journal_entries(id),
   FOREIGN KEY (account_id) REFERENCES accounts(id)
 );
-CREATE TABLE operation_log (
+CREATE TABLE IF NOT EXISTS operation_log (
   id TEXT PRIMARY KEY,
   workspace_id TEXT NOT NULL,
   entity_type TEXT NOT NULL,
@@ -128,12 +131,12 @@ CREATE TABLE operation_log (
   created_at TEXT NOT NULL,
   UNIQUE(workspace_id, entity_type, entity_id, revision)
 );
-CREATE INDEX accounts_workspace_idx ON accounts(workspace_id);
-CREATE INDEX categories_workspace_idx ON categories(workspace_id);
-CREATE INDEX payment_modes_workspace_idx ON payment_modes(workspace_id);
-CREATE INDEX entries_workspace_date_idx ON journal_entries(workspace_id, financial_date);
-CREATE INDEX postings_account_date_idx ON journal_postings(account_id, financial_date);
-CREATE INDEX operation_log_workspace_revision_idx ON operation_log(workspace_id, revision);
+CREATE INDEX IF NOT EXISTS accounts_workspace_idx ON accounts(workspace_id);
+CREATE INDEX IF NOT EXISTS categories_workspace_idx ON categories(workspace_id);
+CREATE INDEX IF NOT EXISTS payment_modes_workspace_idx ON payment_modes(workspace_id);
+CREATE INDEX IF NOT EXISTS entries_workspace_date_idx ON journal_entries(workspace_id, financial_date);
+CREATE INDEX IF NOT EXISTS postings_account_date_idx ON journal_postings(account_id, financial_date);
+CREATE INDEX IF NOT EXISTS operation_log_workspace_revision_idx ON operation_log(workspace_id, revision);
 ${IMMUTABILITY_TRIGGERS}
 `,
   },
@@ -181,7 +184,7 @@ CREATE INDEX operation_log_attempt_count_idx ON operation_log(attempt_count);
     version: 4,
     name: "add-credit-cards",
     sql: `
-CREATE TABLE credit_cards (
+CREATE TABLE IF NOT EXISTS credit_cards (
   id TEXT PRIMARY KEY,
   workspace_id TEXT NOT NULL,
   liability_account_id TEXT NOT NULL,
@@ -192,15 +195,15 @@ CREATE TABLE credit_cards (
   FOREIGN KEY (liability_account_id) REFERENCES accounts(id),
   UNIQUE(workspace_id, liability_account_id)
 );
-CREATE INDEX credit_cards_workspace_idx ON credit_cards(workspace_id);
-CREATE INDEX credit_cards_liability_account_idx ON credit_cards(liability_account_id);
+CREATE INDEX IF NOT EXISTS credit_cards_workspace_idx ON credit_cards(workspace_id);
+CREATE INDEX IF NOT EXISTS credit_cards_liability_account_idx ON credit_cards(liability_account_id);
 `,
   },
   {
     version: 5,
     name: "add-import-audit",
     sql: `
-CREATE TABLE import_batches (
+CREATE TABLE IF NOT EXISTS import_batches (
   id TEXT PRIMARY KEY,
   workspace_id TEXT NOT NULL,
   source TEXT NOT NULL,
@@ -213,7 +216,7 @@ CREATE TABLE import_batches (
   payload TEXT NOT NULL,
   FOREIGN KEY (workspace_id) REFERENCES workspaces(id)
 );
-CREATE TABLE import_rows (
+CREATE TABLE IF NOT EXISTS import_rows (
   batch_id TEXT NOT NULL,
   source_row_id TEXT PRIMARY KEY,
   workspace_id TEXT NOT NULL,
@@ -231,16 +234,16 @@ CREATE TABLE import_rows (
   FOREIGN KEY (batch_id) REFERENCES import_batches(id),
   FOREIGN KEY (workspace_id) REFERENCES workspaces(id)
 );
-CREATE INDEX import_batches_workspace_idx ON import_batches(workspace_id, status);
-CREATE INDEX import_rows_workspace_fingerprint_idx ON import_rows(workspace_id, fingerprint);
-CREATE INDEX import_rows_outcome_idx ON import_rows(batch_id, outcome);
+CREATE INDEX IF NOT EXISTS import_batches_workspace_idx ON import_batches(workspace_id, status);
+CREATE INDEX IF NOT EXISTS import_rows_workspace_fingerprint_idx ON import_rows(workspace_id, fingerprint);
+CREATE INDEX IF NOT EXISTS import_rows_outcome_idx ON import_rows(batch_id, outcome);
 `,
   },
   {
     version: 6,
     name: "add-refund-relations",
     sql: `
-CREATE TABLE refund_relations (
+CREATE TABLE IF NOT EXISTS refund_relations (
   id TEXT PRIMARY KEY,
   workspace_id TEXT NOT NULL,
   original_transaction_id TEXT NOT NULL,
@@ -256,9 +259,9 @@ CREATE TABLE refund_relations (
   FOREIGN KEY (refund_transaction_id) REFERENCES transactions(id),
   UNIQUE(workspace_id, refund_transaction_id, original_split_id)
 );
-CREATE INDEX refund_relations_original_idx
+CREATE INDEX IF NOT EXISTS refund_relations_original_idx
   ON refund_relations(workspace_id, original_transaction_id, original_split_id);
-CREATE INDEX refund_relations_refund_idx
+CREATE INDEX IF NOT EXISTS refund_relations_refund_idx
   ON refund_relations(workspace_id, refund_transaction_id);
 `,
   },
@@ -266,7 +269,7 @@ CREATE INDEX refund_relations_refund_idx
     version: 7,
     name: "add-reconciliation-sessions",
     sql: `
-CREATE TABLE reconciliation_sessions (
+CREATE TABLE IF NOT EXISTS reconciliation_sessions (
   id TEXT PRIMARY KEY,
   workspace_id TEXT NOT NULL,
   account_id TEXT NOT NULL,
@@ -278,7 +281,7 @@ CREATE TABLE reconciliation_sessions (
   FOREIGN KEY (workspace_id) REFERENCES workspaces(id),
   FOREIGN KEY (account_id) REFERENCES accounts(id)
 );
-CREATE INDEX reconciliation_sessions_account_date_idx
+CREATE INDEX IF NOT EXISTS reconciliation_sessions_account_date_idx
   ON reconciliation_sessions(workspace_id, account_id, statement_date, created_at);
 `,
   },
@@ -630,37 +633,233 @@ END;
 ] as const;
 export const CURRENT_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]?.version ?? 0;
 
+type RequiredColumns = Readonly<Record<string, readonly string[]>>;
+
+const MIGRATION_REQUIRED_COLUMNS: Readonly<Record<number, RequiredColumns>> = {
+  1: {
+    workspaces: ["id", "payload"],
+    accounts: ["id", "workspace_id", "classification", "currency", "payload"],
+    categories: ["id", "workspace_id", "type", "payload"],
+    payment_modes: ["id", "workspace_id", "payload"],
+    transactions: ["id", "workspace_id", "idempotency_key", "financial_date", "payload"],
+    journal_batches: ["id", "workspace_id", "transaction_id", "idempotency_key", "payload"],
+    journal_entries: ["id", "workspace_id", "transaction_id", "batch_id", "financial_date", "posted_at", "reporting_currency", "payload"],
+    journal_postings: ["id", "workspace_id", "entry_id", "account_id", "side", "account_amount_minor", "account_currency", "financial_date", "payload"],
+    operation_log: ["id", "workspace_id", "entity_type", "entity_id", "operation", "revision", "dependency_ids", "payload", "created_at"],
+  },
+  2: {
+    payment_modes: ["id", "workspace_id", "payload"],
+  },
+  3: {
+    operation_log: ["status", "attempt_count", "retry_after", "last_error", "block_reason"],
+  },
+  4: {
+    credit_cards: ["id", "workspace_id", "liability_account_id", "currency", "payload"],
+  },
+  5: {
+    import_batches: ["id", "workspace_id", "source", "status", "mappings", "payload"],
+    import_rows: ["batch_id", "source_row_id", "workspace_id", "source_row_number", "outcome", "payload"],
+  },
+  6: {
+    refund_relations: ["id", "workspace_id", "original_transaction_id", "refund_transaction_id", "original_split_id", "amount_minor", "currency", "refund_policy", "payload"],
+  },
+  7: {
+    reconciliation_sessions: ["id", "workspace_id", "account_id", "statement_date", "status", "payload"],
+  },
+  8: {
+    savings_goals: ["id", "workspace_id", "account_id", "payload"],
+    goal_allocations: ["id", "goal_id", "workspace_id", "account_id", "amount_minor", "currency", "scale", "payload"],
+    debt_goals: ["id", "workspace_id", "account_id", "payload"],
+  },
+  9: {
+    transaction_receipts: ["id", "workspace_id", "transaction_id", "file_name", "content_type", "byte_length", "sha256", "media_key", "payload"],
+  },
+  10: {
+    csv_profiles: ["id", "workspace_id", "name", "revision", "layout_fingerprint", "payload"],
+  },
+  11: {
+    recurring_rules: ["id", "workspace_id", "template_transaction_id", "frequency", "state", "payload"],
+    recurring_occurrences: ["id", "workspace_id", "rule_id", "occurrence_date", "status", "payload"],
+  },
+  12: {
+    budgets: ["id", "workspace_id", "period_type", "starts_on", "ends_on", "currency", "rollover", "warning_basis_points", "payload"],
+  },
+  13: {
+    credit_card_statements: ["id", "workspace_id", "credit_card_id", "liability_account_id", "statement_date", "opening_balance_minor", "closing_balance_minor", "minimum_payment_minor", "payload"],
+  },
+};
+
+async function tableColumns(database: SqliteDatabase, tableName: string): Promise<readonly string[]> {
+  const rows = await database.getAllAsync<SqliteRow>(`PRAGMA table_info("${tableName}")`);
+  return rows.map((row) => String(row["name"] ?? ""));
+}
+
+async function missingRequiredColumns(
+  database: SqliteDatabase,
+  requirements: RequiredColumns,
+): Promise<readonly string[]> {
+  const missing: string[] = [];
+  for (const [tableName, requiredColumns] of Object.entries(requirements)) {
+    const columns = await tableColumns(database, tableName);
+    if (columns.length === 0) {
+      missing.push(`table ${tableName}`);
+      continue;
+    }
+    for (const columnName of requiredColumns) {
+      if (!columns.includes(columnName)) missing.push(`column ${tableName}.${columnName}`);
+    }
+  }
+  return missing;
+}
+
+async function repairPaymentModes(database: SqliteDatabase): Promise<void> {
+  const columns = await tableColumns(database, "payment_modes");
+  const legacyColumns = await tableColumns(database, "payment_modes_v1");
+  if (columns.length === 0) {
+    await database.execAsync(`
+CREATE TABLE IF NOT EXISTS payment_modes (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  archived_at TEXT,
+  payload TEXT NOT NULL,
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id)
+);
+`);
+    if (legacyColumns.includes("id") && legacyColumns.includes("workspace_id") && legacyColumns.includes("payload")) {
+      await database.execAsync(`
+INSERT OR IGNORE INTO payment_modes (id, workspace_id, archived_at, payload)
+SELECT id, workspace_id, archived_at,
+CASE WHEN json_valid(payload) THEN json_remove(payload, '$.code') ELSE payload END
+FROM payment_modes_v1;
+DROP TABLE payment_modes_v1;
+`);
+    }
+    return;
+  }
+  if (columns.includes("code")) {
+    await database.execAsync("ALTER TABLE payment_modes RENAME TO payment_modes_v1;");
+    await database.execAsync(`
+CREATE TABLE payment_modes (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  archived_at TEXT,
+  payload TEXT NOT NULL,
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id)
+);
+INSERT INTO payment_modes (id, workspace_id, archived_at, payload)
+SELECT id, workspace_id, archived_at,
+CASE WHEN json_valid(payload) THEN json_remove(payload, '$.code') ELSE payload END
+FROM payment_modes_v1;
+DROP TABLE payment_modes_v1;
+CREATE INDEX IF NOT EXISTS payment_modes_workspace_idx ON payment_modes(workspace_id);
+`);
+  }
+}
+
+async function repairOperationLog(database: SqliteDatabase): Promise<void> {
+  const columns = await tableColumns(database, "operation_log");
+  if (!columns.includes("status")) await database.execAsync("ALTER TABLE operation_log ADD COLUMN status TEXT NOT NULL DEFAULT 'ready';");
+  if (!columns.includes("attempt_count")) await database.execAsync("ALTER TABLE operation_log ADD COLUMN attempt_count INTEGER NOT NULL DEFAULT 0;");
+  if (!columns.includes("retry_after")) await database.execAsync("ALTER TABLE operation_log ADD COLUMN retry_after TEXT;");
+  if (!columns.includes("last_error")) await database.execAsync("ALTER TABLE operation_log ADD COLUMN last_error TEXT;");
+  if (!columns.includes("block_reason")) await database.execAsync("ALTER TABLE operation_log ADD COLUMN block_reason TEXT;");
+  await database.execAsync("CREATE INDEX IF NOT EXISTS operation_log_status_idx ON operation_log(status, workspace_id);");
+  await database.execAsync("CREATE INDEX IF NOT EXISTS operation_log_attempt_count_idx ON operation_log(attempt_count);");
+}
+
+async function repairMigration(database: SqliteDatabase, migration: (typeof MIGRATIONS)[number]): Promise<void> {
+  if (migration.version === 2) {
+    await repairPaymentModes(database);
+    return;
+  }
+  if (migration.version === 3) {
+    await repairOperationLog(database);
+    return;
+  }
+  await database.execAsync(migration.sql);
+}
+
+export async function readSchemaVersion(database: SqliteDatabase): Promise<number> {
+  const pragmaRow = await database.getFirstAsync("PRAGMA user_version");
+  const pragmaVersion = typeof pragmaRow?.["user_version"] === "number"
+    ? pragmaRow["user_version"]
+    : 0;
+  let migrationVersion = 0;
+  try {
+    const migrationRow = await database.getFirstAsync(
+      "SELECT MAX(version) AS version FROM schema_migrations",
+    );
+    migrationVersion = typeof migrationRow?.["version"] === "number"
+      ? migrationRow["version"]
+      : 0;
+  } catch {
+    migrationVersion = 0;
+  }
+  return Math.max(pragmaVersion, migrationVersion);
+}
+
+async function validateCoreSchema(database: SqliteDatabase): Promise<void> {
+  const missing: string[] = [];
+  for (const requirements of Object.values(MIGRATION_REQUIRED_COLUMNS)) {
+    missing.push(...await missingRequiredColumns(database, requirements));
+  }
+  if (missing.length > 0) {
+    throw new CoreSchemaValidationError([...new Set(missing)].join(", "));
+  }
+}
+
 export async function migrateDatabase(database: SqliteDatabase): Promise<void> {
   try {
     await database.execAsync("PRAGMA foreign_keys = ON;");
+    await database.execAsync(`
+CREATE TABLE IF NOT EXISTS schema_migrations (
+  version INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  applied_at TEXT NOT NULL
+);
+`);
+  } catch (error) {
+    throw new MigrationError("SQLite migration bootstrap failed; back up the database before retrying", { cause: error });
+  }
+
+  try {
+    const reportedVersion = await readSchemaVersion(database);
+    if (reportedVersion > CURRENT_SCHEMA_VERSION) {
+      throw new UnsupportedSchemaError(reportedVersion, CURRENT_SCHEMA_VERSION);
+    }
+
     for (const migration of MIGRATIONS) {
       const applied = await database.getFirstAsync(
         "SELECT version FROM schema_migrations WHERE version = ?",
         [migration.version],
-      ).catch(() => null);
-      if (applied !== null) continue;
+      );
+      const requirements = MIGRATION_REQUIRED_COLUMNS[migration.version];
+      const missing = requirements
+        ? await missingRequiredColumns(database, requirements)
+        : [];
+
+      if (applied !== null && missing.length === 0) continue;
+
       await database.withTransactionAsync(async () => {
-        await database.execAsync(migration.sql);
+        if (applied !== null) {
+          await repairMigration(database, migration);
+        } else {
+          await database.execAsync(migration.sql);
+        }
         await database.runAsync(
-          "INSERT INTO schema_migrations(version, name, applied_at) VALUES (?, ?, ?)",
+          "INSERT OR REPLACE INTO schema_migrations(version, name, applied_at) VALUES (?, ?, ?)",
           [migration.version, migration.name, new Date().toISOString()],
         );
         await database.execAsync(`PRAGMA user_version = ${migration.version};`);
       });
     }
-    const version = await readSchemaVersion(database);
-    if (version > CURRENT_SCHEMA_VERSION) {
-      throw new MigrationError(`Database schema version ${version} is newer than supported version ${CURRENT_SCHEMA_VERSION}`);
-    }
+
+    await database.execAsync(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION};`);
+    await validateCoreSchema(database);
   } catch (error) {
     if (error instanceof MigrationError) throw error;
     throw new MigrationError("SQLite migration failed; back up the database before retrying", { cause: error });
   }
-}
-
-export async function readSchemaVersion(database: SqliteDatabase): Promise<number> {
-  const row = await database.getFirstAsync("SELECT MAX(version) AS version FROM schema_migrations");
-  return typeof row?.["version"] === "number" ? row["version"] : 0;
 }
 
 export async function suspendImmutableLedger(database: SqliteDatabase): Promise<void> {

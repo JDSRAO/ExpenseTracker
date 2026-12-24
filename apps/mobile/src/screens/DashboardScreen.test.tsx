@@ -593,6 +593,8 @@ describe("DashboardScreen Overview", () => {
     expect(renderedText(root)).toContain("Could not load the overview");
     expect(renderedText(root)).toContain("Local database unavailable");
     expect(renderedText(root)).toContain("Try again");
+    expect(renderedText(root)).not.toContain("SELECT");
+    expect(renderedText(root)).not.toContain("CREATE TABLE");
     mocks.dashboard.mockClear();
     pressByLabel(root, "Try again");
     expect(mocks.dashboard).toHaveBeenCalled();

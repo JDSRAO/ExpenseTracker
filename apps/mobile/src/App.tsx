@@ -119,7 +119,7 @@ export function Tabs(): React.JSX.Element {
 
 export function AppNavigation(): React.JSX.Element {
   const { theme } = useTheme();
-  const { loading, error, retry } = useFinance();
+  const { loading, error, recovery, retry } = useFinance();
   const navigationTheme = theme.dark
     ? {
         ...DarkTheme,
@@ -164,6 +164,11 @@ export function AppNavigation(): React.JSX.Element {
     );
   }
   if (error) {
+    const title = recovery?.title ?? "Could not open the local database";
+    const nextAction =
+      recovery?.nextAction === "restore_supported_backup"
+        ? "Restore a compatible backup"
+        : "Try again";
     return (
       <View
         style={{
@@ -183,7 +188,7 @@ export function AppNavigation(): React.JSX.Element {
             textAlign: "center",
           }}
         >
-          Could not open the local database
+          {title}
         </Text>
         <Text
           style={{
@@ -194,18 +199,26 @@ export function AppNavigation(): React.JSX.Element {
         >
           {error}
         </Text>
-        <Pressable
-          accessibilityRole="button"
-          onPress={retry}
-          style={{
-            backgroundColor: theme.colors.primary,
-            borderRadius: 8,
-            paddingHorizontal: 18,
-            paddingVertical: 12,
-          }}
-        >
-          <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>Try again</Text>
-        </Pressable>
+        {recovery?.retryability === "retryable" || recovery === undefined ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={retry}
+            style={{
+              backgroundColor: theme.colors.primary,
+              borderRadius: 8,
+              paddingHorizontal: 18,
+              paddingVertical: 12,
+            }}
+          >
+            <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>
+              {nextAction}
+            </Text>
+          </Pressable>
+        ) : (
+          <Text style={{ color: theme.colors.muted, textAlign: "center" }}>
+            {nextAction}
+          </Text>
+        )}
       </View>
     );
   }

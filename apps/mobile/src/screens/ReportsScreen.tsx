@@ -83,7 +83,7 @@ export function ReportsScreen(): React.JSX.Element {
       appliedFilters,
     ],
   );
-  const { data, loading, error, retry } = useRepositoryData(load, refreshToken);
+  const { data, loading, error, recovery, retry } = useRepositoryData(load, refreshToken);
   const optionsLoad = useCallback(
     () => repository.entryOptions(workspaceId),
     [repository, workspaceId],
@@ -335,9 +335,13 @@ export function ReportsScreen(): React.JSX.Element {
         {loading ? <ActivityIndicator /> : null}
         {error ? (
           <EmptyState
-            title="Reports unavailable"
-            description={error}
-            action={<Button label="Try again" onPress={retry} />}
+            title={recovery?.title ?? "Reports unavailable"}
+            description={`${recovery?.description ?? error} Retrying reloads report data. No saved data or report choices are changed.`}
+            action={
+              recovery?.retryability === "non_retryable"
+                ? <AppText variant="caption" color={theme.colors.muted}>Restore a compatible backup</AppText>
+                : <Button label="Try again" onPress={retry} />
+            }
           />
         ) : null}
         {exportPhase !== "idle" ? (

@@ -314,6 +314,128 @@ function categoryRecord(
 }
 
 describe("SqliteExpenseRepository", () => {
+  it("retries initialization after a transient migration failure", async () => {
+    const database = open();
+    let failBootstrap = true;
+    database.sqlite.failBefore = (sql) =>
+      failBootstrap &&
+      sql.includes("PRAGMA foreign_keys = ON;");
+    await expect(database.repository.initialize()).rejects.toMatchObject({
+      name: "MigrationError",
+      code: "MIGRATION_FAILED",
+    });
+    failBootstrap = false;
+
+    await expect(database.repository.initialize()).resolves.toBeUndefined();
+    await expect(database.repository.initialize()).resolves.toBeUndefined();
+    expect(database.repository).toBeDefined();
+  });
+
+  it("shares an in-flight initialization instead of starting concurrent migrations", async () => {
+    const database = open();
+    const first = database.repository.initialize();
+    const second = database.repository.initialize();
+
+    expect(second).toBe(first);
+    await Promise.all([first, second]);
+  });
+
+  it("repairs missing core tables for a marked-applied migration", async () => {
+    const database = open();
+    database.sqlite.native.exec(`
+      CREATE TABLE schema_migrations (
+        version INTEGER PRIMARY KEY,
+        name TEXT NOT NULL,
+        applied_at TEXT NOT NULL
+      );
+      INSERT INTO schema_migrations(version, name, applied_at)
+      VALUES (1, 'initial-ledger-schema', '2026-01-02T03:04:05.000Z');
+    `);
+
+    await database.repository.initialize();
+    expect(await database.repository.getSchemaVersion()).toBe(13);
+
+    const coreTables = database.sqlite.native.prepare(`
+      SELECT name
+      FROM sqlite_master
+      WHERE type = 'table'
+        AND name IN ('workspaces', 'accounts', 'categories', 'payment_modes', 'schema_migrations')
+      ORDER BY name
+    `).all();
+    expect(coreTables.map((row) => row.name)).toEqual([
+      "accounts",
+      "categories",
+      "payment_modes",
+      "schema_migrations",
+      "workspaces",
+    ]);
+  });
+
+  it("repairs orphaned migration versions instead of returning them as valid", async () => {
+    const database = open();
+    database.sqlite.native.exec(`
+      CREATE TABLE schema_migrations (
+        version INTEGER PRIMARY KEY,
+        name TEXT NOT NULL,
+        applied_at TEXT NOT NULL
+      );
+    `);
+    for (let version = 1; version <= 13; version += 1) {
+      database.sqlite.native.prepare(
+        "INSERT INTO schema_migrations(version, name, applied_at) VALUES (?, ?, ?)",
+      ).run(version, `reproduction-version-${version}`, NOW);
+    }
+
+    await database.repository.initialize();
+    expect(await database.repository.getSchemaVersion()).toBe(13);
+    expect(database.sqlite.native.prepare(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('workspaces','accounts','categories','payment_modes','schema_migrations')",
+    ).all()).toHaveLength(5);
+    await expect(database.repository.listWorkspaces()).resolves.toEqual([]);
+  });
+
+  it("rejects a future schema version without recreating the database", async () => {
+    const database = open();
+    database.sqlite.native.exec(`
+      CREATE TABLE schema_migrations (
+        version INTEGER PRIMARY KEY,
+        name TEXT NOT NULL,
+        applied_at TEXT NOT NULL
+      );
+      INSERT INTO schema_migrations(version, name, applied_at)
+      VALUES (14, 'future-schema', '2026-01-02T03:04:05.000Z');
+      PRAGMA user_version = 14;
+    `);
+
+    await expect(database.repository.initialize()).rejects.toMatchObject({
+      name: "UnsupportedSchemaError",
+      code: "MIGRATION_FAILED",
+    });
+    expect(database.sqlite.native.prepare(
+      "SELECT name FROM sqlite_master WHERE type = 'table'",
+    ).all().length).toBe(1);
+  });
+
+  it("repairs a marked-applied migration when an expected column is missing", async () => {
+    const data = await fixture();
+    data.sqlite.native.exec(`
+      DROP INDEX IF EXISTS operation_log_status_idx;
+      ALTER TABLE operation_log DROP COLUMN status;
+    `);
+
+    const repaired = createSqliteRepository(data.sqlite, {
+      id: ids(),
+      now: () => NOW,
+      clientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    });
+    await repaired.initialize();
+
+    const columns = data.sqlite.native.prepare(
+      "PRAGMA table_info(operation_log)",
+    ).all().map((row) => String((row as { name: unknown }).name));
+    expect(columns).toContain("status");
+  });
+
   it("migrates once and seeds exact ledger accounts, categories and payment modes", async () => {
     const data = await fixture();
     expect(await data.repository.getSchemaVersion()).toBe(13);
@@ -472,6 +594,30 @@ describe("SqliteExpenseRepository", () => {
     expect(data.sqlite.native.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'csv_profiles'",
     ).get()).toEqual({ name: "csv_profiles" });
+  });
+
+  it("preserves existing ledger data when a marked migration is repaired", async () => {
+    const data = await fixture();
+    const expense = data.categories.find((category) => category.type === "EXPENSE")!;
+    const original = journalFixture(data.workspace.id, data.accounts, data.cashAccount.id, expense.id);
+    await data.repository.postJournalBatch(original.batch, original.transaction);
+
+    data.sqlite.native.exec(
+      "DROP TABLE credit_card_statements; DELETE FROM schema_migrations WHERE version = 13;",
+    );
+
+    const repaired = createSqliteRepository(data.sqlite, {
+      id: ids(),
+      now: () => NOW,
+      clientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    });
+    await repaired.initialize();
+
+    expect(await repaired.getTransaction(original.transaction.id)).toEqual(original.transaction);
+    expect(await repaired.getJournalBatch(original.batch.id)).toEqual(original.batch);
+    expect(data.sqlite.native.prepare(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'credit_card_statements'",
+    ).get()).toEqual({ name: "credit_card_statements" });
   });
 
   it("migrates schema version 12 additively to credit-card statements", async () => {

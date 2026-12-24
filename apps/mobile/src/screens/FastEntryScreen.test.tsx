@@ -72,6 +72,46 @@ vi.mock("expo-document-picker", () => ({
   getDocumentAsync: mocks.documentPicker,
 }));
 
+vi.mock("@expense/database", () => ({
+  classifyRecoveryError: (cause: unknown) => {
+    const name = cause instanceof Error ? cause.name : "";
+    if (name === "UnsupportedSchemaError") {
+      return {
+        category: "unsupported_schema",
+        retryability: "non_retryable",
+        nextAction: "restore_supported_backup",
+        title: "Unsupported local database",
+        description: "This database was created with a newer format. Restore a compatible backup or update the app.",
+      };
+    }
+    if (name === "MigrationError" || name === "CoreSchemaValidationError") {
+      return {
+        category: "migration",
+        retryability: "retryable",
+        nextAction: "retry",
+        title: "Local database update failed",
+        description: "The local database update could not be completed. Try again.",
+      };
+    }
+    if (name === "StorageError") {
+      return {
+        category: "storage",
+        retryability: "retryable",
+        nextAction: "retry",
+        title: "Local storage unavailable",
+        description: "The local database could not be accessed. Try again.",
+      };
+    }
+    return {
+      category: "storage",
+      retryability: "retryable",
+      nextAction: "retry",
+      title: "Local data unavailable",
+      description: "The local data could not be loaded. Try again.",
+    };
+  },
+}));
+
 vi.mock("../data/receiptAttachmentStore", () => ({
   ExpoReceiptAttachmentStore: class {
     persist = mocks.persistReceipt;
@@ -270,6 +310,51 @@ beforeEach(() => {
 });
 
 describe("FastEntry staged state", () => {
+  it("shows calm entry-choice recovery and keeps save unavailable until choices retry", async () => {
+    mocks.repository.entryOptions
+      .mockRejectedValueOnce(new Error("database unavailable"))
+      .mockResolvedValueOnce({
+        accounts: [{ id: "cash", name: "Cash", active: true }],
+        incomeCategories: [{ id: "salary", name: "Salary", active: true }],
+        expenseCategories: [{ id: "food", name: "Food", active: true }],
+        paymentModes: [{ id: "card-mode", name: "Card", active: true }],
+      });
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = renderScreen({
+        ...repeatDraft,
+        amountMinor: 1234,
+        scale: 2,
+      });
+    });
+
+    expect(textContent(renderer)).toContain("Local data unavailable");
+    expect(textContent(renderer)).toContain("unsaved entered values are kept");
+    expect(textContent(renderer)).not.toContain("SELECT");
+    expect(textContent(renderer)).not.toContain("FROM ");
+    const continueButton = renderer.root.find(
+      (node) => node.props.accessibilityLabel === "Continue to details",
+    );
+    expect(continueButton.props.disabled).toBe(true);
+
+    setField(renderer, "Amount (INR)", "12.34");
+    pressByLabel(renderer, "Try again");
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(
+      renderer.root.find(
+        (node) => node.props.accessibilityLabel === "Amount (INR)",
+      ).props.value,
+    ).toBe("12.34");
+    expect(
+      renderer.root.find(
+        (node) => node.props.accessibilityLabel === "Continue to details",
+      ).props.disabled,
+    ).toBe(false);
+  });
+
   it("starts with transaction choices and amount, and keeps details hidden", async () => {
     let renderer!: TestRenderer.ReactTestRenderer;
     await act(async () => {

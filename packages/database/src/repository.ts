@@ -152,7 +152,15 @@ export class SqliteExpenseRepository implements ExpenseRepository {
   }
 
   public initialize(): Promise<void> {
-    this.initialization ??= migrateDatabase(this.database);
+    if (this.initialization === undefined) {
+      const initialization = migrateDatabase(this.database);
+      this.initialization = initialization;
+      void initialization.catch(() => {
+        if (this.initialization === initialization) {
+          this.initialization = undefined;
+        }
+      });
+    }
     return this.initialization;
   }
 

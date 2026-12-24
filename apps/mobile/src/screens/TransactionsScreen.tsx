@@ -88,6 +88,7 @@ export function TransactionsScreen(): React.JSX.Element {
     data,
     loading,
     error,
+    recovery,
     retry: retryTransactions,
   } = useRepositoryData(loadTransactions, refreshToken);
   const transactionSections = useMemo(
@@ -102,6 +103,7 @@ export function TransactionsScreen(): React.JSX.Element {
     data: filterOptions,
     loading: loadingOptions,
     error: filterOptionsError,
+    recovery: filterOptionsRecovery,
     retry: retryOptions,
   } = useRepositoryData(loadOptions, refreshToken);
   const sortedAccounts = useMemo(
@@ -268,9 +270,13 @@ export function TransactionsScreen(): React.JSX.Element {
 
       {error ? (
         <EmptyState
-          title="Could not load transactions"
-          description={error}
-          action={<Button label="Retry" onPress={retryTransactions} />}
+          title={recovery?.title ?? "Transactions unavailable"}
+          description={`${recovery?.description ?? error} Retrying reloads transactions and filter choices. No saved data or applied filters are changed.`}
+          action={
+            recovery?.retryability === "non_retryable"
+              ? <AppText variant="caption" color={theme.colors.muted}>Restore a compatible backup</AppText>
+              : <Button label="Try again" onPress={retryTransactions} />
+          }
         />
       ) : null}
       {loading ? (
@@ -397,14 +403,24 @@ export function TransactionsScreen(): React.JSX.Element {
                 <AppText variant="caption">Loading categories…</AppText>
               ) : filterOptionsError ? (
                 <View>
-                  <AppText variant="caption">
-                    Could not load categories and accounts: {filterOptionsError}
+                  <AppText variant="heading" accessibilityRole="header">
+                    {filterOptionsRecovery?.title ?? "Filter choices unavailable"}
                   </AppText>
-                  <Button
-                    label="Retry loading filter options"
-                    variant="secondary"
-                    onPress={retryOptions}
-                  />
+                  <AppText variant="caption">
+                    {filterOptionsRecovery?.description ?? filterOptionsError}{" "}
+                    Retrying reloads filter choices. No saved data or entered filters are changed.
+                  </AppText>
+                  {filterOptionsRecovery?.retryability === "non_retryable" ? (
+                    <AppText variant="caption" color={theme.colors.muted}>
+                      Restore a compatible backup
+                    </AppText>
+                  ) : (
+                    <Button
+                      label="Try again"
+                      variant="secondary"
+                      onPress={retryOptions}
+                    />
+                  )}
                 </View>
               ) : sortedCategories.length === 0 ? (
                 <AppText variant="caption">No categories available.</AppText>

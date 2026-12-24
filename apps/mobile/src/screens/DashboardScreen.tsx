@@ -59,7 +59,7 @@ export function DashboardScreen(): React.JSX.Element {
     () => repository.dashboard(workspaceId, period),
     [repository, workspaceId, period],
   );
-  const { data, loading, error, retry } = useRepositoryData(load, refreshToken);
+  const { data, loading, error, recovery, retry } = useRepositoryData(load, refreshToken);
   const periodLabel = mobilePeriodHeading(period);
   const heroLabel =
     data && !data.budgetEmpty
@@ -197,9 +197,13 @@ export function DashboardScreen(): React.JSX.Element {
 
         {error ? (
           <EmptyState
-            title="Overview unavailable"
-            description={`Could not load the overview. ${error} Use retry to load it again.`}
-            action={<Button label="Try again" onPress={retry} />}
+            title={recovery?.title ?? "Overview unavailable"}
+            description={`${recovery?.description ?? `Could not load the overview. ${error}`} Retrying reloads the overview. No saved data or period choices are changed.`}
+            action={
+              recovery?.retryability === "non_retryable"
+                ? <AppText variant="caption" color={theme.colors.muted}>Restore a compatible backup</AppText>
+                : <Button label="Try again" onPress={retry} />
+            }
           />
         ) : loading && !data ? (
           <View

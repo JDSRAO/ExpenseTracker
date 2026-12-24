@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { classifyRecoveryError, type RecoveryInfo } from "@expense/database";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 export function useRepositoryData<T>(
   load: () => Promise<T>,
@@ -7,30 +8,43 @@ export function useRepositoryData<T>(
   data: T | null;
   loading: boolean;
   error: string;
+  recovery: RecoveryInfo | null;
   retry: () => void;
 } {
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [recovery, setRecovery] = useState<RecoveryInfo | null>(null);
+  const executePromise = useRef<Promise<void> | null>(null);
   const execute = useCallback(async () => {
+    if (executePromise.current !== null) return executePromise.current;
     setLoading(true);
     setError("");
-    try {
-      setData(await load());
-    } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : "The local data could not be loaded.",
-      );
-    } finally {
-      setLoading(false);
-    }
+    setRecovery(null);
+    const promise = (async () => {
+      try {
+        setData(await load());
+      } catch (cause) {
+        const recoveryInfo = classifyRecoveryError(cause);
+        setRecovery(recoveryInfo);
+        setError(recoveryInfo.description);
+        console.error("Local data load failed", recoveryInfo.details);
+      } finally {
+        setLoading(false);
+        executePromise.current = null;
+      }
+    })();
+    executePromise.current = promise;
+    return promise;
   }, [load, refreshKey]);
 
   useEffect(() => {
     void execute();
   }, [execute]);
 
-  return { data, loading, error, retry: () => void execute() };
+  const retry = useCallback(() => {
+    void execute();
+  }, [execute]);
+
+  return { data, loading, error, recovery, retry };
 }

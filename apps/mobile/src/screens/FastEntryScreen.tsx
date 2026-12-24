@@ -26,6 +26,7 @@ import {
 } from "react-native";
 import { isReceiptAttachmentSizeAllowed, isSupportedReceiptAttachmentMimeType } from "@expense/import-export";
 import { currencyScale } from "@expense/validation";
+import { classifyRecoveryError, type RecoveryInfo } from "@expense/database";
 import type { EntryOption, FastEntryStage } from "../data/types";
 import type { AllocationFormRow } from "./entryFormValidation";
 import { formatMoney, formatMoneyInput, parseExactMoney } from "../data/money";
@@ -103,6 +104,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
   const [attachmentLoading, setAttachmentLoading] = useState(false);
   const [attachmentError, setAttachmentError] = useState("");
   const [loadingOptions, setLoadingOptions] = useState(true);
+  const [entryOptionsRecovery, setEntryOptionsRecovery] = useState<RecoveryInfo | null>(null);
   const scrollRef = useRef<React.ElementRef<typeof ScrollView>>(null);
   const fieldAnchors = useRef<
     Partial<Record<EntryField, React.ElementRef<typeof View>>>
@@ -180,8 +182,12 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
 
   const loadOptions = useCallback(async () => {
     setLoadingOptions(true);
+    setEntryOptionsRecovery(null);
+    setGeneralError("");
     try {
       const options = await repository.entryOptions(workspaceId);
+      setEntryOptionsRecovery(null);
+      setGeneralError("");
       setAccounts(options.accounts);
       setIncomeCategories(options.incomeCategories);
       setExpenseCategories(options.expenseCategories);
@@ -313,11 +319,17 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
         }
       }
     } catch (cause) {
-      setGeneralError(
-        cause instanceof Error
-          ? cause.message
-          : "Could not load entry choices.",
-      );
+      const recovery = classifyRecoveryError(cause);
+      setEntryOptionsRecovery(recovery);
+      setAccounts([]);
+      setIncomeCategories([]);
+      setExpenseCategories([]);
+      setPaymentModes([]);
+      setActivePaymentModes([]);
+      setAccountId("");
+      setCardAccountId("");
+      setPaymentModeId("");
+      setGeneralError("");
     } finally {
       setLoadingOptions(false);
     }
@@ -993,6 +1005,35 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
             ) : null}
           </View>
         ) : null}
+        {entryOptionsRecovery ? (
+          <View
+            accessibilityRole="alert"
+            style={{
+              borderWidth: 1,
+              borderColor: theme.colors.border,
+              borderRadius: theme.radius.md,
+              padding: theme.spacing.md,
+              gap: theme.spacing.sm,
+            }}
+          >
+            <AppText variant="heading" accessibilityRole="header">
+              {entryOptionsRecovery.title}
+            </AppText>
+            <AppText variant="caption">
+              {entryOptionsRecovery.description} Retrying reloads entry choices. Your unsaved entered values are kept.
+            </AppText>
+            {entryOptionsRecovery.retryability === "non_retryable" ? (
+              <AppText variant="caption" color={theme.colors.muted}>
+                Restore a compatible backup
+              </AppText>
+            ) : (
+              <Button
+                label="Try again"
+                onPress={() => void loadOptions()}
+              />
+            )}
+          </View>
+        ) : null}
         {entryStage === "capture" ? (
           <>
             <AppText variant="heading" accessibilityRole="header">
@@ -1054,7 +1095,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
             <Button
               label="Continue"
               accessibilityLabel="Continue to details"
-              disabled={loadingOptions}
+              disabled={loadingOptions || entryOptionsRecovery !== null}
               busy={loadingOptions}
               onPress={() => {
                 const capture = validateEntryCapture({
@@ -1763,6 +1804,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
           busy={saving || loadingOptions}
           disabled={
             loadingOptions ||
+            entryOptionsRecovery !== null ||
             accounts.length === 0 ||
             ((type === "card-purchase" || type === "card-repayment") &&
               (sortedCardAccounts.length === 0 ||
@@ -1955,7 +1997,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
             <Button
               label="Confirm and post"
               busy={saving}
-              disabled={saving || loadingOptions}
+              disabled={saving || loadingOptions || entryOptionsRecovery !== null}
               onPress={() => void submit()}
             />
             <Button

@@ -1,4 +1,4 @@
-**Status:** pending
+**Status:** done
 
 # 006 - Add Mobile Recovery Tests
 

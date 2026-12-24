@@ -203,19 +203,26 @@ vi.mock("../hooks/useRepositoryData", async () => {
       const [data, setData] = ReactModule.useState<unknown>(null);
       const [loading, setLoading] = ReactModule.useState(true);
       const [error, setError] = ReactModule.useState("");
+      const [recovery, setRecovery] = ReactModule.useState<unknown>(null);
       ReactModule.useEffect(() => {
         let mounted = true;
         setLoading(true);
         setError("");
+        setRecovery(null);
         void load()
           .then((value) => {
             if (mounted) setData(value);
           })
           .catch((cause: unknown) => {
             if (mounted) {
-              setError(
-                cause instanceof Error ? cause.message : "Could not load.",
-              );
+              setRecovery({
+                category: "storage",
+                retryability: "retryable",
+                nextAction: "retry",
+                title: "Local data unavailable",
+                description: "The local data could not be loaded. Try again.",
+              });
+              setError(cause instanceof Error ? cause.message : "Could not load.");
             }
           })
           .finally(() => {
@@ -229,16 +236,25 @@ vi.mock("../hooks/useRepositoryData", async () => {
         data,
         loading,
         error,
+        recovery,
         retry: () => {
           setLoading(true);
+          setRecovery(null);
           void load()
             .then((value) => {
               setData(value);
               setError("");
             })
-            .catch((cause: unknown) =>
-              setError(cause instanceof Error ? cause.message : "Could not load."),
-            )
+            .catch((cause: unknown) => {
+              setRecovery({
+                category: "storage",
+                retryability: "retryable",
+                nextAction: "retry",
+                title: "Local data unavailable",
+                description: "The local data could not be loaded. Try again.",
+              });
+              setError(cause instanceof Error ? cause.message : "Could not load.");
+            })
             .finally(() => setLoading(false));
         },
       };
@@ -291,6 +307,27 @@ afterEach(() => {
 });
 
 describe("AccountsScreen lifecycle", () => {
+  it("shows primary recovery copy and a retry action when account choices fail", async () => {
+    mocks.repository.accounts
+      .mockRejectedValueOnce(new Error("SELECT * FROM accounts"))
+      .mockResolvedValueOnce([account]);
+
+    await act(async () => {
+      renderer = TestRenderer.create(<AccountsScreen />);
+      await Promise.resolve();
+    });
+
+    const text = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((node) => String(node.type) === "Text")
+      .flatMap((node) => node.children)
+      .filter((child): child is string => typeof child === "string")
+      .join(" ");
+    expect(text).toContain("Local data unavailable");
+    expect(text).toContain("Try again");
+    expect(text).not.toContain("SELECT");
+    expect(text).not.toContain("FROM ");
+  });
+
   it("creates an account locally with validated details", async () => {
     await act(async () => {
       renderer = TestRenderer.create(<AccountsScreen />);

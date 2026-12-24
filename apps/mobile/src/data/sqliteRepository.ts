@@ -16,6 +16,8 @@ import type {
   Workspace,
 } from "@expense/domain";
 import {
+  DatabaseError,
+  StorageError,
   SqliteExpenseRepository,
   type BackupSnapshot,
   type ExpenseRepository,
@@ -227,8 +229,14 @@ class ExpoSqliteAdapter implements SqliteDatabase {
 }
 
 async function openExpoSqliteDatabase(name = "expense-tracker.sqlite"): Promise<ExpoSqliteAdapter> {
-  const module = await import("expo-sqlite");
-  return new ExpoSqliteAdapter(await module.openDatabaseAsync(name));
+  try {
+    const module = await import("expo-sqlite");
+    return new ExpoSqliteAdapter(await module.openDatabaseAsync(name));
+  } catch (cause) {
+    throw new StorageError("The local SQLite database could not be opened", {
+      cause,
+    });
+  }
 }
 
 const workspaceStorageKey = "@expense/local/active-workspace/v1";
@@ -389,40 +397,59 @@ export class SqliteFinanceRepository implements FinanceRepository {
   private clientId = "";
 
   initialize(): Promise<void> {
-    this.initialization ??= this.initializeInternal();
+    if (this.initialization === undefined) {
+      const initialization = this.initializeInternal();
+      this.initialization = initialization;
+      void initialization.catch(() => {
+        if (this.initialization === initialization) {
+          this.initialization = undefined;
+        }
+      });
+    }
     return this.initialization;
   }
 
   private async initializeInternal(): Promise<void> {
-    const storedClientId = await AsyncStorage.getItem(clientStorageKey);
-    this.clientId = storedClientId ?? Crypto.randomUUID();
-    if (storedClientId === null) {
-      await AsyncStorage.setItem(clientStorageKey, this.clientId);
-    }
-    this.repository = new SqliteExpenseRepository(
-      await openExpoSqliteDatabase(),
-      {
-        id: () => Crypto.randomUUID(),
-        now: () => new Date().toISOString(),
-        clientId: this.clientId,
-      },
-    );
-    await this.repository.initialize();
-    let workspaces = await this.repository.listWorkspaces();
-    if (workspaces.length === 0) {
-      const seeded = await this.repository.createWorkspace({
-        name: "Personal",
-        reportingCurrency: "INR",
-        locale: "en-IN",
-        timeZone: "UTC",
+    try {
+      if (this.clientId === "") {
+        const storedClientId = await AsyncStorage.getItem(clientStorageKey);
+        this.clientId = storedClientId ?? Crypto.randomUUID();
+        if (storedClientId === null) {
+          await AsyncStorage.setItem(clientStorageKey, this.clientId);
+        }
+      }
+      if (this.repository === undefined) {
+        this.repository = new SqliteExpenseRepository(
+          await openExpoSqliteDatabase(),
+          {
+            id: () => Crypto.randomUUID(),
+            now: () => new Date().toISOString(),
+            clientId: this.clientId,
+          },
+        );
+      }
+      await this.repository.initialize();
+      let workspaces = await this.repository.listWorkspaces();
+      if (workspaces.length === 0) {
+        const seeded = await this.repository.createWorkspace({
+          name: "Personal",
+          reportingCurrency: "INR",
+          locale: "en-IN",
+          timeZone: "UTC",
+        });
+        workspaces = [seeded.workspace];
+      }
+      const storedSelection = await AsyncStorage.getItem(workspaceStorageKey);
+      this.selectedWorkspaceId =
+        workspaces.find((workspace) => workspace.id === storedSelection)?.id ??
+        workspaces[0]!.id;
+      await AsyncStorage.setItem(workspaceStorageKey, this.selectedWorkspaceId);
+    } catch (cause) {
+      if (cause instanceof DatabaseError) throw cause;
+      throw new StorageError("The local workspace could not be opened", {
+        cause,
       });
-      workspaces = [seeded.workspace];
     }
-    const storedSelection = await AsyncStorage.getItem(workspaceStorageKey);
-    this.selectedWorkspaceId =
-      workspaces.find((workspace) => workspace.id === storedSelection)?.id ??
-      workspaces[0]!.id;
-    await AsyncStorage.setItem(workspaceStorageKey, this.selectedWorkspaceId);
   }
 
   private async expenseRepository(): Promise<ExpenseRepository> {

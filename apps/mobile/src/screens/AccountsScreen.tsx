@@ -162,7 +162,7 @@ export function AccountsScreen(): React.JSX.Element {
     () => repository.accounts(workspaceId),
     [repository, workspaceId],
   );
-  const { data, loading, error, retry } = useRepositoryData(load, refreshToken);
+  const { data, loading, error, recovery, retry } = useRepositoryData(load, refreshToken);
 
   const openCreateForm = (): void => {
     setEditing(null);
@@ -402,10 +402,14 @@ export function AccountsScreen(): React.JSX.Element {
         {error ? (
           <Card>
             <EmptyState
-              title="Accounts unavailable"
-              description={`${error} Your saved account data has not been changed.`}
+              title={recovery?.title ?? "Accounts unavailable"}
+              description={`${recovery?.description ?? error} Retrying reloads accounts. No saved account data or unsaved form values are changed.`}
+              action={
+                recovery?.retryability === "non_retryable"
+                  ? <AppText variant="caption" color={theme.colors.muted}>Restore a compatible backup</AppText>
+                  : <Button label="Try again" onPress={retry} />
+              }
             />
-            <Button label="Retry loading accounts" onPress={retry} />
           </Card>
         ) : null}
 
