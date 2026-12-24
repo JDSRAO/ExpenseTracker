@@ -86,6 +86,11 @@ boundary without claiming network behavior.
   staged while creating a transaction or added later from transaction detail.
 - The MVP uses one device and does not provide authentication, cloud backup, or multi-device conflict
   resolution.
+- Daily expense reminders are an opt-in Android local preference: the Settings toggle starts
+  off, permission and scheduling must both succeed to enable it, and tapping it opens empty expense
+  Fast Entry. Reminder preferences and OS schedules are device-local and are excluded from backup
+  and restore; denied permission, unsupported platforms, and scheduling failures keep the effective
+  state off with recovery guidance. Deferments are listed in `docs/roadmap.md`.
 
 See `docs/architecture.md`, `docs/accounting-rules.md`, `docs/roadmap.md`,
 `docs/reconciliation-guide.md`, and `docs/credit-card-statements-guide.md`.

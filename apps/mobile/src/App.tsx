@@ -3,6 +3,7 @@ import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import {
   DarkTheme,
   DefaultTheme,
+  createNavigationContainerRef,
   NavigationContainer,
 } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
@@ -11,8 +12,9 @@ import { StatusBar } from "expo-status-bar";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { ActivityIndicator, Pressable, Text } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
-import { Component, type ErrorInfo, type ReactNode } from "react";
+import { Component, useEffect, type ErrorInfo, type ReactNode } from "react";
 import type { RootStackParamList, TabsParamList } from "./navigation/types";
+import type { NotificationResponseMetadata } from "./reminders/notificationAdapter";
 import { AccountsScreen } from "./screens/AccountsScreen";
 import { CategoriesScreen } from "./screens/CategoriesScreen";
 import { BudgetsScreen } from "./screens/BudgetsScreen";
@@ -35,6 +37,44 @@ import { FinanceProvider, useFinance } from "./state/FinanceProvider";
 
 const Tab = createBottomTabNavigator<TabsParamList>();
 const Stack = createNativeStackNavigator<RootStackParamList>();
+export const expenseReminderNavigationRef =
+  createNavigationContainerRef<RootStackParamList>();
+
+let lastExpenseReminderResponseKey: string | null = null;
+let pendingExpenseReminderResponse: NotificationResponseMetadata | null = null;
+
+export function resetExpenseReminderNavigationForTests(): void {
+  lastExpenseReminderResponseKey = null;
+  pendingExpenseReminderResponse = null;
+}
+
+export function handleExpenseReminderResponse(
+  metadata: NotificationResponseMetadata,
+): boolean {
+  if (metadata.notificationType !== "expense-entry") return false;
+
+  if (!expenseReminderNavigationRef.isReady()) {
+    pendingExpenseReminderResponse = metadata;
+    return true;
+  }
+
+  const responseKey =
+    `${metadata.notificationIdentifier}:${metadata.actionIdentifier}:${metadata.responseDate}`;
+  if (responseKey === lastExpenseReminderResponseKey) return false;
+  lastExpenseReminderResponseKey = responseKey;
+  pendingExpenseReminderResponse = null;
+  expenseReminderNavigationRef.navigate("FastEntry", {
+    initialType: "expense",
+  });
+  return true;
+}
+
+export function flushPendingExpenseReminderResponse(): void {
+  if (!pendingExpenseReminderResponse) return;
+  const pending = pendingExpenseReminderResponse;
+  pendingExpenseReminderResponse = null;
+  handleExpenseReminderResponse(pending);
+}
 
 export function Tabs(): React.JSX.Element {
   const { theme } = useTheme();
@@ -231,7 +271,11 @@ export function AppNavigation(): React.JSX.Element {
     );
   }
   return (
-    <NavigationContainer theme={navigationTheme}>
+    <NavigationContainer
+      ref={expenseReminderNavigationRef}
+      theme={navigationTheme}
+      onReady={flushPendingExpenseReminderResponse}
+    >
       <StatusBar
         style={theme.dark ? "light" : "dark"}
       />
@@ -323,6 +367,24 @@ export function AppNavigation(): React.JSX.Element {
 }
 
 function AppContent(): React.JSX.Element {
+  useEffect(() => {
+    let cleanup: (() => void) | undefined;
+    void import("./reminders/expenseReminderAdapter").then(
+      ({ expenseReminderService }) => {
+        void expenseReminderService.reconcile("startup");
+        void expenseReminderService
+          .getLastResponseMetadata()
+          .then((metadata) => {
+            if (metadata) handleExpenseReminderResponse(metadata);
+          });
+        cleanup = expenseReminderService.addResponseListener((metadata) => {
+          handleExpenseReminderResponse(metadata);
+        });
+      },
+    );
+    return () => cleanup?.();
+  }, []);
+
   return (
     <ThemeProvider>
       <FinanceProvider>

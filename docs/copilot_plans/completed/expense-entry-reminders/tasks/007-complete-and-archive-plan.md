@@ -1,6 +1,6 @@
 # 007 - Complete and archive plan
 
-**Status:** pending
+**Status:** done
 
 [Back to plan](../plan.md)
 
@@ -44,3 +44,21 @@ After the move, update incoming relative links in other plans that target this p
 - Plan and task links resolve after the move.
 - Roadmap status and links match the completed plan.
 - Do not archive if any required verification is missing or failed.
+
+## Verification report
+
+Android and web verification completed. iOS verification is explicitly out of scope.
+
+- Android emulator started on API 37.
+- Docker `pnpm build:apk` produced a release APK.
+- The APK installed and launched successfully.
+- Denied notification permission opened Android system-settings recovery.
+- Granting notification permission enabled reminder setup.
+- Enable and disable states passed on-device.
+- 8:10 PM replacement scheduled one stable notification/alarm.
+- The live notification delivered with the exact title and body.
+- Tapping it opened empty expense Fast Entry with Expense preselected and no transaction values.
+- Android reboot preserved the 8:10 PM enabled state and reconciled the alarm without duplication.
+- Expo web loaded and omitted reminder controls as unsupported.
+
+Timezone changes and iOS device verification are outside the remaining Android completion scope.

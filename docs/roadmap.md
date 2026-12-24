@@ -20,7 +20,7 @@ control.
 | --- | --- | --- |
 | Monorepo, Expo shell, bottom navigation | implemented | pnpm + Turborepo + strict TS |
 | Workspaces | implemented | local repositories, switching, and default Personal workspace |
-| Accounts, categories, payment modes | implemented | account, category, and payment-mode lifecycle flows are implemented locally |
+| Accounts, categories, payment modes | implemented | account, category, and payment-mode lifecycle flows are implemented locally; account edit exposes only mutable fields and keeps type, classification, and currency read-only |
 | Income, expense, transaction history | implemented | atomic double-entry mobile workflow |
 | Splits | implemented | executable ledger contract and mobile split workflow |
 | Transfers, fees, cross-currency preservation | implemented | atomic ledger batch and guided mobile workflow |
@@ -37,7 +37,7 @@ control.
 
 | Surface | Status |
 | --- | --- |
-| Full card statements and due-date history; interest/fees UI; local reminder status | partial - statement history implemented, OS reminder scheduling remains disabled |
+| Full card statements and due-date history; interest/fees UI; local reminder status | partial - statement history and Android reminder scheduling implemented; iOS remains out of scope |
 | Reconciliation workflow | implemented |
 | Recurring rule generation and missed-date UX | planned |
 | Budget rollout and management workflow | implemented |
@@ -49,7 +49,7 @@ control.
 | Transaction receipt attachments | implemented |
 | On-device privacy controls | planned |
 | Savings allocations and debt goals | implemented |
-| Daily expense-entry reminders | planned | opt-in 8:30 PM local default, one daily notification, permission/scheduling status, notification tap opens expense Fast Entry |
+| Daily expense-entry reminders | implemented | Android opt-in 8:30 PM local default, one stable daily notification, permission/scheduling status and recovery, notification tap opens empty expense Fast Entry; device-local preference excluded from backup/restore; iOS out of scope |
 
 #### Phase 2 deferred expense-reminder capabilities
 
@@ -65,6 +65,15 @@ The daily expense-entry reminder MVP excludes the following from Phase 2 impleme
 - Preselected categories or accounts.
 - Notification history or analytics.
 - Scheduling on unsupported web builds.
+
+These reminder preferences are device-local and stored separately from financial
+data. They are excluded from SQLite backup/restore, so restoring a financial
+snapshot does not enable or reschedule a reminder. The MVP keeps the effective
+state off until notification permission and scheduling both succeed. It reports
+permission-required or denied states with Settings recovery actions, unsupported
+build/platform states without a misleading on state, and scheduling failures with
+retry guidance. App restart or permission revocation reconciles stale schedules
+and leaves no silent or duplicate reminder enabled.
 
 ### Phase 3
 
@@ -82,7 +91,8 @@ controls and shared workspaces remain a separate product decision.
   repositories and numbered migrations; durable reconciliation sessions and
   workflow.
 - Account, category, and payment-mode lifecycle screens and SQLite-backed data
-  flows.
+  flows. Existing account type, classification, currency, and credit-card relationship
+  are immutable; the account editor presents fixed values as read-only information.
 - Account transfers, fees, and FX persistence and mobile entry support.
 - Transaction entry, search, sorting, date/type/account/category/payment filters,
   transaction detail, dashboard summaries, and ledger-derived reports.
@@ -129,7 +139,7 @@ its plan document and archive status say so.
 | Ledger workflow | Reconciliation | Completed | [Account management](copilot_plans/completed/account-management/plan.md); ledger-derived account activity | [plan](copilot_plans/completed/reconciliation/plan.md) |
 | Ledger workflow | Recurring transactions | Completed | Approved recurrence behavior | [plan](copilot_plans/completed/recurring-transactions/plan.md) |
 | Ledger workflow | Budget workflows | Completed | [Category management](copilot_plans/completed/category-management/plan.md), [Split transactions](copilot_plans/completed/split-transactions/plan.md), and [Refunds and corrections](copilot_plans/completed/refunds-corrections/plan.md) semantics | [plan](copilot_plans/completed/budget-workflows/plan.md) |
-| Ledger workflow | Daily expense-entry reminders | Planned | Device notification dependency and native permission/scheduling configuration; no accounting or schema prerequisite | [plan](copilot_plans/new/expense-entry-reminders/plan.md) |
+| Ledger workflow | Daily expense-entry reminders | Completed | Android notification permission/scheduling, Settings UX, Fast Entry navigation, and deterministic tests; iOS remains out of scope | [plan](copilot_plans/completed/expense-entry-reminders/plan.md) |
 | Ledger workflow | Credit-card statements and reminders | Completed | [Basic card purchases and repayments](copilot_plans/completed/basic-card-purchase-repayment/plan.md); immutable statement snapshots and explicit reminder-status states | [plan](copilot_plans/completed/credit-card-statements-reminders/plan.md) |
 | Ledger workflow | Savings allocations and debt goals | Completed | [Account management](copilot_plans/completed/account-management/plan.md), [basic card purchases and repayments](copilot_plans/completed/basic-card-purchase-repayment/plan.md); extend backup coverage | [plan](copilot_plans/completed/savings-debt-goals/plan.md) |
 | Reports and export | Advanced reports and dashboard | Completed | Relevant ledger workflow plans; reporting service contracts | [plan](copilot_plans/completed/advanced-reports-dashboard/plan.md) |

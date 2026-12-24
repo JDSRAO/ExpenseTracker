@@ -266,6 +266,19 @@ describe("AccountEditorScreen", () => {
         .flatMap((node) => node.children)
         .some((child) => child === "Currency cannot be changed after account creation."),
     ).toBe(true);
+    expect(
+      renderer!.root
+        .findAll((node) => String(node.type) === "Text")
+        .flatMap((node) => node.children)
+        .some((child) => child === "Account type cannot be changed after account creation."),
+    ).toBe(true);
+    expect(
+      renderer!.root
+        .findAll((item) => String(item.type) === "Pressable")
+        .some((item) =>
+          String(item.props.accessibilityLabel).startsWith("Choose Account type:")
+        ),
+    ).toBe(false);
   });
 
   it("confirms discard while Keep editing preserves the draft", async () => {

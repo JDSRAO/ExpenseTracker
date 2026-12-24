@@ -132,6 +132,38 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
   const [moreDetailsOpen, setMoreDetailsOpen] = useState(false);
   const [typeSwitchNotice, setTypeSwitchNotice] = useState("");
 
+  useEffect(() => {
+    if (route.params?.initialType !== "expense") return;
+    setType("expense");
+    typeRef.current = "expense";
+    setAmount("");
+    setMerchant("");
+    setDate(formatLocalFinancialDate(new Date()));
+    setCategoryId("");
+    setSplitEnabled(false);
+    setAllocations([]);
+    allocationKeyRef.current = 0;
+    setAccountId("");
+    setCardAccountId("");
+    setPaymentModeId("");
+    setNote("");
+    setGeneralError("");
+    setFieldErrors({});
+    setEntryStage("details");
+    setMoreDetailsOpen(false);
+    setTypeSwitchNotice("");
+    setPendingReceipts([]);
+    setAttachmentError("");
+    setTransfer({
+      sourceAccountId: "",
+      destinationAccountId: "",
+      transferRate: "",
+      destinationAmount: "",
+      feeAmount: "",
+      feeExpenseCategoryId: "",
+    });
+  }, [route.params?.initialType]);
+
   const transitionEntryStage = useCallback(
     (
       targetStage: FastEntryStage,
@@ -186,6 +218,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
   }, [fieldErrors, firstInvalidField, keyboardVisible]);
 
   const loadOptions = useCallback(async () => {
+    const reminderEntry = route.params?.initialType === "expense";
     setLoadingOptions(true);
     setEntryOptionsRecovery(null);
     setGeneralError("");
@@ -250,9 +283,11 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
         ),
       );
       setPaymentModeId((current) =>
-        activeModes.some((mode) => mode.id === current)
+        !reminderEntry && activeModes.some((mode) => mode.id === current)
           ? current
-          : activeModes[0]?.id ?? "",
+          : !reminderEntry
+            ? activeModes[0]?.id ?? ""
+            : "",
       );
       if (repeatDraft && !repeatAppliedRef.current) {
         repeatAppliedRef.current = true;
@@ -338,7 +373,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
     } finally {
       setLoadingOptions(false);
     }
-  }, [repository, repeatDraft, workspaceId]);
+  }, [repository, repeatDraft, route.params?.initialType, workspaceId]);
 
   useEffect(() => {
     const unsubscribe = navigation.addListener("focus", () => {

@@ -166,6 +166,8 @@ Fast Entry is powerful but visually dense.
 - Increase the hierarchy for account type, balance, and actions.
 - Avoid making every account an equivalent visual block.
 - Make card outstanding, available credit, and reconciliation state easy to distinguish.
+- Account type, classification, and currency are fixed after account creation. The edit screen
+  presents them as read-only values with a clear explanation rather than interactive dropdowns.
 
 ### Budgets
 

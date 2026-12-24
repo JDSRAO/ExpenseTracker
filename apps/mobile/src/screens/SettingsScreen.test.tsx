@@ -22,6 +22,13 @@ const mocks = vi.hoisted(() => ({
   share: vi.fn(),
   navigate: vi.fn(),
   setMode: vi.fn(),
+  reminderLoad: vi.fn(),
+  reminderReconcile: vi.fn(),
+  reminderEnable: vi.fn(),
+  reminderDisable: vi.fn(),
+  reminderChangeTime: vi.fn(),
+  openSettings: vi.fn(),
+  platformOs: "ios",
 }));
 
 vi.mock("react-native", () => ({
@@ -30,6 +37,14 @@ vi.mock("react-native", () => ({
   ScrollView: "ScrollView",
   Text: "Text",
   View: "View",
+  Modal: "Modal",
+  Switch: "Switch",
+  Platform: {
+    get OS() {
+      return mocks.platformOs;
+    },
+  },
+  Linking: { openSettings: mocks.openSettings },
   Share: { share: mocks.share },
 }));
 
@@ -89,7 +104,8 @@ vi.mock("@expense/ui", async () => {
     useTheme: () => ({
       theme: {
         mode: "light",
-        spacing: { lg: 20 },
+        colors: { background: "#fff" },
+        spacing: { lg: 20, xl: 24 },
       },
       setMode: mocks.setMode,
     }),
@@ -167,6 +183,20 @@ vi.mock("expo-sharing", () => ({
   shareAsync: mocks.shareAsync,
 }));
 
+vi.mock("@react-native-community/datetimepicker", () => ({
+  default: "DateTimePicker",
+}));
+
+vi.mock("../reminders/expenseReminderAdapter", () => ({
+  expenseReminderService: {
+    loadPreference: mocks.reminderLoad,
+    reconcile: mocks.reminderReconcile,
+    enable: mocks.reminderEnable,
+    disable: mocks.reminderDisable,
+    changeTime: mocks.reminderChangeTime,
+  },
+}));
+
 vi.mock("../components/WorkspaceHeader", async () => {
   const ReactModule = await import("react");
   const Native = await import("react-native");
@@ -236,6 +266,17 @@ function renderedText(root: TestRenderer.ReactTestRenderer): string {
     .join(" ");
 }
 
+function findSwitch(
+  root: TestRenderer.ReactTestRenderer,
+  label: string,
+): TestRenderer.ReactTestInstance {
+  const control = root.root
+    .findAll((item) => String(item.type) === "Switch")
+    .find((item) => item.props.accessibilityLabel === label);
+  if (!control) throw new Error(`Could not find switch: ${label}`);
+  return control;
+}
+
 async function openPreview(): Promise<void> {
   mocks.picker.mockResolvedValue({
     canceled: false,
@@ -251,6 +292,7 @@ async function openPreview(): Promise<void> {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.platformOs = "ios";
   mocks.createBackup.mockResolvedValue(snapshot);
   mocks.validateBackup.mockResolvedValue(snapshot);
   mocks.restoreBackup.mockResolvedValue(undefined);
@@ -263,6 +305,48 @@ beforeEach(() => {
   mocks.fileText.mockResolvedValue(JSON.stringify(snapshot));
   mocks.fileDelete.mockReturnValue(undefined);
   mocks.share.mockResolvedValue({ action: "sharedAction" });
+  mocks.reminderLoad.mockResolvedValue({
+    enabled: false,
+    hour: 20,
+    minute: 30,
+    lastSchedulingStatus: "idle",
+  });
+  mocks.reminderReconcile.mockResolvedValue({
+    preference: {
+      enabled: false,
+      hour: 20,
+      minute: 30,
+      lastSchedulingStatus: "idle",
+    },
+    effectiveState: "off",
+  });
+  mocks.reminderEnable.mockResolvedValue({
+    preference: {
+      enabled: true,
+      hour: 20,
+      minute: 30,
+      lastSchedulingStatus: "scheduled",
+    },
+    effectiveState: "enabled",
+  });
+  mocks.reminderDisable.mockResolvedValue({
+    preference: {
+      enabled: false,
+      hour: 20,
+      minute: 30,
+      lastSchedulingStatus: "idle",
+    },
+    effectiveState: "off",
+  });
+  mocks.reminderChangeTime.mockImplementation(async (hour: number, minute: number) => ({
+    preference: {
+      enabled: false,
+      hour,
+      minute,
+      lastSchedulingStatus: "idle",
+    },
+    effectiveState: "off",
+  }));
 });
 
 afterEach(() => {
@@ -272,6 +356,144 @@ afterEach(() => {
   }
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+describe("Settings daily expense reminder", () => {
+  it("defaults to off with an 8:30 PM suggestion", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<SettingsScreen />);
+    });
+    expect(findSwitch(renderer!, "Daily expense reminder").props.value).toBe(false);
+    expect(renderedText(renderer!)).toContain("Reminder time: 8:30 PM");
+    expect(renderedText(renderer!)).toContain("Daily expense reminder is off.");
+  });
+
+  it("enables only after the scheduling service succeeds", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<SettingsScreen />);
+    });
+    await act(async () => {
+      findSwitch(renderer!, "Daily expense reminder").props.onValueChange(true);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(mocks.reminderEnable).toHaveBeenCalledWith(20, 30);
+    expect(findSwitch(renderer!, "Daily expense reminder").props.value).toBe(true);
+    expect(renderedText(renderer!)).toContain(
+      "Daily expense reminder is enabled for 8:30 PM.",
+    );
+  });
+
+  it("shows denied permission recovery and opens system settings", async () => {
+    mocks.reminderReconcile.mockResolvedValue({
+      preference: {
+        enabled: false,
+        hour: 20,
+        minute: 30,
+        lastSchedulingStatus: "permission-denied",
+      },
+      effectiveState: "permission-denied",
+    });
+    await act(async () => {
+      renderer = TestRenderer.create(<SettingsScreen />);
+    });
+    expect(renderedText(renderer!)).toContain("Notification permission was denied.");
+    await act(async () => {
+      pressByLabel(renderer!, "Open system settings");
+    });
+    expect(mocks.openSettings).toHaveBeenCalledOnce();
+  });
+
+  it("shows scheduling failure with a retry action", async () => {
+    mocks.reminderReconcile.mockResolvedValue({
+      preference: {
+        enabled: false,
+        hour: 20,
+        minute: 30,
+        lastSchedulingStatus: "failed",
+      },
+      effectiveState: "scheduling-failed",
+    });
+    await act(async () => {
+      renderer = TestRenderer.create(<SettingsScreen />);
+    });
+    expect(renderedText(renderer!)).toContain("Could not schedule");
+    await act(async () => {
+      pressByLabel(renderer!, "Retry reminder setup");
+    });
+    expect(mocks.reminderEnable).toHaveBeenCalledWith(20, 30);
+  });
+
+  it("changes and persists the selected wall-clock time", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<SettingsScreen />);
+    });
+    await act(async () => {
+      pressByLabel(renderer!, "Reminder time: 8:30 PM");
+    });
+    const picker = renderer!.root
+      .findAll((item) => String(item.type) === "DateTimePicker")[0];
+    if (!picker) throw new Error("Could not find reminder time picker");
+    await act(async () => {
+      picker.props.onChange(
+        { type: "set" },
+        new Date(2026, 0, 1, 21, 15),
+      );
+    });
+    await act(async () => {
+      pressByLabel(renderer!, "Done");
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(mocks.reminderChangeTime).toHaveBeenCalledWith(21, 15);
+    expect(renderedText(renderer!)).toContain("Reminder time: 9:15 PM");
+  });
+
+  it("disables an enabled reminder", async () => {
+    mocks.reminderReconcile.mockResolvedValue({
+      preference: {
+        enabled: true,
+        hour: 20,
+        minute: 30,
+        lastSchedulingStatus: "scheduled",
+      },
+      effectiveState: "enabled",
+    });
+    await act(async () => {
+      renderer = TestRenderer.create(<SettingsScreen />);
+    });
+    await act(async () => {
+      findSwitch(renderer!, "Daily expense reminder").props.onValueChange(false);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(mocks.reminderDisable).toHaveBeenCalledOnce();
+    expect(findSwitch(renderer!, "Daily expense reminder").props.value).toBe(false);
+  });
+
+  it("omits reminder controls on web and explains unsupported native builds", async () => {
+    mocks.platformOs = "web";
+    await act(async () => {
+      renderer = TestRenderer.create(<SettingsScreen />);
+    });
+    expect(() => findSwitch(renderer!, "Daily expense reminder")).toThrow();
+    expect(renderedText(renderer!)).not.toContain("Daily expense reminder");
+
+    mocks.platformOs = "ios";
+    mocks.reminderReconcile.mockResolvedValue({
+      preference: {
+        enabled: false,
+        hour: 20,
+        minute: 30,
+        lastSchedulingStatus: "unsupported",
+      },
+      effectiveState: "unsupported",
+    });
+    await act(async () => {
+      renderer?.unmount();
+      renderer = TestRenderer.create(<SettingsScreen />);
+    });
+    expect(renderedText(renderer!)).toContain(
+      "Daily expense reminders are unavailable on this build.",
+    );
+  });
 });
 
 describe("Settings backup and restore", () => {

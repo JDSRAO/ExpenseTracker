@@ -49,6 +49,37 @@ backup, and About. The About screen shows available Expo/native build metadata,
 local-data disclosure, and an offline direct-dependency and font license
 inventory.
 
+### Daily expense reminder
+
+Android Settings can opt into one daily, device-local expense reminder. iOS is out of scope for
+this implementation.
+It starts off and initially suggests 8:30 PM local wall-clock time. Enabling it
+requests notification permission and replaces the existing schedule with one
+stable reminder; changing the time replaces that schedule. Tapping the
+notification opens an empty expense Fast Entry without preloading or saving a
+transaction.
+
+The reminder preference is stored only with the app on the device through
+AsyncStorage. It is not copied into SQLite data, backup ZIPs, or restore
+snapshots. Exporting or restoring financial data therefore does not enable,
+disable, or reschedule the reminder.
+
+The effective state remains off until permission and scheduling succeed. A
+permission denial keeps the reminder off and shows actions to open system
+settings and recheck permission. A scheduling failure keeps the reminder off
+and offers retry setup. Unsupported builds, including web builds, report that
+reminders are unavailable and do not expose a working toggle. App startup,
+permission changes, and restore/status reconciliation cancel stale schedules
+and do not silently enable a reminder. Permission-revoked, denied, and
+unsupported states are preserved as recovery status for the user.
+
+The reminder MVP does not include multiple or weekday-selected schedules,
+snooze, smart or contextual notifications, push/server scheduling, cloud
+synchronization, reminder-created or prefilled transactions, preselected
+categories or accounts, notification history/analytics, or scheduling on
+unsupported web builds. These capabilities are deferred to Phase 2 in
+[`docs/roadmap.md`](../../docs/roadmap.md).
+
 The Overview is the planning-first dashboard presentation. It defaults to the
 current local calendar month and supports the previous month and custom
 inclusive local-date ranges. It presents ledger-derived available budget,

@@ -219,13 +219,9 @@ export function AccountEditorScreen({
   const isCustom = draft.type === "CUSTOM";
   const classificationLabel =
     draft.classification === "LIABILITY" ? "Liability" : "Asset";
-  const typeOptions = existingId
-    ? ACCOUNT_TYPE_OPTIONS.filter(
-        (option) =>
-          option.id === "CUSTOM" ||
-          classificationForAccountType(option.id) === draft.classification,
-      )
-    : ACCOUNT_TYPE_OPTIONS;
+  const typeLabel =
+    ACCOUNT_TYPE_OPTIONS.find((option) => option.id === draft.type)?.name ??
+    draft.type;
 
   if (accountId && loading) {
     return (
@@ -303,22 +299,34 @@ export function AccountEditorScreen({
               ? {}
               : { error: fieldErrors.name })}
           />
-          <DropdownField
-            label="Account type"
-            options={typeOptions}
-            selectedId={draft.type}
-            onSelect={(type) => {
-              const classification =
-                classificationForAccountType(type) ?? draft.classification;
-              updateDraft("type", type as ManagedAccountType);
-              if (type !== "CUSTOM") {
-                updateDraft("classification", classification);
-              }
-            }}
-          />
-          {fieldErrors.type ? (
-            <AppText color={theme.colors.danger}>{fieldErrors.type}</AppText>
-          ) : null}
+          {existingId ? (
+            <View>
+              <AppText variant="caption">Account type</AppText>
+              <AppText>{typeLabel}</AppText>
+              <AppText variant="caption">
+                Account type cannot be changed after account creation.
+              </AppText>
+            </View>
+          ) : (
+            <>
+              <DropdownField
+                label="Account type"
+                options={ACCOUNT_TYPE_OPTIONS}
+                selectedId={draft.type}
+                onSelect={(type) => {
+                  const classification =
+                    classificationForAccountType(type) ?? draft.classification;
+                  updateDraft("type", type as ManagedAccountType);
+                  if (type !== "CUSTOM") {
+                    updateDraft("classification", classification);
+                  }
+                }}
+              />
+              {fieldErrors.type ? (
+                <AppText color={theme.colors.danger}>{fieldErrors.type}</AppText>
+              ) : null}
+            </>
+          )}
           {isCustom && existingId === null ? (
             <>
               <DropdownField

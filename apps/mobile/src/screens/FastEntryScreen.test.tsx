@@ -307,6 +307,22 @@ function renderScreen(draft: RepeatDraft = repeatDraft): TestRenderer.ReactTestR
   );
 }
 
+function renderReminderEntry(): TestRenderer.ReactTestRenderer {
+  return TestRenderer.create(
+    <FastEntryScreen
+      route={{ params: { initialType: "expense" } } as never}
+      navigation={{
+        addListener: (_event: string, callback: () => void) => {
+          callback();
+          return vi.fn();
+        },
+        replace: mocks.replace,
+        goBack: mocks.goBack,
+      } as never}
+    />,
+  );
+}
+
 function pressByLabel(root: TestRenderer.ReactTestRenderer, label: string): void {
   const item = root.root.findAll(
     (node) => node.props.accessibilityLabel === label,
@@ -615,6 +631,25 @@ describe("FastEntry type-switch state", () => {
 });
 
 describe("FastEntry staged state", () => {
+  it("opens an empty expense entry from a reminder and never saves on mount", async () => {
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = renderReminderEntry();
+    });
+
+    expect(
+      renderer.root.find(
+        (node) => node.props.accessibilityLabel === "Amount (INR)",
+      ).props.value,
+    ).toBe("");
+    expect(
+      renderer.root.find(
+        (node) => node.props.accessibilityLabel === "Description or merchant",
+      ).props.value,
+    ).toBe("");
+    expect(mocks.repository.addTransaction).not.toHaveBeenCalled();
+  });
+
   it("keeps repeat-draft unavailable selections visible after a type switch", async () => {
     const unavailableRepeatDraft: RepeatDraft = {
       ...repeatDraft,

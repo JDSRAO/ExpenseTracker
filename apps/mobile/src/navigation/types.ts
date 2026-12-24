@@ -15,7 +15,10 @@ export type RootStackParamList = {
   About: undefined;
   AccountEditor: { accountId?: string };
   BudgetEditor: { budgetId?: string };
-  FastEntry: { repeatDraft: RepeatDraft } | undefined;
+  FastEntry:
+    | { repeatDraft: RepeatDraft; initialType?: "expense" }
+    | { repeatDraft?: undefined; initialType: "expense" }
+    | undefined;
   TransactionDetail: { transactionId: string; receiptAttachmentError?: string };
   Categories: undefined;
   PaymentModes: undefined;

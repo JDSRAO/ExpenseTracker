@@ -31,7 +31,10 @@ Task 001 and task 002 establish navigation and shared layout conventions.
 
 - Add `AccountEditor: { accountId?: string }` to the root-stack route list.
 - Move account create/edit fields out of `AccountsScreen` into `AccountEditorScreen`.
-- Pre-fill existing account values and keep currency/classification fixed after creation.
+- Pre-fill existing account values and keep account type, classification, currency, and credit-card
+  relationship fixed after creation.
+- Render immutable account identity fields as read-only text with a fixed-after-creation
+  explanation in edit mode; do not render account-type dropdown options for existing accounts.
 - Retain existing repository create/update calls and validation behavior.
 - Keep Add account, reconciliation, card statements, history, and archive actions in the list/detail
   flow.

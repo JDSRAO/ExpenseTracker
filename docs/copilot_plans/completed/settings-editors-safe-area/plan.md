@@ -149,7 +149,8 @@ No warning appears after successful save or when the draft is unchanged.
 - **AC3:** About shows the marketing version and build number when available, a local-data
   disclosure, and licensing information.
 - **AC4:** Account create/edit use a dedicated typed route and preserve existing account validation
-  and currency/classification restrictions.
+  and immutable type/classification/currency restrictions. Existing account type, classification,
+  and currency render as read-only values in edit mode.
 - **AC5:** Budget create/edit use a dedicated typed route and preserve exact-minor-unit, period,
   rollover, and refund-attribution behavior.
 - **AC6:** Unsaved account/budget changes warn on Cancel, Back, gesture, route, and system-back

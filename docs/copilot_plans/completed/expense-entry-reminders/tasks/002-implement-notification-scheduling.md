@@ -1,6 +1,6 @@
 # 002 - Implement notification scheduling
 
-**Status:** pending
+**Status:** done
 
 [Back to plan](../plan.md)
 

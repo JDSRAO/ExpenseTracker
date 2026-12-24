@@ -4,6 +4,14 @@ All amounts are exact integer minor units. Currency scale is fixed by an allow-l
 catalog. A journal is accepted only when it has at least two postings, belongs to one workspace, has
 valid account classifications, and its reporting-currency debits equal credits.
 
+Account creation assigns the account type, classification, currency, and any credit-card
+relationship. Account type and classification determine how postings affect balances and reports,
+so the account type, classification, currency, and credit-card relationship remain immutable after
+creation. The account editor permits changing only fields that preserve those invariants, such as
+the account name. On edit, account type, classification, and currency are read-only and labeled as
+fixed after creation rather than displayed as interactive controls that would lead to a rejected
+save.
+
 | Action | Debit | Credit | Income/expense effect |
 | --- | --- | --- | --- |
 | Income | receiving asset | income category | income |

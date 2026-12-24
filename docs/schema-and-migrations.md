@@ -18,6 +18,11 @@ schema version remains unsupported and is reported without mutation or recreatio
 storage failures are exposed to the mobile provider as typed recovery categories, allowing screens
 to distinguish retryable transient failures from permanent unsupported-schema states.
 
+Account records have no migration-specific change in this update. Their persisted type,
+classification, currency, and credit-card relationship remain immutable repository fields. Account
+name is the editable account detail; migration and restore validation retain those immutable
+relationships.
+
 Schema version 2 removes the payment mode `code` column and removes `code` from serialized
 payment-mode payload JSON. Migration 2 recreates `payment_modes` while copying each row's ID,
 workspace ID, archive timestamp, and remaining payload fields. Payment-mode identity and historical

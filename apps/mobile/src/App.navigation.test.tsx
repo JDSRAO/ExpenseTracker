@@ -19,6 +19,11 @@ const financeMocks = vi.hoisted(() => ({
   },
 }));
 
+const navigationMocks = vi.hoisted(() => ({
+  isReady: true,
+  navigate: vi.fn(),
+}));
+
 vi.mock("react-native", () => {
   return {
     ActivityIndicator: "ActivityIndicator",
@@ -115,11 +120,29 @@ vi.mock("@react-navigation/bottom-tabs", async () => {
   };
 });
 
-vi.mock("@react-navigation/native", () => ({
-  DarkTheme: { colors: {} },
-  DefaultTheme: { colors: {} },
-  NavigationContainer: ({ children }: { children: React.ReactNode }) => children,
-}));
+vi.mock("@react-navigation/native", async () => {
+  const ReactModule = await import("react");
+  return {
+    DarkTheme: { colors: {} },
+    DefaultTheme: { colors: {} },
+    createNavigationContainerRef: () => ({
+      isReady: () => navigationMocks.isReady,
+      navigate: (...args: unknown[]) => navigationMocks.navigate(...args),
+    }),
+    NavigationContainer: ({
+      children,
+      onReady,
+    }: {
+      children: React.ReactNode;
+      onReady?: () => void;
+    }) => {
+      ReactModule.useEffect(() => {
+        onReady?.();
+      }, [onReady]);
+      return children;
+    },
+  };
+});
 
 vi.mock("@react-navigation/native-stack", async () => {
   const ReactModule = await import("react");
@@ -208,7 +231,13 @@ vi.mock("./screens/AboutScreen", mockScreenModule("AboutScreen"));
 vi.mock("./screens/AccountEditorScreen", mockScreenModule("AccountEditorScreen"));
 vi.mock("./screens/BudgetEditorScreen", mockScreenModule("BudgetEditorScreen"));
 
-import { AppNavigation, Tabs } from "./App";
+import {
+  AppNavigation,
+  Tabs,
+  flushPendingExpenseReminderResponse,
+  handleExpenseReminderResponse,
+  resetExpenseReminderNavigationForTests,
+} from "./App";
 
 let renderer: TestRenderer.ReactTestRenderer | undefined;
 
@@ -221,6 +250,9 @@ afterEach(() => {
   financeMocks.state.error = null;
   financeMocks.state.recovery = null;
   financeMocks.retry.mockReset();
+  navigationMocks.isReady = true;
+  navigationMocks.navigate.mockReset();
+  resetExpenseReminderNavigationForTests();
 });
 
 describe("bottom navigation behavior", () => {
@@ -349,5 +381,63 @@ describe("bottom navigation behavior", () => {
     expect(renderer!.root.findAll((item) =>
       item.props.accessibilityLabel === "Open Tabs",
     )).not.toHaveLength(0);
+  });
+});
+
+describe("expense reminder navigation", () => {
+  const expenseResponse = {
+    notificationIdentifier: "expense-entry-daily-reminder-v1",
+    actionIdentifier: "expo.modules.notifications.actions.DEFAULT",
+    notificationType: "expense-entry" as const,
+    title: "Add today’s expenses",
+    body: "Record purchases and payments while they are fresh.",
+    responseDate: 1700000000000,
+  };
+
+  it("opens empty expense Fast Entry for a cold-start or live expense response", () => {
+    expect(handleExpenseReminderResponse(expenseResponse)).toBe(true);
+    expect(navigationMocks.navigate).toHaveBeenCalledWith("FastEntry", {
+      initialType: "expense",
+    });
+    expect(navigationMocks.navigate.mock.calls[0]?.[1]).not.toHaveProperty(
+      "repeatDraft",
+    );
+  });
+
+  it("deduplicates the same response without creating or saving data", () => {
+    expect(handleExpenseReminderResponse(expenseResponse)).toBe(true);
+    expect(handleExpenseReminderResponse(expenseResponse)).toBe(false);
+    expect(navigationMocks.navigate).toHaveBeenCalledOnce();
+    expect(navigationMocks.navigate).toHaveBeenCalledWith("FastEntry", {
+      initialType: "expense",
+    });
+    expect(navigationMocks.navigate.mock.calls[0]?.[1]).not.toHaveProperty(
+      "repeatDraft",
+    );
+    expect(navigationMocks.navigate.mock.calls[0]?.[1]).not.toHaveProperty(
+      "transaction",
+    );
+  });
+
+  it("defers a cold response until the navigation container is ready", () => {
+    navigationMocks.isReady = false;
+    expect(handleExpenseReminderResponse(expenseResponse)).toBe(true);
+    expect(navigationMocks.navigate).not.toHaveBeenCalled();
+
+    navigationMocks.isReady = true;
+    flushPendingExpenseReminderResponse();
+    expect(navigationMocks.navigate).toHaveBeenCalledWith("FastEntry", {
+      initialType: "expense",
+    });
+  });
+
+  it("ignores unrelated notification responses", () => {
+    expect(
+      handleExpenseReminderResponse({
+        ...expenseResponse,
+        notificationType: "other",
+      }),
+    ).toBe(false);
+    expect(navigationMocks.navigate).not.toHaveBeenCalled();
   });
 });

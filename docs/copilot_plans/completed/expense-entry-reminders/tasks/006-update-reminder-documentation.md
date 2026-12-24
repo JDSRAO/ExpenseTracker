@@ -1,6 +1,6 @@
 # 006 - Update reminder documentation
 
-**Status:** pending
+**Status:** done
 
 [Back to plan](../plan.md)
 

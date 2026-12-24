@@ -6,11 +6,18 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import * as DocumentPicker from "expo-document-picker";
 import { Directory, File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
-import { useState } from "react";
-import { Alert, ScrollView, Share } from "react-native";
+import DateTimePicker from "@react-native-community/datetimepicker";
+import { useEffect, useState } from "react";
+import { Alert, Linking, Modal, Platform, ScrollView, Share, Switch, View } from "react-native";
 import { WorkspaceHeader } from "../components/WorkspaceHeader";
 import { localOnlySyncAdapter } from "../data/sqliteRepository";
 import { ExpoReceiptAttachmentStore } from "../data/receiptAttachmentStore";
+import { expenseReminderService } from "../reminders/expenseReminderAdapter";
+import {
+  createDefaultReminderPreference,
+  type ExpenseReminderPreference,
+  type ReminderEffectiveState,
+} from "../reminders/reminderContract";
 import {
   base64ToBytes,
   buildReceiptMediaBackupPackage,
@@ -50,6 +57,11 @@ function backupWarnings(snapshot: BackupSnapshot): readonly string[] {
   return warnings;
 }
 
+function formatReminderTime(hour: number, minute: number): string {
+  const displayHour = hour % 12 || 12;
+  return `${displayHour}:${String(minute).padStart(2, "0")} ${hour >= 12 ? "PM" : "AM"}`;
+}
+
 export function SettingsScreen(): React.JSX.Element {
   const { theme, setMode } = useTheme();
   const { repository, workspaceId, reload } = useFinance();
@@ -65,8 +77,117 @@ export function SettingsScreen(): React.JSX.Element {
   const [preview, setPreview] = useState<BackupSnapshot | null>(null);
   const [mediaPreview, setMediaPreview] = useState<ValidatedMediaBackup | null>(null);
   const [legacyPreview, setLegacyPreview] = useState(false);
+  const [reminderPreference, setReminderPreference] =
+    useState<ExpenseReminderPreference>(createDefaultReminderPreference);
+  const [reminderState, setReminderState] =
+    useState<ReminderEffectiveState>("off");
+  const [reminderLoaded, setReminderLoaded] = useState(false);
+  const [reminderBusy, setReminderBusy] = useState(false);
+  const [showReminderPicker, setShowReminderPicker] = useState(false);
+  const [reminderPickerDraft, setReminderPickerDraft] = useState(
+    () => new Date(2026, 0, 1, 20, 30),
+  );
   const modes: readonly ThemeMode[] = ["system", "light", "dark"];
   const busy = exporting || restorePhase !== "idle";
+
+  useEffect(() => {
+    let active = true;
+    void expenseReminderService
+      .reconcile("startup")
+      .then((result) => {
+        if (!active) return;
+        setReminderPreference(result.preference);
+        setReminderState(result.effectiveState);
+      })
+      .catch(async () => {
+        if (!active) return;
+        try {
+          const preference = await expenseReminderService.loadPreference();
+          setReminderPreference(preference);
+        } catch {
+          setReminderPreference(createDefaultReminderPreference());
+        }
+        setReminderState("off");
+      })
+      .finally(() => {
+        if (active) setReminderLoaded(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    setReminderPickerDraft(
+      new Date(
+        2026,
+        0,
+        1,
+        reminderPreference.hour,
+        reminderPreference.minute,
+      ),
+    );
+  }, [reminderPreference.hour, reminderPreference.minute]);
+
+  const applyReminderResult = (
+    result: { preference: ExpenseReminderPreference; effectiveState: ReminderEffectiveState },
+  ): void => {
+    setReminderPreference(result.preference);
+    setReminderState(result.effectiveState);
+  };
+
+  const enableReminder = async (): Promise<void> => {
+    if (reminderBusy) return;
+    setReminderBusy(true);
+    setReminderState("setup");
+    try {
+      applyReminderResult(
+        await expenseReminderService.enable(
+          reminderPreference.hour,
+          reminderPreference.minute,
+        ),
+      );
+    } catch {
+      setReminderPreference((current) => ({
+        ...current,
+        enabled: false,
+        lastSchedulingStatus: "failed",
+      }));
+      setReminderState("scheduling-failed");
+    } finally {
+      setReminderBusy(false);
+    }
+  };
+
+  const disableReminder = async (): Promise<void> => {
+    if (reminderBusy) return;
+    setReminderBusy(true);
+    try {
+      applyReminderResult(await expenseReminderService.disable());
+    } finally {
+      setReminderBusy(false);
+    }
+  };
+
+  const changeReminderTime = async (hour: number, minute: number): Promise<void> => {
+    if (reminderBusy) return;
+    setReminderBusy(true);
+    try {
+      applyReminderResult(await expenseReminderService.changeTime(hour, minute));
+    } finally {
+      setReminderBusy(false);
+    }
+  };
+
+  const refreshReminderStatus = async (): Promise<void> => {
+    if (reminderBusy) return;
+    setReminderBusy(true);
+    try {
+      applyReminderResult(await expenseReminderService.reconcile("startup"));
+    } finally {
+      setReminderBusy(false);
+    }
+  };
 
   const exportBackup = async (): Promise<void> => {
     setExporting(true);
@@ -329,6 +450,25 @@ export function SettingsScreen(): React.JSX.Element {
     );
   };
 
+  const reminderTimeLabel = formatReminderTime(
+    reminderPreference.hour,
+    reminderPreference.minute,
+  );
+  const reminderStatusText =
+    reminderState === "enabled"
+      ? `Daily expense reminder is enabled for ${reminderTimeLabel}.`
+      : reminderState === "setup"
+        ? "Setting up your daily expense reminder…"
+        : reminderState === "permission-required"
+          ? "Notification permission is required to enable the daily expense reminder."
+          : reminderState === "permission-denied"
+            ? "Notification permission was denied. Open system settings to allow notifications, then check the reminder status."
+            : reminderState === "scheduling-failed"
+              ? "Could not schedule the daily expense reminder. Retry setup or change the reminder time."
+              : reminderState === "unsupported"
+                ? "Daily expense reminders are unavailable on this build."
+                : "Daily expense reminder is off.";
+
   return (
     <Screen padded={false}>
       <ScrollView
@@ -354,6 +494,154 @@ export function SettingsScreen(): React.JSX.Element {
               />
             ))}
           </Row>
+          {Platform.OS !== "web" ? (
+            <>
+              <AppText variant="heading">Daily expense reminder</AppText>
+              <AppText variant="caption">
+                An opt-in local notification that opens an empty expense entry.
+              </AppText>
+              {reminderState === "unsupported" ? (
+                <AppText accessibilityRole="alert">
+                  {reminderStatusText}
+                </AppText>
+              ) : (
+                <>
+                  <Row
+                    style={{
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      marginTop: 8,
+                    }}
+                  >
+                    <AppText>
+                      {reminderState === "enabled"
+                        ? "Enabled"
+                        : reminderState === "setup"
+                          ? "Setting up"
+                          : "Off"}
+                    </AppText>
+                    <Switch
+                      accessibilityLabel="Daily expense reminder"
+                      accessibilityRole="switch"
+                      accessibilityState={{
+                        checked: reminderState === "enabled",
+                        disabled: reminderBusy,
+                        busy: reminderBusy,
+                      }}
+                      value={reminderState === "enabled"}
+                      disabled={reminderBusy || !reminderLoaded}
+                      onValueChange={(enabled) => {
+                        if (enabled) void enableReminder();
+                        else void disableReminder();
+                      }}
+                    />
+                  </Row>
+                  <Button
+                    label={`Reminder time: ${reminderTimeLabel}`}
+                    variant="secondary"
+                    disabled={reminderBusy || !reminderLoaded}
+                    onPress={() => setShowReminderPicker(true)}
+                  />
+                  <AppText
+                    variant="caption"
+                    accessibilityRole="alert"
+                  >
+                    {reminderLoaded
+                      ? reminderStatusText
+                      : "Loading daily reminder preference…"}
+                  </AppText>
+                  {reminderState === "permission-denied" ? (
+                    <>
+                      <Button
+                        label="Open system settings"
+                        variant="secondary"
+                        disabled={reminderBusy}
+                        onPress={() => {
+                          void Linking.openSettings();
+                        }}
+                      />
+                      <Button
+                        label="Check reminder permission"
+                        variant="secondary"
+                        busy={reminderBusy}
+                        disabled={reminderBusy}
+                        onPress={() => void refreshReminderStatus()}
+                      />
+                    </>
+                  ) : null}
+                  {reminderState === "scheduling-failed" ? (
+                    <Button
+                      label="Retry reminder setup"
+                      busy={reminderBusy}
+                      disabled={reminderBusy}
+                      onPress={() => void enableReminder()}
+                    />
+                  ) : null}
+                  {showReminderPicker && Platform.OS === "ios" ? (
+                    <Modal
+                      animationType="slide"
+                      presentationStyle="pageSheet"
+                      visible
+                      onRequestClose={() => setShowReminderPicker(false)}
+                    >
+                      <View
+                        style={{
+                          flex: 1,
+                          justifyContent: "center",
+                          backgroundColor: theme.colors.background,
+                          padding: theme.spacing.lg,
+                        }}
+                      >
+                        <Row>
+                          <Button
+                            label="Cancel time change"
+                            variant="secondary"
+                            onPress={() => setShowReminderPicker(false)}
+                          />
+                          <Button
+                            label="Done"
+                            disabled={reminderBusy}
+                            onPress={() => {
+                              setShowReminderPicker(false);
+                              void changeReminderTime(
+                                reminderPickerDraft.getHours(),
+                                reminderPickerDraft.getMinutes(),
+                              );
+                            }}
+                          />
+                        </Row>
+                        <DateTimePicker
+                          mode="time"
+                          display="spinner"
+                          value={reminderPickerDraft}
+                          onChange={(event, selectedDate) => {
+                            if (event.type === "set" && selectedDate) {
+                              setReminderPickerDraft(selectedDate);
+                            }
+                          }}
+                        />
+                      </View>
+                    </Modal>
+                  ) : showReminderPicker && Platform.OS === "android" ? (
+                    <DateTimePicker
+                      mode="time"
+                      display="default"
+                      value={reminderPickerDraft}
+                      onChange={(event, selectedDate) => {
+                        setShowReminderPicker(false);
+                        if (event.type === "set" && selectedDate) {
+                          void changeReminderTime(
+                            selectedDate.getHours(),
+                            selectedDate.getMinutes(),
+                          );
+                        }
+                      }}
+                    />
+                  ) : null}
+                </>
+              )}
+            </>
+          ) : null}
         </LedgerGroup>
         <LedgerGroup title="Data and financial setup">
           <AppText variant="heading">Offline data</AppText>

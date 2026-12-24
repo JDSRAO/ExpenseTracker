@@ -1,6 +1,6 @@
 # 003 - Add Settings reminder UX
 
-**Status:** pending
+**Status:** done
 
 [Back to plan](../plan.md)
 

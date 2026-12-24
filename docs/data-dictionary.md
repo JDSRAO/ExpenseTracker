@@ -7,7 +7,7 @@ UTC ISO 8601. IDs are locally generated UUID v4 strings.
 | Entity | Important fields and relationships |
 | --- | --- |
 | workspace | reporting currency, active state, device-local settings |
-| account | name, user-facing type, classification, currency, optional card relation |
+| account | name, user-facing type, classification, currency, optional card relation; account name is editable, while type, classification, currency, and credit-card relationship remain immutable after creation |
 | category | type (`INCOME`/`EXPENSE`), same-workspace/same-type parent, color, icon, active state; cycles and self-parenting are rejected. Reparenting preserves the category's descendants as a subtree and does not rewrite transaction allocations. Archiving is blocked while non-archived children remain; reparent or archive children first, with no cascade. Already archived children remain attached. Archival otherwise hides a category from new activity but keeps its record and historical transaction label |
 | payment_mode | independent descriptive payment mechanism; stable ID and unique active name, active/archive state; no code field |
 | transaction | financial date, type, amount, currency, payment account, optional `paymentModeId`, description, archive state |

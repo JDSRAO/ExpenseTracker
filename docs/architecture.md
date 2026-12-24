@@ -27,6 +27,11 @@ relative paths.
 `journal_postings` is the source of truth. Accounts have no mutable `balance` column. A cache may be
 introduced only behind a repository contract and with equivalence tests.
 
+Account type, classification, currency, and credit-card relationship are immutable repository
+fields because they determine ledger semantics and historical account interpretation. The mobile
+account editor may offer these values while creating an account, but in edit mode it renders them
+as read-only fixed values instead of issuing a repository update that can change them.
+
 ## Local dates and time
 
 Creation and update timestamps are UTC ISO strings. Financial dates retain the selected local
