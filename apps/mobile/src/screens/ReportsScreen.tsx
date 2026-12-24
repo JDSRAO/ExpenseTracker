@@ -22,6 +22,7 @@ import * as FileSystemLegacy from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import { useCallback, useRef, useState } from "react";
 import { ActivityIndicator, Modal, Platform, ScrollView, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { ReportKind } from "@expense/reporting";
 import type { EntryOptions, ReportView } from "../data/types";
 import { formatMoney } from "../data/money";
@@ -34,6 +35,7 @@ import { mobilePeriodHeading, resolveMobilePeriod, validateCustomRange } from ".
 export function ReportsScreen(): React.JSX.Element {
   const { repository, workspaceId, refreshToken } = useFinance();
   const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
   const [expanded, setExpanded] = useState<string | null>(null);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [selectedKind, setSelectedKind] = useState<ReportKind>("CASH_FLOW");
@@ -263,7 +265,7 @@ export function ReportsScreen(): React.JSX.Element {
       <ScrollView
         contentContainerStyle={{
           padding: theme.spacing.lg,
-          paddingBottom: 110,
+          paddingBottom: theme.spacing.xl,
           gap: theme.spacing.md,
         }}
       >
@@ -482,8 +484,8 @@ export function ReportsScreen(): React.JSX.Element {
             flex: 1,
             backgroundColor: theme.colors.background,
             paddingHorizontal: theme.spacing.lg,
-            paddingTop: theme.spacing.lg,
-            paddingBottom: theme.spacing.lg,
+            paddingTop: Math.max(theme.spacing.lg, insets.top),
+            paddingBottom: Math.max(theme.spacing.lg, insets.bottom),
           }}
         >
           <Row style={{ marginBottom: theme.spacing.md }}>

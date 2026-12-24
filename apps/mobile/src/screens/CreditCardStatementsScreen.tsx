@@ -54,7 +54,7 @@ export function CreditCardStatementsScreen({
       <ScrollView
         contentContainerStyle={{
           padding: theme.spacing.lg,
-          paddingBottom: 100,
+          paddingBottom: theme.spacing.xl,
           gap: theme.spacing.md,
         }}
         keyboardShouldPersistTaps="handled"

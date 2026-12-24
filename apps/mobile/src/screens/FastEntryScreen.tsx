@@ -24,6 +24,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { isReceiptAttachmentSizeAllowed, isSupportedReceiptAttachmentMimeType } from "@expense/import-export";
 import { currencyScale } from "@expense/validation";
 import { classifyRecoveryError, type RecoveryInfo } from "@expense/database";
@@ -65,6 +66,7 @@ type PendingReceipt = {
 
 export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element {
   const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
   const { repository, workspaceId, refresh, workspace } = useFinance();
   const [type, setType] = useState<
     "expense" | "income" | "transfer" | "card-purchase" | "card-repayment"
@@ -952,7 +954,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
       <ScrollView
         ref={scrollRef}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ padding: theme.spacing.lg, paddingBottom: 64 }}
+        contentContainerStyle={{ padding: theme.spacing.lg, paddingBottom: theme.spacing.xl }}
       >
         <AppText variant="title" accessibilityRole="header">
           Fast transaction entry
@@ -1193,7 +1195,9 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                 flex: 1,
                 justifyContent: "center",
                 backgroundColor: theme.colors.background,
-                padding: theme.spacing.lg,
+                paddingHorizontal: theme.spacing.lg,
+                paddingTop: Math.max(theme.spacing.lg, insets.top),
+                paddingBottom: Math.max(theme.spacing.lg, insets.bottom),
               }}
             >
               <Row>

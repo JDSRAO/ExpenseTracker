@@ -6,9 +6,11 @@ import {
   NavigationContainer,
 } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
+import { NavigationBar } from "expo-navigation-bar";
 import { StatusBar } from "expo-status-bar";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, Text } from "react-native";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import type { RootStackParamList, TabsParamList } from "./navigation/types";
 import { AccountsScreen } from "./screens/AccountsScreen";
@@ -26,6 +28,9 @@ import { ReconciliationScreen } from "./screens/ReconciliationScreen";
 import { CreditCardStatementsScreen } from "./screens/CreditCardStatementsScreen";
 import { GoalsScreen } from "./screens/GoalsScreen";
 import { RecurringTransactionsScreen } from "./screens/RecurringTransactionsScreen";
+import { AboutScreen } from "./screens/AboutScreen";
+import { AccountEditorScreen } from "./screens/AccountEditorScreen";
+import { BudgetEditorScreen } from "./screens/BudgetEditorScreen";
 import { FinanceProvider, useFinance } from "./state/FinanceProvider";
 
 const Tab = createBottomTabNavigator<TabsParamList>();
@@ -147,12 +152,14 @@ export function AppNavigation(): React.JSX.Element {
       };
   if (loading) {
     return (
-      <View
+      <SafeAreaView
+        edges={["top", "right", "bottom", "left"]}
         style={{
           flex: 1,
           alignItems: "center",
           justifyContent: "center",
           backgroundColor: theme.colors.background,
+          paddingHorizontal: 24,
         }}
       >
         <ActivityIndicator
@@ -160,7 +167,7 @@ export function AppNavigation(): React.JSX.Element {
           size="large"
           color={theme.colors.primary}
         />
-      </View>
+      </SafeAreaView>
     );
   }
   if (error) {
@@ -170,7 +177,8 @@ export function AppNavigation(): React.JSX.Element {
         ? "Restore a compatible backup"
         : "Try again";
     return (
-      <View
+      <SafeAreaView
+        edges={["top", "right", "bottom", "left"]}
         style={{
           flex: 1,
           alignItems: "center",
@@ -219,12 +227,15 @@ export function AppNavigation(): React.JSX.Element {
             {nextAction}
           </Text>
         )}
-      </View>
+      </SafeAreaView>
     );
   }
   return (
     <NavigationContainer theme={navigationTheme}>
-      <StatusBar style={theme.dark ? "light" : "dark"} />
+      <StatusBar
+        style={theme.dark ? "light" : "dark"}
+      />
+      <NavigationBar style={theme.dark ? "dark" : "light"} />
       <Stack.Navigator
         screenOptions={{
           headerTintColor: theme.colors.text,
@@ -241,6 +252,25 @@ export function AppNavigation(): React.JSX.Element {
           name="Settings"
           component={SettingsScreen}
           options={{ title: "Settings" }}
+        />
+        <Stack.Screen
+          name="About"
+          component={AboutScreen}
+          options={{ title: "About" }}
+        />
+        <Stack.Screen
+          name="AccountEditor"
+          component={AccountEditorScreen}
+          options={({ route }) => ({
+            title: route.params.accountId ? "Edit account" : "New account",
+          })}
+        />
+        <Stack.Screen
+          name="BudgetEditor"
+          component={BudgetEditorScreen}
+          options={({ route }) => ({
+            title: route.params.budgetId ? "Edit budget" : "New budget",
+          })}
         />
         <Stack.Screen
           name="FastEntry"
@@ -318,7 +348,8 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryS
   override render(): ReactNode {
     if (this.state.error) {
       return (
-        <View
+        <SafeAreaView
+          edges={["top", "right", "bottom", "left"]}
           style={{
             flex: 1,
             alignItems: "center",
@@ -334,7 +365,7 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryS
           <Text style={{ color: "#52605A", lineHeight: 20, textAlign: "center" }}>
             {this.state.error.message}
           </Text>
-        </View>
+        </SafeAreaView>
       );
     }
     return this.props.children;
@@ -343,8 +374,10 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryS
 
 export default function App(): React.JSX.Element {
   return (
-    <AppErrorBoundary>
-      <AppContent />
-    </AppErrorBoundary>
+    <SafeAreaProvider>
+      <AppErrorBoundary>
+        <AppContent />
+      </AppErrorBoundary>
+    </SafeAreaProvider>
   );
 }

@@ -285,6 +285,7 @@ describe("Settings backup and restore", () => {
       ["Manage payment modes", "PaymentModes"],
       ["Manage recurring transactions", "RecurringTransactions"],
       ["Import transactions from CSV", "GuidedCsvImport"],
+      ["About Expense Tracker", "About"],
     ] as const;
 
     for (const [label, route] of cases) {

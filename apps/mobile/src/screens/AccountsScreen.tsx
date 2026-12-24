@@ -2,7 +2,6 @@ import {
   AppText,
   Button,
   Card,
-  DropdownField,
   EmptyState,
   Field,
   LedgerGroup,
@@ -18,33 +17,17 @@ import { useCallback, useState } from "react";
 import { ActivityIndicator, Alert, ScrollView, View } from "react-native";
 import { WorkspaceHeader } from "../components/WorkspaceHeader";
 import {
-  ACCOUNT_CURRENCY_OPTIONS,
-  ACCOUNT_CLASSIFICATION_OPTIONS,
   ACCOUNT_TYPE_OPTIONS,
   accountTypeLabel,
-  classificationForAccountType,
-  validateAccountDetails,
   validateOpeningBalance,
 } from "../data/accounts";
-import type { AccountDetailsDraft, AccountDetailsErrors } from "../data/accounts";
 import type {
   AccountActivityView,
   AccountView,
-  ManagedAccountClassification,
-  ManagedAccountType,
 } from "../data/types";
 import type { RootStackParamList, TabsParamList } from "../navigation/types";
 import { useRepositoryData } from "../hooks/useRepositoryData";
 import { useFinance } from "../state/FinanceProvider";
-
-function newAccountDraft(currency: string): AccountDetailsDraft {
-  return {
-    name: "",
-    type: "CASH",
-    classification: "ASSET",
-    currency,
-  };
-}
 
 function accountClassificationLabel(
   classification: AccountView["classification"],
@@ -127,18 +110,10 @@ export function AccountsScreen(): React.JSX.Element {
         NativeStackNavigationProp<RootStackParamList>
       >
     >();
-  const { repository, workspaceId, workspace, refreshToken, refresh } =
+  const { repository, workspaceId, refreshToken, refresh } =
     useFinance();
   const { theme } = useTheme();
   const [selected, setSelected] = useState<string | null>(null);
-  const [formOpen, setFormOpen] = useState(false);
-  const [editing, setEditing] = useState<AccountView | null>(null);
-  const [draft, setDraft] = useState<AccountDetailsDraft>(() =>
-    newAccountDraft(workspace.currency),
-  );
-  const [fieldErrors, setFieldErrors] = useState<AccountDetailsErrors>({});
-  const [saving, setSaving] = useState(false);
-  const [formError, setFormError] = useState("");
   const [archiveError, setArchiveError] = useState<{
     accountId: string;
     message: string;
@@ -163,86 +138,6 @@ export function AccountsScreen(): React.JSX.Element {
     [repository, workspaceId],
   );
   const { data, loading, error, recovery, retry } = useRepositoryData(load, refreshToken);
-
-  const openCreateForm = (): void => {
-    setEditing(null);
-    setDraft(newAccountDraft(workspace.currency));
-    setFieldErrors({});
-    setFormError("");
-    setSuccessMessage("");
-    setFormOpen(true);
-  };
-
-  const openEditForm = (account: AccountView): void => {
-    setEditing(account);
-    setDraft({
-      name: account.name,
-      type: account.type,
-      classification: account.classification,
-      currency: account.currency,
-    });
-    setFieldErrors({});
-    setFormError("");
-    setSuccessMessage("");
-    setFormOpen(true);
-  };
-
-  const closeForm = (): void => {
-    setFormOpen(false);
-    setEditing(null);
-    setFieldErrors({});
-    setFormError("");
-  };
-
-  const updateDraft = (key: keyof AccountDetailsDraft, value: string): void => {
-    setDraft((current) => ({ ...current, [key]: value }));
-    setFieldErrors((current) => ({ ...current, [key]: undefined }));
-    setFormError("");
-  };
-
-  const saveAccount = async (): Promise<void> => {
-    const result = validateAccountDetails(draft);
-    if (!result.valid) {
-      setFieldErrors(result.errors);
-      setFormError("Check the highlighted account details and try again.");
-      return;
-    }
-
-    setSaving(true);
-    setFormError("");
-    setSuccessMessage("");
-    try {
-      if (editing === null) {
-        await repository.createAccount({
-          workspaceId,
-          name: result.value.name,
-          type: result.value.type,
-          classification: result.value.classification,
-          currency: result.value.currency,
-        });
-        setSuccessMessage("Account created and saved on this device.");
-      } else {
-        await repository.updateAccount({
-          id: editing.id,
-          name: result.value.name,
-          type: result.value.type,
-          classification: result.value.classification,
-          currency: result.value.currency,
-        });
-        setSuccessMessage("Account updated and saved on this device.");
-      }
-      closeForm();
-      refresh();
-    } catch (cause) {
-      setFormError(
-        cause instanceof Error
-          ? `${cause.message} You can review the details and retry.`
-          : "The account could not be saved. Check the details and retry.",
-      );
-    } finally {
-      setSaving(false);
-    }
-  };
 
   const archive = async (account: AccountView): Promise<void> => {
     setArchivingId(account.id);
@@ -366,23 +261,12 @@ export function AccountsScreen(): React.JSX.Element {
     }
   };
 
-  const typeOptions = ACCOUNT_TYPE_OPTIONS.filter((option) => {
-    if (editing === null) return true;
-    return (
-      option.id === "CUSTOM" ||
-      classificationForAccountType(option.id) === editing.classification
-    );
-  });
-  const isCustom = draft.type === "CUSTOM";
-  const classificationLabel =
-    draft.classification === "LIABILITY" ? "Liability" : "Asset";
-
   return (
     <Screen padded={false}>
       <ScrollView
         contentContainerStyle={{
           padding: theme.spacing.lg,
-          paddingBottom: 110,
+          paddingBottom: theme.spacing.xl,
           gap: theme.spacing.md,
         }}
         keyboardShouldPersistTaps="handled"
@@ -416,121 +300,8 @@ export function AccountsScreen(): React.JSX.Element {
         <Button
           label="Add account"
           accessibilityLabel="Add a new account"
-          onPress={openCreateForm}
+          onPress={() => navigation.navigate("AccountEditor", {})}
         />
-
-        {formOpen ? (
-          <Card accessibilityLabel={editing ? "Edit account form" : "New account form"}>
-            <AppText variant="heading" accessibilityRole="header">
-              {editing ? "Edit account" : "New account"}
-            </AppText>
-            <Field
-              label="Account name"
-              value={draft.name}
-              onChangeText={(value) => updateDraft("name", value)}
-              placeholder="For example, Everyday checking"
-              returnKeyType="next"
-              {...(fieldErrors.name === undefined
-                ? {}
-                : { error: fieldErrors.name })}
-            />
-            <DropdownField
-              label="Account type"
-              options={typeOptions}
-              selectedId={draft.type}
-              onSelect={(type) => {
-                const classification =
-                  classificationForAccountType(type) ??
-                  draft.classification;
-                updateDraft("type", type as ManagedAccountType);
-                if (type !== "CUSTOM") {
-                  updateDraft("classification", classification);
-                }
-              }}
-            />
-            {fieldErrors.type ? (
-              <AppText color={theme.colors.danger}>{fieldErrors.type}</AppText>
-            ) : null}
-            {isCustom && editing === null ? (
-              <>
-                <DropdownField
-                  label="Classification"
-                  options={ACCOUNT_CLASSIFICATION_OPTIONS}
-                  selectedId={draft.classification}
-                  onSelect={(classification) =>
-                    updateDraft(
-                      "classification",
-                      classification as ManagedAccountClassification,
-                    )
-                  }
-                />
-                {fieldErrors.classification ? (
-                  <AppText color={theme.colors.danger}>
-                    {fieldErrors.classification}
-                  </AppText>
-                ) : null}
-              </>
-            ) : (
-              <View>
-                <AppText variant="caption">Classification</AppText>
-                <AppText>{classificationLabel}</AppText>
-                {editing ? (
-                  <AppText variant="caption">
-                    Classification is fixed to preserve account history.
-                  </AppText>
-                ) : (
-                  <AppText variant="caption">
-                    This classification is determined by the selected type.
-                  </AppText>
-                )}
-              </View>
-            )}
-            {editing === null ? (
-              <>
-                <DropdownField
-                  label="Currency code"
-                  options={ACCOUNT_CURRENCY_OPTIONS}
-                  selectedId={draft.currency}
-                  onSelect={(currency) => updateDraft("currency", currency)}
-                />
-                {fieldErrors.currency ? (
-                  <AppText
-                    accessibilityRole="alert"
-                    color={theme.colors.danger}
-                  >
-                    {fieldErrors.currency}
-                  </AppText>
-                ) : null}
-              </>
-            ) : (
-              <View>
-                <AppText variant="caption">Currency code</AppText>
-                <AppText>{draft.currency}</AppText>
-                <AppText variant="caption">
-                  Currency cannot be changed after account creation.
-                </AppText>
-              </View>
-            )}
-            {formError ? (
-              <AppText accessibilityRole="alert" color={theme.colors.danger}>
-                {formError}
-              </AppText>
-            ) : null}
-            <View style={{ gap: theme.spacing.sm }}>
-              <Button
-                label={editing ? "Save account changes" : "Create account"}
-                busy={saving}
-                onPress={() => void saveAccount()}
-              />
-              <Button
-                label="Cancel"
-                variant="secondary"
-                disabled={saving}
-                onPress={closeForm}
-              />
-            </View>
-          </Card>
-        ) : null}
 
         {loading ? (
           <ActivityIndicator
@@ -735,7 +506,11 @@ export function AccountsScreen(): React.JSX.Element {
                   </Card>
                 ) : null}
                 <LedgerRow
-                  onPress={() => openEditForm(account)}
+                  onPress={() =>
+                    navigation.navigate("AccountEditor", {
+                      accountId: account.id,
+                    })
+                  }
                   accessibilityLabel={`Edit ${account.name}`}
                 >
                   <AppText>Edit account</AppText>

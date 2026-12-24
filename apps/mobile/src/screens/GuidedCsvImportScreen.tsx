@@ -382,7 +382,7 @@ export function GuidedCsvImportScreen(): React.JSX.Element {
 
   return (
     <Screen padded={false}>
-      <ScrollView contentContainerStyle={{ padding: theme.spacing.lg, paddingBottom: 110 }}>
+      <ScrollView contentContainerStyle={{ padding: theme.spacing.lg, paddingBottom: theme.spacing.xl }}>
         {phase !== "summary" ? (
           <Row style={{ justifyContent: "space-between" }}>
             <AppText variant="title">Guided CSV import</AppText>

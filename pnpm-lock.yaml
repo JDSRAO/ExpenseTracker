@@ -87,6 +87,9 @@ importers:
       expo-asset:
         specifier: ^58.0.21
         version: 58.0.21(expo@58.1.2(@babel/core@7.29.19)(react-dom@19.3.0(react@19.3.0))(react-native-web@0.21.4(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-native@0.88.2(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(typescript@6.0.3))(react-native@0.88.2(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(typescript@6.0.3)
+      expo-constants:
+        specifier: ~58.0.16
+        version: 58.0.16(expo@58.1.2(@babel/core@7.29.19)(react-dom@19.3.0(react@19.3.0))(react-native-web@0.21.4(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-native@0.88.2(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(typescript@6.0.3))(react-native@0.88.2(@types/react@19.3.3)(react@19.3.0))(typescript@6.0.3)
       expo-crypto:
         specifier: ~58.0.9
         version: 58.0.9(expo@58.1.2(@babel/core@7.29.19)(react-dom@19.3.0(react@19.3.0))(react-native-web@0.21.4(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-native@0.88.2(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(typescript@6.0.3))
@@ -102,6 +105,9 @@ importers:
       expo-image-picker:
         specifier: ~58.0.10
         version: 58.0.10(expo@58.1.2(@babel/core@7.29.19)(react-dom@19.3.0(react@19.3.0))(react-native-web@0.21.4(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-native@0.88.2(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(typescript@6.0.3))
+      expo-navigation-bar:
+        specifier: ~58.0.4
+        version: 58.0.4(expo@58.1.2(@babel/core@7.29.19)(react-dom@19.3.0(react@19.3.0))(react-native-web@0.21.4(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-native@0.88.2(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(typescript@6.0.3))(react-native@0.88.2(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
       expo-sharing:
         specifier: ~58.0.24
         version: 58.0.24(expo@58.1.2(@babel/core@7.29.19)(react-dom@19.3.0(react@19.3.0))(react-native-web@0.21.4(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-native@0.88.2(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(typescript@6.0.3))(react-native@0.88.2(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(typescript@6.0.3)
@@ -254,6 +260,9 @@ importers:
       react-native:
         specifier: ^0.81.4
         version: 0.81.6(@babel/core@7.29.19)(@types/react@19.3.3)(react@19.3.0)
+      react-native-safe-area-context:
+        specifier: ~5.11.1
+        version: 5.11.1(react-native@0.81.6(@babel/core@7.29.19)(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
       typescript:
         specifier: ~5.9.2
         version: 5.9.3
@@ -2466,6 +2475,13 @@ packages:
 
   expo-modules-macros@0.33.0:
     resolution: {integrity: sha512-ddrT2jbYPYmiHmzcYOixRemFUUK9qQEb5pOBWgoFoW0gj3sGld1CZX0GwblUXeZMyEX65S9vc1bEhIAGVDRA9w==}
+
+  expo-navigation-bar@58.0.4:
+    resolution: {integrity: sha512-XO1Ljy9MlmVLYlmIGUNHxTCcHN8TjlbYQnf+jqjoxpbPxDCXDCSaX0+F7rKh0G4CUehKsfoebbMO/VIy87qSqg==}
+    peerDependencies:
+      expo: 58.1.2
+      react: '*'
+      react-native: '*'
 
   expo-server@58.1.1:
     resolution: {integrity: sha512-8ide8YcjOorxVBgTDokQwtq0u3etk/a01pixnosN3SdNVNerDsx3EwoQM47WYUSEn7KEQFh8r85auyvYRkbyQQ==}
@@ -6724,6 +6740,15 @@ snapshots:
       '@expo/modules-macros-win32-arm64': 0.33.0
       '@expo/modules-macros-win32-x64': 0.33.0
 
+  expo-navigation-bar@58.0.4(expo@58.1.2(@babel/core@7.29.19)(react-dom@19.3.0(react@19.3.0))(react-native-web@0.21.4(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-native@0.88.2(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(typescript@6.0.3))(react-native@0.88.2(@types/react@19.3.3)(react@19.3.0))(react@19.3.0):
+    dependencies:
+      debug: 4.4.3
+      expo: 58.1.2(@babel/core@7.29.19)(react-dom@19.3.0(react@19.3.0))(react-native-web@0.21.4(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-native@0.88.2(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(typescript@6.0.3)
+      react: 19.3.0
+      react-native: 0.88.2(@types/react@19.3.3)(react@19.3.0)
+    transitivePeerDependencies:
+      - supports-color
+
   expo-server@58.1.1: {}
 
   expo-sharing@58.0.24(expo@58.1.2(@babel/core@7.29.19)(react-dom@19.3.0(react@19.3.0))(react-native-web@0.21.4(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-native@0.88.2(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(typescript@6.0.3))(react-native@0.88.2(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(typescript@6.0.3):
@@ -8090,6 +8115,11 @@ snapshots:
   react-is@18.3.1: {}
 
   react-is@19.3.1: {}
+
+  react-native-safe-area-context@5.11.1(react-native@0.81.6(@babel/core@7.29.19)(@types/react@19.3.3)(react@19.3.0))(react@19.3.0):
+    dependencies:
+      react: 19.3.0
+      react-native: 0.81.6(@babel/core@7.29.19)(@types/react@19.3.3)(react@19.3.0)
 
   react-native-safe-area-context@5.11.1(react-native@0.88.2(@types/react@19.3.3)(react@19.3.0))(react@19.3.0):
     dependencies:

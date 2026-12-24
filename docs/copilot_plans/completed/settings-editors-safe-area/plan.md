@@ -1,4 +1,4 @@
-**Status:** planned
+**Status:** completed
 
 # Settings, Editors, and Safe Areas
 

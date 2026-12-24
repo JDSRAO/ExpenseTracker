@@ -7,7 +7,6 @@ import {
   Easing,
   Modal,
   Pressable,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
@@ -18,6 +17,7 @@ import {
   type TextInputProps,
   type ViewStyle,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   dropdownFieldAccessibilityProps,
   dropdownOptionAccessibilityProps,
@@ -144,19 +144,27 @@ export function Screen({
   style?: StyleProp<ViewStyle>;
 }>): React.JSX.Element {
   const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
   return (
-    <SafeAreaView
+    <View
       style={[
         styles.screen,
         {
           backgroundColor: theme.colors.background,
-          padding: padded ? theme.spacing.lg : 0,
+          paddingTop: padded
+            ? Math.max(insets.top, theme.spacing.lg)
+            : insets.top,
+          paddingRight: padded ? theme.spacing.lg : insets.right,
+          paddingBottom: padded
+            ? Math.max(insets.bottom, theme.spacing.lg)
+            : insets.bottom,
+          paddingLeft: padded ? theme.spacing.lg : insets.left,
         },
         style,
       ]}
     >
       {children}
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -405,7 +413,15 @@ export function LedgerGroup({
 }: LedgerGroupProps): React.JSX.Element {
   const { theme } = useTheme();
   return (
-    <View style={[{ gap: theme.spacing.sm }, style]}>
+    <View
+      style={[
+        {
+          gap: theme.spacing.sm,
+          marginBottom: theme.spacing.md,
+        },
+        style,
+      ]}
+    >
       {title ? (
         <SectionHeader
           title={title}
@@ -435,6 +451,9 @@ export function LedgerGroup({
           borderRadius: theme.radius.md,
           borderWidth: 1,
           overflow: "hidden",
+          paddingHorizontal: theme.spacing.md,
+          paddingVertical: theme.spacing.md,
+          gap: theme.spacing.sm,
         }}
       >
         {children}
@@ -615,6 +634,7 @@ export function DropdownField({
   emptyMessage?: string;
 }): React.JSX.Element {
   const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
   const isDisabled = isDropdownDisabled(options, disabled);
   const selectedName =
@@ -722,7 +742,10 @@ export function DropdownField({
               borderTopRightRadius: theme.radius.lg,
               paddingHorizontal: theme.spacing.lg,
               paddingTop: theme.spacing.sm,
-              paddingBottom: theme.spacing.xl,
+              paddingBottom: Math.max(
+                theme.spacing.xl,
+                insets.bottom + theme.spacing.md,
+              ),
             }}
           >
             <View

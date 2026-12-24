@@ -1,4 +1,4 @@
-**Status:** pending
+**Status:** done
 
 # 005 - Verify Mobile Layout and Accessibility
 
@@ -43,3 +43,12 @@ platform and accessibility states.
 - Automated verification passes or the exact missing device/screen-reader check is recorded.
 - No active control is clipped or covered in edge-to-edge layouts.
 - No accounting invariant is changed by UI work.
+
+## Repository-specific blockers
+
+- Android and iOS physical-device/emulator rendering could not be run because `adb` and `xcrun`
+  are unavailable in this repository environment.
+- Physical screen-reader, Dynamic Type/font-scale, touch-target, hardware-back/gesture, and
+  native platform-convention checks remain unavailable until a device or emulator run is possible.
+- Source-backed layout and accessibility coverage is provided by the mobile test suite and
+  `docs/mobile-ui-ux-audit-2026-12-23.md`.

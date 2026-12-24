@@ -12,6 +12,9 @@ export type TabsParamList = {
 export type RootStackParamList = {
   Tabs: NavigatorScreenParams<TabsParamList>;
   Settings: undefined;
+  About: undefined;
+  AccountEditor: { accountId?: string };
+  BudgetEditor: { budgetId?: string };
   FastEntry: { repeatDraft: RepeatDraft } | undefined;
   TransactionDetail: { transactionId: string; receiptAttachmentError?: string };
   Categories: undefined;

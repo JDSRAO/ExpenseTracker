@@ -103,6 +103,44 @@ describe("layout and navigation invariants", () => {
     expect(header).toMatch(/minHeight:\s*48/);
   });
 
+  it("establishes app-root and shared safe-area shell behavior", () => {
+    const app = appSource();
+    expect(app).toMatch(/SafeAreaProvider/);
+    expect(app).toMatch(/SafeAreaView/);
+    expect(app).toMatch(/<NavigationBar style=\{theme\.dark \? "dark" : "light"\}/);
+    expect(app).toMatch(/<StatusBar[\s\S]*?theme\.dark\s*\?\s*"light"\s*:\s*"dark"/);
+
+    const components = readFileSync(
+      new URL("../../../packages/ui/src/components.tsx", import.meta.url),
+      "utf8",
+    );
+    expect(components).toMatch(/useSafeAreaInsets/);
+    expect(components).toMatch(/paddingBottom:[\s\S]*?insets\.bottom/);
+    expect(components).toMatch(/insets\.bottom \+ theme\.spacing\.md/);
+
+    const appConfig = JSON.parse(
+      readFileSync(
+        new URL("../app.json", import.meta.url),
+        "utf8",
+      ),
+    );
+    expect(appConfig.expo.android.edgeToEdgeEnabled).toBe(true);
+    expect(appConfig.expo.android.navigationBar).toMatchObject({
+      visible: "leanback",
+    });
+  });
+
+  it("uses separated, padded LedgerGroup cards for settings-shaped screens", () => {
+    const components = readFileSync(
+      new URL("../../../packages/ui/src/components.tsx", import.meta.url),
+      "utf8",
+    );
+    expect(components).toMatch(/marginBottom:\s*theme\.spacing\.md/);
+    expect(components).toMatch(/paddingHorizontal:\s*theme\.spacing\.md/);
+    expect(components).toMatch(/paddingVertical:\s*theme\.spacing\.md/);
+    expect(components).toMatch(/gap:\s*theme\.spacing\.sm/);
+  });
+
   it("keeps tab labels readable and exposes selected state beyond color", () => {
     const source = appSource();
     expect(source).toMatch(/minHeight:\s*72/);

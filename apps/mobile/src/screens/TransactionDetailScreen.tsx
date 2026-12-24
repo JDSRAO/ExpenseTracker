@@ -466,7 +466,7 @@ export function TransactionDetailScreen({
       <ScrollView
         contentContainerStyle={{
           padding: 16,
-          paddingBottom: 64,
+          paddingBottom: theme.spacing.xl,
           gap: theme.spacing.md,
         }}
         keyboardShouldPersistTaps="handled"

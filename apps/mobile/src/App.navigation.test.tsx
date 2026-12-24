@@ -22,6 +22,7 @@ const financeMocks = vi.hoisted(() => ({
 vi.mock("react-native", () => {
   return {
     ActivityIndicator: "ActivityIndicator",
+    Platform: { OS: "ios" },
     Pressable: "Pressable",
     Text: "Text",
     View: "View",
@@ -34,6 +35,16 @@ vi.mock("@expo/vector-icons", () => ({
 
 vi.mock("expo-status-bar", () => ({
   StatusBar: "StatusBar",
+}));
+
+vi.mock("expo-navigation-bar", () => ({
+  NavigationBar: "NavigationBar",
+}));
+
+vi.mock("react-native-safe-area-context", () => ({
+  SafeAreaProvider: ({ children }: { children?: React.ReactNode }) => children,
+  SafeAreaView: "SafeAreaView",
+  useSafeAreaInsets: () => ({ top: 24, right: 0, bottom: 34, left: 0 }),
 }));
 
 vi.mock("@expense/ui", () => {
@@ -193,6 +204,9 @@ vi.mock("./screens/ReconciliationScreen", mockScreenModule("ReconciliationScreen
 vi.mock("./screens/CreditCardStatementsScreen", mockScreenModule("CreditCardStatementsScreen"));
 vi.mock("./screens/GoalsScreen", mockScreenModule("GoalsScreen"));
 vi.mock("./screens/RecurringTransactionsScreen", mockScreenModule("RecurringTransactionsScreen"));
+vi.mock("./screens/AboutScreen", mockScreenModule("AboutScreen"));
+vi.mock("./screens/AccountEditorScreen", mockScreenModule("AccountEditorScreen"));
+vi.mock("./screens/BudgetEditorScreen", mockScreenModule("BudgetEditorScreen"));
 
 import { AppNavigation, Tabs } from "./App";
 

@@ -1,4 +1,4 @@
-**Status:** pending
+**Status:** done
 
 # 001 - Establish Safe-Area Shell
 

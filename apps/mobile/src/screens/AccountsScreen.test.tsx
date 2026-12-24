@@ -328,7 +328,7 @@ describe("AccountsScreen lifecycle", () => {
     expect(text).not.toContain("FROM ");
   });
 
-  it("creates an account locally with validated details", async () => {
+  it("navigates to the account editor for creation", async () => {
     await act(async () => {
       renderer = TestRenderer.create(<AccountsScreen />);
       await Promise.resolve();
@@ -336,80 +336,18 @@ describe("AccountsScreen lifecycle", () => {
     const root = renderer!;
 
     act(() => pressByLabel(root, "Add a new account"));
-    const nameInput = root.root.findAll(
-      (item) => String(item.type) === "TextInput",
-    ).find(
-      (input) => input.props.accessibilityLabel === "Account name",
-    );
-    if (!nameInput) throw new Error("Account name field was not rendered.");
-    act(() => nameInput.props.onChangeText?.("Trip savings"));
-    act(() => pressByLabel(root, "Choose Account type: Savings"));
-    act(() => pressByLabel(root, "Choose Currency code: USD"));
-
-    await act(async () => {
-      pressByLabel(root, "Create account");
-      await Promise.resolve();
-    });
-    expect(mocks.repository.createAccount).toHaveBeenCalledWith({
-      workspaceId: "workspace-1",
-      name: "Trip savings",
-      type: "SAVINGS",
-      classification: "ASSET",
-      currency: "USD",
-    });
-    expect(mocks.refresh).toHaveBeenCalledOnce();
+    expect(mocks.navigate).toHaveBeenCalledWith("AccountEditor", {});
   });
 
-  it("keeps invalid account details in the form for correction", async () => {
-    await act(async () => {
-      renderer = TestRenderer.create(<AccountsScreen />);
-      await Promise.resolve();
-    });
-    const root = renderer!;
-    act(() => pressByLabel(root, "Add a new account"));
-
-    act(() => pressByLabel(root, "Create account"));
-    expect(mocks.repository.createAccount).not.toHaveBeenCalled();
-    expect(
-      root.root.findAll((node) => String(node.type) === "Text").some((node) =>
-        node.children.some(
-          (child) =>
-            typeof child === "string" && child.includes("Enter an account name."),
-        ),
-      ),
-    ).toBe(true);
-    expect(
-      root.root.findAll((node) => String(node.type) === "TextInput").some(
-        (input) => input.props.accessibilityLabel === "Account name",
-      ),
-    ).toBe(true);
-  });
-
-  it("edits an account without changing its currency or classification", async () => {
+  it("navigates to the account editor for editing", async () => {
     await act(async () => {
       renderer = TestRenderer.create(<AccountsScreen />);
       await Promise.resolve();
     });
     const root = renderer!;
     act(() => pressByLabel(root, "Edit Everyday account"));
-    const nameInput = root.root.findAll(
-      (item) => String(item.type) === "TextInput",
-    ).find(
-      (input) => input.props.accessibilityLabel === "Account name",
-    );
-    if (!nameInput) throw new Error("Account name field was not rendered.");
-    act(() => nameInput.props.onChangeText?.("Main account"));
-
-    await act(async () => {
-      pressByLabel(root, "Save account changes");
-      await Promise.resolve();
-    });
-    expect(mocks.repository.updateAccount).toHaveBeenCalledWith({
-      id: "account-1",
-      name: "Main account",
-      type: "CASH",
-      classification: "ASSET",
-      currency: "INR",
+    expect(mocks.navigate).toHaveBeenCalledWith("AccountEditor", {
+      accountId: "account-1",
     });
   });
 

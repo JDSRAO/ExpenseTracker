@@ -46,6 +46,10 @@ vi.mock("react-native", () => ({
   View: "View",
 }));
 
+vi.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 24, right: 0, bottom: 34, left: 0 }),
+}));
+
 vi.mock("@react-native-community/datetimepicker", () => ({
   default: "DateTimePicker",
 }));

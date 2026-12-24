@@ -3362,6 +3362,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
     const updated: Budget = {
       ...current,
       name: input.name,
+      periodType: input.periodType,
       amount: input.amount,
       startsOn: input.startsOn,
       endsOn: input.endsOn,

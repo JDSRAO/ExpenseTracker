@@ -22,12 +22,16 @@ const mocks = vi.hoisted(() => ({
 vi.mock("react-native", () => ({
   ActivityIndicator: "ActivityIndicator",
   Modal: "Modal",
+  Platform: { OS: "android" },
   Pressable: "Pressable",
   ScrollView: "ScrollView",
   Text: "Text",
   TextInput: "TextInput",
   View: "View",
-  Platform: { OS: "android" },
+}));
+
+vi.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 24, right: 0, bottom: 34, left: 0 }),
 }));
 
 vi.mock("expo", () => ({

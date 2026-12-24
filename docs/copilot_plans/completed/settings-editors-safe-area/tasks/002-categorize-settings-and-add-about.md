@@ -1,4 +1,4 @@
-**Status:** pending
+**Status:** done
 
 # 002 - Categorize Settings and Add About
 

@@ -363,7 +363,7 @@ export function TransactionsScreen(): React.JSX.Element {
             flex: 1,
             backgroundColor: theme.colors.background,
             paddingHorizontal: theme.spacing.lg,
-            paddingTop: theme.spacing.lg,
+            paddingTop: Math.max(theme.spacing.lg, insets.top),
             paddingBottom: Math.max(theme.spacing.md, insets.bottom),
           }}
         >

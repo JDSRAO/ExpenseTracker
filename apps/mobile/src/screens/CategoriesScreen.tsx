@@ -205,7 +205,7 @@ export function CategoriesScreen(): React.JSX.Element {
       <ScrollView
         contentContainerStyle={{
           padding: theme.spacing.lg,
-          paddingBottom: 110,
+          paddingBottom: theme.spacing.xl,
           gap: theme.spacing.md,
         }}
         keyboardShouldPersistTaps="handled"
