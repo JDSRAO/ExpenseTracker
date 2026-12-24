@@ -141,6 +141,15 @@ describe("layout and navigation invariants", () => {
     expect(components).toMatch(/gap:\s*theme\.spacing\.sm/);
   });
 
+  it("uses web-safe custom date fields instead of mounting the native date picker", () => {
+    const transactions = readFileSync(
+      new URL("./screens/TransactionsScreen.tsx", import.meta.url),
+      "utf8",
+    );
+    expect(transactions).toContain('Platform.OS === "web"');
+    expect(transactions).toMatch(/Platform\.OS === "android"/);
+  });
+
   it("keeps tab labels readable and exposes selected state beyond color", () => {
     const source = appSource();
     expect(source).toMatch(/minHeight:\s*72/);

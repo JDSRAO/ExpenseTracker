@@ -526,16 +526,53 @@ export function TransactionsScreen(): React.JSX.Element {
               </View>
               {draft.date.preset === "custom" ? (
                 <View style={{ gap: theme.spacing.sm, marginTop: theme.spacing.sm }}>
-                  <DateChoice
-                    label="Start date"
-                    value={draft.date.startDate}
-                    onPress={() => openDatePicker("startDate")}
-                  />
-                  <DateChoice
-                    label="End date"
-                    value={draft.date.endDate}
-                    onPress={() => openDatePicker("endDate")}
-                  />
+                  {Platform.OS === "web" ? (
+                    <>
+                      <Field
+                        label="Start date"
+                        value={draft.date.startDate}
+                        placeholder="YYYY-MM-DD"
+                        onChangeText={(value) =>
+                          setDraft((current) =>
+                            current.date.preset === "custom"
+                              ? {
+                                  ...current,
+                                  date: { ...current.date, startDate: value },
+                                }
+                              : current,
+                          )
+                        }
+                      />
+                      <Field
+                        label="End date"
+                        value={draft.date.endDate}
+                        placeholder="YYYY-MM-DD"
+                        onChangeText={(value) =>
+                          setDraft((current) =>
+                            current.date.preset === "custom"
+                              ? {
+                                  ...current,
+                                  date: { ...current.date, endDate: value },
+                                }
+                              : current,
+                          )
+                        }
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <DateChoice
+                        label="Start date"
+                        value={draft.date.startDate}
+                        onPress={() => openDatePicker("startDate")}
+                      />
+                      <DateChoice
+                        label="End date"
+                        value={draft.date.endDate}
+                        onPress={() => openDatePicker("endDate")}
+                      />
+                    </>
+                  )}
                   {customRangeError ? (
                     <Text
                       accessibilityRole="alert"
@@ -609,7 +646,7 @@ export function TransactionsScreen(): React.JSX.Element {
             />
           </View>
         </Modal>
-      ) : pickerTarget && Platform.OS !== "ios" ? (
+      ) : pickerTarget && Platform.OS === "android" ? (
         <DateTimePicker
           mode="date"
           display="default"
