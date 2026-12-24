@@ -38,3 +38,10 @@ zones. Recurrence calculations use calendar components, not millisecond duration
 Expected failures are typed domain, validation, migration, import, backup, or storage errors. The UI
 presents the failure and a next action. Accounting commands never catch and suppress a failed
 transaction; SQLite rolls the complete operation back.
+
+Database initialization belongs to `@expense/database` and mobile repository/provider composition.
+It validates core tables after migrations, repairs supported missing migration outcomes additively,
+deduplicates concurrent initialization, and replaces rejected transient initialization promises so
+a retry can start again. Mobile code classifies migration, storage, and unsupported-schema failures
+into typed recovery states; only retryable states expose a retry action. Recovery never recreates or
+deletes the active SQLite database.

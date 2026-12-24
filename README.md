@@ -77,6 +77,9 @@ boundary without claiming network behavior.
   refund-date attribution.
 - Backups are unencrypted versioned ZIP packages and include database records plus receipt bytes.
   They are explicitly labeled as such; encrypt storage externally.
+- Database startup validates migrations and core tables before data screens load. Supported
+  partial migrations repair additively; transient failures can be retried without recreation or
+  data reset, while future schemas show a non-destructive recovery state.
 - Receipt files remain app-private and can include sensitive information. Camera, photo, and PDF
   permissions are requested only when the user chooses an attachment action. Receipts can be
   staged while creating a transaction or added later from transaction detail.

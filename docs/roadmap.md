@@ -31,7 +31,7 @@ control.
 | Backup and restore | implemented | unencrypted versioned ZIP export/share with media, legacy JSON compatibility, staged media restore, and confirmed destructive replacement |
 | Themes/accessibility | implemented | mobile design system and semantic labels |
 | Future sync boundary | implemented | durable local queue and disabled no-network adapter |
-| Crash/retry/restore integrations | stubbed | deterministic database tests; device end-to-end tests remain planned |
+| Database crash/retry/recovery integrations | implemented | additive migration integrity, typed recovery states, retry-safe provider initialization, focused database/mobile tests, web verification; native-device end-to-end verification remains planned |
 
 ### Phase 2
 

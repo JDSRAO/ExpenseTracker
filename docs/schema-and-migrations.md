@@ -11,6 +11,13 @@ write. `PRAGMA integrity_check` and application invariants are checked before re
 5. Record the new schema version only after all migration SQL succeeds.
 6. Return a typed recoverable error with backup/restore guidance if validation fails.
 
+Core-table and required-column validation runs after migration completion. If migration records
+exist but their expected schema objects are missing, supported migrations are re-run additively
+and without deleting existing rows. An applied migration may therefore be repaired, but a future
+schema version remains unsupported and is reported without mutation or recreation. Migration and
+storage failures are exposed to the mobile provider as typed recovery categories, allowing screens
+to distinguish retryable transient failures from permanent unsupported-schema states.
+
 Schema version 2 removes the payment mode `code` column and removes `code` from serialized
 payment-mode payload JSON. Migration 2 recreates `payment_modes` while copying each row's ID,
 workspace ID, archive timestamp, and remaining payload fields. Payment-mode identity and historical

@@ -29,6 +29,12 @@ If validation or any transactional write fails, SQLite rolls back the replacemen
 active dataset unchanged. Restore never migrates or resets a database to recover from a failed
 restore. Backups are unencrypted, so users must protect the file as sensitive financial data.
 
+Startup database recovery is separate from backup restore. It validates the existing SQLite schema,
+re-runs only supported missing migrations additively, and retries transient initialization without
+recreating the database. A future-schema database or an unresolved migration is not treated as a
+restorable reset; the app presents a support or compatible-backup action while preserving existing
+data.
+
 ## Receipt media backup contract
 
 The versioned media package is a ZIP archive named for the export and contains:

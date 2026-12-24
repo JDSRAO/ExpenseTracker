@@ -22,6 +22,14 @@ INR Personal workspace only when the database is empty. Transaction lists,
 details, accounts, workspaces, and fast-entry options are read from persisted
 SQLite data.
 
+Initialization validates required core tables after migrations and retries transient
+failures without recreating or deleting the SQLite database. Migration, storage,
+and future-schema failures are classified as typed recovery states. Retryable states
+show a retry action and preserve entered values; unsupported-schema states direct users
+to a compatible backup or app update. Core data screens replace raw SQLite details with
+calm recovery copy, and Fast Entry disables save/continue controls until entry choices
+can be loaded successfully.
+
 Fast entry is a staged workflow. It opens in a concise capture stage for
 transaction type and amount, continues to type-relevant required details and
 clearly optional fields, and ends with a review before posting. Transfer,
