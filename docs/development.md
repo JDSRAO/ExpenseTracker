@@ -23,6 +23,20 @@ The build runs in the React Native Android Linux container and copies each APK t
 `.docker-output/app-release-<UTC-ISO-timestamp>.apk`. The timestamp prevents successful builds
 from overwriting earlier APKs.
 
+Repeated builds reuse persistent Docker volumes for Gradle and pnpm caches. To keep only one Android
+architecture in a development APK, set `ANDROID_ARCHITECTURES` before running the build:
+
+```text
+ANDROID_ARCHITECTURES=arm64-v8a pnpm build:apk
+```
+
+PowerShell users can set the variable for the current session with:
+
+```powershell
+$env:ANDROID_ARCHITECTURES = "arm64-v8a"
+pnpm build:apk
+```
+
 Migrations target a local, disposable test database in automated tests. Never point a destructive
 development script at a copied personal database. For a migration change, test both a fresh database
 and upgrade from the previous schema fixture.

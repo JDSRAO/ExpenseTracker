@@ -6,8 +6,17 @@ import { spawnSync } from "node:child_process";
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const outputDirectory = resolve(repositoryRoot, ".docker-output");
 const image = "reactnativecommunity/react-native-android:latest";
+const gradleCacheVolume = "expense-tracker-gradle-cache";
+const pnpmStoreVolume = "expense-tracker-pnpm-store";
 const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
 const apkName = `app-release-${timestamp}.apk`;
+const architectures = process.env.ANDROID_ARCHITECTURES?.trim();
+
+if (architectures && !/^[a-z0-9_-]+(?:,[a-z0-9_-]+)*$/i.test(architectures)) {
+  throw new Error(
+    "ANDROID_ARCHITECTURES must contain comma-separated Android ABI names, such as arm64-v8a.",
+  );
+}
 
 function run(command, argumentsList, options = {}) {
   const result = spawnSync(command, argumentsList, {
@@ -59,10 +68,10 @@ cd /workspace
 printf 'sdk.dir=/opt/android\n' > apps/mobile/android/local.properties
 corepack enable
 corepack prepare pnpm@10.14.0 --activate
-pnpm install --no-frozen-lockfile
+pnpm install --frozen-lockfile
 pnpm run build:mobile-dependencies
 cd apps/mobile/android
-./gradlew clean assembleRelease --console=plain
+./gradlew assembleRelease --console=plain --build-cache${architectures ? ` -PreactNativeArchitectures=${architectures}` : ""}
 apk="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)"
 if [ -z "$apk" ]; then
   echo "Release APK was not produced." >&2
@@ -76,6 +85,10 @@ const outputMount = `${outputDirectory}:/output`;
 const status = run("docker", [
   "run",
   "--rm",
+  "-v",
+  `${gradleCacheVolume}:/root/.gradle`,
+  "-v",
+  `${pnpmStoreVolume}:/root/.local/share/pnpm/store`,
   "-v",
   sourceMount,
   "-v",
