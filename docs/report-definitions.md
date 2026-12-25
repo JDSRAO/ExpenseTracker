@@ -44,11 +44,32 @@ descriptions. Report values and currency text come from the reporting service an
 formatting adapters; React Native does not derive money, exchange rates, account classifications,
 or budget values.
 
+Presentation invariants are intentionally non-calculating:
+
+- Category composition ratios and budget utilization are reporting-owned basis-point values; their
+  exact legend values remain reporting-currency minor-unit results. A capped budget bar never
+  changes the exact actual, allocated, or remaining amounts.
+- Reporting owns category composition, account sections, and budget bars; the SQLite repository
+  hands those presentation contracts to the mobile report view without recalculating them.
+- Chart accessibility summaries include the chart title, currency, effective filters, exact values,
+  and presentation state. Status text is independent of color.
+- Narrow screens and enlarged text use wrapping report controls and an exact-value table fallback;
+  chart colors use the active light/dark theme and are not the sole status cue.
+- A chart is rendered only when the report is available and has report rows. Empty, loading,
+  unavailable, and error states remain text-only and do not render invented zero values.
+- Category composition is rendered only when at least two positive category rows exist. Negative
+  and zero values are excluded from slices, and exact report values remain visible.
+
 The Reports screen leads with quick categories for cash flow, category spending, budget vs. actual,
 account balances, and card outstanding. It also keeps less common report kinds in a More reports
 section. Date, account, category, payment-mode, and refund-policy filters are staged in an explicit
 filter sheet and applied together. The Overview and Reports screens consume the same reporting
 service and do not calculate money in mobile code.
+
+**View local summary** is an exact row-by-row disclosure for advanced report kinds. It reads the
+selected local report envelope and does not recalculate, infer, or export values. The **Close
+summary** action hides the disclosure. Core cash-flow, category, budget, and account reports keep
+exact values in the chart frame and do not require a separate summary disclosure.
 
 CSV, XLSX, and PDF export are implemented in the MVP. All builders consume the same report contract.
 The approved workbook, PDF, money, filter, limit, platform, and failure contracts are in

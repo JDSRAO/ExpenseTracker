@@ -1,6 +1,6 @@
 # 004 - Add chart invariant and accessibility tests
 
-**Status:** pending
+**Status:** done
 
 ## Goal
 

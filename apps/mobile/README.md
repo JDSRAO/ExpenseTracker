@@ -92,10 +92,23 @@ changing the five-tab bottom navigation.
 Reports lead with quick report categories and keep date, account, category,
 payment-mode, and refund-policy filters in an explicit staged filter sheet.
 Choose a report and apply filters before the existing XLSX or PDF export flow
-is used. Cash flow, Category, and Budget vs. actual can use chart presentation;
-every chart retains an exact-value text/table fallback. Chart, summary, and
-export values come from `@expense/reporting`; the mobile screen does not derive
-money, currency, or budget values.
+is used. Cash flow uses the bar fallback, Category uses a donut for two or more
+positive category rows, Budget vs. actual uses capped progress bars, and Account
+balances uses separate asset and liability bars. Every chart retains exact values.
+Chart, summary, and export values come from `@expense/reporting`; the
+`SqliteFinanceRepository` preserves those presentation contracts in the mobile
+report view. The mobile screen does not derive money, currency, or budget values.
+
+Charts are available only for posted report data. Category, budget, and account
+reports show no misleading zero chart when their data is empty. Category
+spending additionally suppresses the donut unless at least two positive category
+values are available.
+
+For advanced reports, **View local summary** opens an exact row-by-row disclosure
+from the local ledger-derived report; **Close summary** hides it again. This
+control does not recalculate or export data. Core cash-flow, category, budget,
+and account reports keep exact values visible in their chart frame, so a separate
+core-report disclosure is not required.
 
 Accounts and Budgets are monitoring surfaces for ledger-derived balances and
 budget progress. Their lifecycle setup and edit actions are reached through

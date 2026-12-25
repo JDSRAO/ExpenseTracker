@@ -13,11 +13,15 @@ import type {
 import type { JournalEntry } from "@expense/ledger";
 import {
   CORE_REPORT_CHART_KINDS,
+  buildAccountPresentation,
+  buildBudgetPresentation,
+  buildCategoryComposition,
   calculateDebtGoalProgressReadModel,
   calculateSavingsGoalAllocationReadModel,
   generateBudgetActualReport,
   generateCategoryReport,
   generateAccountActivityReport,
+  generateAccountReport,
   generateCashFlowReport,
   generateCreditCardOutstandingReport,
   generateCurrencyExposureReport,
@@ -448,6 +452,105 @@ describe("ledger-derived reporting", () => {
       "CATEGORY",
       "BUDGET_VS_ACTUAL",
     ]);
+  });
+
+  it("builds exact category composition, account sections, and capped budget bars", () => {
+    const categoryReport = generateCategoryReport(parameters, input);
+    const sixPositiveRows = [600, 500, 400, 300, 200, 100].map((amountMinor, index) => ({
+      key: `category-${index}`,
+      label: `Category ${index}`,
+      amount: {
+        originals: [index === 5
+          ? { amountMinor, currency: "EUR", scale: 2 }
+          : usd(amountMinor)],
+        converted: usd(amountMinor),
+      },
+      sourceEntryIds: [`entry-${index}`],
+    }));
+    const composition = buildCategoryComposition({
+      ...categoryReport,
+      rows: sixPositiveRows,
+    });
+    expect(composition.rows).toHaveLength(5);
+    expect(composition.rows.filter((row) => row.label === "Other")).toHaveLength(1);
+    expect(composition.rows.find((row) => row.label === "Other")?.amount.converted.amountMinor)
+      .toBe(300);
+    expect(composition.rows.reduce(
+      (total, row) => total + BigInt(row.amount.converted.amountMinor),
+      0n,
+    )).toBe(2100n);
+    expect(composition.positiveTotal.amountMinor).toBe(2100);
+    expect(composition.context.mixed).toBe(true);
+    expect(composition.context.originalCurrencies).toEqual(["EUR"]);
+    const ratioTotal = composition.rows.reduce(
+      (total, row) => total + BigInt(row.chartRatioBasisPoints),
+      0n,
+    );
+    expect(ratioTotal).toBeGreaterThanOrEqual(9999n);
+    expect(ratioTotal).toBeLessThanOrEqual(10001n);
+    expect(composition.rows.map((row) => row.chartRatioBasisPoints)).toEqual([
+      2857,
+      2381,
+      1905,
+      1429,
+      1429,
+    ]);
+
+    for (const amountMinor of [0, -100]) {
+      const noComposition = buildCategoryComposition({
+        ...categoryReport,
+        rows: [{
+          key: "single",
+          label: "Single",
+          amount: { originals: [usd(amountMinor)], converted: usd(amountMinor) },
+          sourceEntryIds: ["entry-single"],
+        }],
+      });
+      expect(noComposition.rows).toEqual([]);
+    }
+    expect(buildCategoryComposition({
+      ...categoryReport,
+      rows: [{
+        key: "negative",
+        label: "Negative",
+        amount: { originals: [usd(-100)], converted: usd(-100) },
+        sourceEntryIds: ["entry-negative"],
+      }, {
+        key: "zero",
+        label: "Zero",
+        amount: { originals: [usd(0)], converted: usd(0) },
+        sourceEntryIds: ["entry-zero"],
+      }],
+    }).rows).toEqual([]);
+
+    const accountReport = generateAccountReport(parameters, input);
+    const accountPresentation = buildAccountPresentation(accountReport, accounts);
+    expect(accountPresentation.assets.length).toBeGreaterThan(0);
+    expect(accountPresentation.liabilities.length).toBeGreaterThan(0);
+    expect(accountPresentation.liabilities.every((row) => row.outstandingMinor >= 0)).toBe(true);
+
+    const budgetReport = generateBudgetActualReport(parameters, {
+      ...input,
+      budgets: [{
+        ...record(),
+        name: "Exceeded budget",
+        categoryId: accounts[1]!.id,
+        amount: usd(500),
+        periodType: "MONTHLY",
+        startsOn: "2026-01-01",
+        endsOn: "2026-01-31",
+        rollover: false,
+        warningBasisPoints: 8000,
+        active: true,
+        refundPolicy: "ORIGINAL_DATE",
+      }],
+    });
+    const budgetPresentation = buildBudgetPresentation(budgetReport);
+    expect(budgetPresentation.bars[0]?.visualRatioBasisPoints).toBeLessThanOrEqual(10000);
+    expect(budgetPresentation.bars[0]?.actual.amountMinor).toBe(800);
+    expect(budgetPresentation.bars[0]?.allocated.amountMinor).toBe(500);
+    expect(budgetPresentation.bars[0]?.visualRatioBasisPoints).toBe(10000);
+    expect(budgetPresentation.bars[0]?.exceeded).toBe(true);
   });
 
   it("executes every typed report kind with serializable filter context", () => {

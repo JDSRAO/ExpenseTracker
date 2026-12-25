@@ -1,14 +1,26 @@
 import { Fragment, type PropsWithChildren, type ReactNode } from "react";
 import { View } from "react-native";
-import Svg, { Rect, Text as SvgText } from "react-native-svg";
+import Svg, { Circle, Rect, Text as SvgText } from "react-native-svg";
 import { AppText } from "./components";
 import { useTheme } from "./theme";
 import {
   chartSummaryAccessibilityLabel,
+  reportAccountBalancesAccessibilityLabel,
+  reportBudgetProgressAccessibilityLabel,
+  reportBudgetStatusText,
   reportStatusDescription,
+  type ReportAccountBalanceRow,
+  type ReportBudgetProgressRow,
+  type ReportBudgetStatus,
 } from "./primitives";
 
-export { chartSummaryAccessibilityLabel, reportStatusDescription } from "./primitives";
+export {
+  chartSummaryAccessibilityLabel,
+  reportAccountBalancesAccessibilityLabel,
+  reportBudgetProgressAccessibilityLabel,
+  reportBudgetStatusText,
+  reportStatusDescription,
+} from "./primitives";
 
 export type ReportPresentationStatus =
   | "ready"
@@ -39,6 +51,39 @@ export type ChartSummaryContract = {
   readonly exactRows: readonly ReportExactValueRow[];
   readonly status: ReportPresentationStatus;
   readonly readingLabel?: string;
+};
+
+export type ReportDonutItem = {
+  readonly key?: string;
+  readonly label: string;
+  readonly exactText: string;
+  readonly ratio: number;
+  readonly color?: string;
+};
+
+export type ReportBudgetProgressProps = {
+  readonly label: string;
+  readonly actualText?: string;
+  readonly allocatedText?: string;
+  readonly remainingText?: string;
+  readonly exactText?: string;
+  readonly visualRatioBasisPoints?: number;
+  readonly ratio?: number;
+  readonly status: ReportBudgetStatus;
+  readonly statusText?: string;
+  readonly accessibilityLabel?: string;
+};
+
+export type ReportAccountBalanceSectionRow = ReportAccountBalanceRow & {
+  readonly ratio?: number;
+  readonly chartRatioBasisPoints?: number;
+};
+
+export type ReportAccountBalanceProps = {
+  readonly assets?: readonly ReportAccountBalanceSectionRow[];
+  readonly liabilities?: readonly ReportAccountBalanceSectionRow[];
+  readonly title?: string;
+  readonly accessibilityLabel?: string;
 };
 
 export function ReportExactTable({
@@ -137,6 +182,292 @@ export function ReportBarChart({
     </Svg>
   );
 }
+
+export function ReportDonut({
+  items,
+  title = "Category composition",
+  size = 220,
+  accessibilityLabel,
+}: {
+  readonly items: readonly ReportDonutItem[];
+  readonly title?: string;
+  readonly size?: number;
+  readonly accessibilityLabel?: string;
+}): React.JSX.Element {
+  const { theme } = useTheme();
+  const positiveItems = items.filter((item) => item.ratio > 0);
+  const summary = positiveItems
+    .map((item) => `${item.label}: ${item.exactText}`)
+    .join(". ");
+  const circumference = 2 * Math.PI * 70;
+  let offset = 0;
+  const palette = [
+    theme.colors.primary,
+    theme.colors.success,
+    theme.colors.warning,
+    theme.colors.danger,
+    theme.colors.muted,
+  ];
+  const innerLabel = accessibilityLabel ?? `${title}. ${summary}`;
+  return (
+    <View
+      accessibilityRole="image"
+      accessibilityLabel={innerLabel}
+      style={{ gap: theme.spacing.sm }}
+    >
+      <Svg width="100%" height={size} accessible={false}>
+        <Circle
+          cx={size / 2}
+          cy={size / 2}
+          r={70}
+          fill="none"
+          stroke={theme.colors.surfaceStrong}
+          strokeWidth={18}
+        />
+        {positiveItems.map((item, index) => {
+          const ratio = Math.max(0, Math.min(1, item.ratio));
+          const segmentLength = circumference * ratio;
+          const dashOffset = -offset;
+          offset += segmentLength;
+          return (
+            <Circle
+              key={`${item.key ?? item.label}-${item.exactText}`}
+              cx={size / 2}
+              cy={size / 2}
+              r={70}
+              fill="none"
+              stroke={item.color ?? palette[index % palette.length]!}
+              strokeWidth={18}
+              strokeLinecap="butt"
+              strokeDasharray={`${segmentLength} ${circumference - segmentLength}`}
+              strokeDashoffset={dashOffset}
+              accessibilityLabel={`${item.label}: ${item.exactText}`}
+              transform={`rotate(-90 ${size / 2} ${size / 2})`}
+            />
+          );
+        })}
+      </Svg>
+      <View style={{ gap: theme.spacing.xs }}>
+        {positiveItems.map((item) => (
+          <View
+            key={`legend-${item.key ?? item.label}-${item.exactText}`}
+            accessibilityLabel={`${item.label}: ${item.exactText}`}
+            style={{
+              flexDirection: "row",
+              justifyContent: "space-between",
+              gap: theme.spacing.md,
+            }}
+          >
+            <AppText>{item.label}</AppText>
+            <AppText variant="amount">
+              {item.exactText}
+            </AppText>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+export function ReportBudgetProgress({
+  label,
+  actualText,
+  allocatedText,
+  remainingText,
+  exactText,
+  visualRatioBasisPoints,
+  ratio,
+  status,
+  statusText,
+  accessibilityLabel,
+}: ReportBudgetProgressProps): React.JSX.Element {
+  const { theme } = useTheme();
+  const visualRatio = Math.max(
+    0,
+    Math.min(
+      1,
+      ratio ??
+        (visualRatioBasisPoints === undefined
+          ? 0
+          : visualRatioBasisPoints / 10_000),
+    ),
+  );
+  const textualStatus = statusText ?? reportBudgetStatusText(status);
+  const statusColor =
+    status === "EXCEEDED"
+      ? theme.colors.danger
+      : status === "WARNING"
+        ? theme.colors.warning
+        : theme.colors.success;
+  const summaryRow: ReportBudgetProgressRow = {
+    key: label,
+    label,
+    actualText: actualText ?? exactText ?? "Exact actual unavailable",
+    allocatedText: allocatedText ?? "Exact allocated unavailable",
+    remainingText: remainingText ?? "Exact remaining unavailable",
+    visualRatioBasisPoints: Math.max(
+      0,
+      Math.min(10_000, visualRatioBasisPoints ?? Math.round(visualRatio * 10_000)),
+    ),
+    status,
+  };
+  const summary =
+    accessibilityLabel ??
+    reportBudgetProgressAccessibilityLabel(summaryRow);
+  return (
+    <View
+      accessibilityLabel={summary}
+      style={{ gap: theme.spacing.xs }}
+    >
+      <View
+        style={{
+          flexDirection: "row",
+          justifyContent: "space-between",
+          gap: theme.spacing.md,
+        }}
+      >
+        <AppText>{label}</AppText>
+        <AppText variant="caption" color={statusColor}>
+          {textualStatus}
+        </AppText>
+      </View>
+      <View
+        accessibilityRole="progressbar"
+        accessibilityLabel={`${label}: ${textualStatus}`}
+        accessibilityValue={{ min: 0, max: 100, now: Math.round(visualRatio * 100) }}
+        style={{
+          height: 12,
+          borderRadius: theme.radius.pill,
+          overflow: "hidden",
+          backgroundColor: theme.colors.surfaceStrong,
+        }}
+      >
+        <View
+          style={{
+            width: `${visualRatio * 100}%`,
+            height: "100%",
+            backgroundColor: statusColor,
+          }}
+        />
+      </View>
+      {actualText ? <AppText variant="caption">Actual: {actualText}</AppText> : null}
+      {allocatedText ? <AppText variant="caption">Allocated: {allocatedText}</AppText> : null}
+      {remainingText ? <AppText variant="caption">Remaining: {remainingText}</AppText> : null}
+      {exactText && !remainingText ? (
+        <AppText variant="caption">Exact: {exactText}</AppText>
+      ) : null}
+    </View>
+  );
+}
+
+function AccountBalanceSection({
+  title,
+  rows,
+}: {
+  readonly title: "Assets" | "Liabilities";
+  readonly rows: readonly ReportAccountBalanceSectionRow[];
+}): React.JSX.Element {
+  const { theme } = useTheme();
+  const maximum = rows.reduce(
+    (current, row) => Math.max(
+      current,
+      row.chartRatioBasisPoints ??
+        Math.round((row.ratio ?? 0) * (row.ratio !== undefined && row.ratio <= 1 ? 10_000 : 1)),
+    ),
+    0,
+  );
+  return (
+    <View style={{ gap: theme.spacing.sm }}>
+      <AppText variant="heading" accessibilityRole="header">
+        {title}
+      </AppText>
+      {rows.length === 0 ? (
+        <AppText variant="caption" color={theme.colors.muted}>
+          No {title.toLowerCase()}.
+        </AppText>
+      ) : (
+        rows.map((row) => {
+          const basisPoints =
+            row.chartRatioBasisPoints ??
+            Math.round((row.ratio ?? 0) * (row.ratio !== undefined && row.ratio <= 1 ? 10_000 : 1));
+          const rowRatio = Math.max(
+            0,
+            Math.min(1, maximum > 0 ? Math.max(0, Math.min(10_000, basisPoints)) / maximum : 0),
+          );
+          return (
+            <View
+              key={`${row.classification}-${row.key}-${row.exactText}`}
+              accessibilityLabel={
+                row.accessibilityLabel ??
+                `${row.classification === "LIABILITY" ? "Liability" : "Asset"} ${row.label}: ${row.exactText}`
+              }
+              style={{ gap: theme.spacing.xs }}
+            >
+              <View
+                style={{
+                  flexDirection: "row",
+                  justifyContent: "space-between",
+                  gap: theme.spacing.md,
+                }}
+              >
+                <AppText>{row.label}</AppText>
+                <AppText variant="amount">{row.exactText}</AppText>
+              </View>
+              <View
+                accessibilityRole="progressbar"
+                accessibilityLabel={`${row.label}: ${row.exactText}`}
+                accessibilityValue={{ min: 0, max: 100, now: Math.round(rowRatio * 100) }}
+                style={{
+                  height: 12,
+                  borderRadius: theme.radius.pill,
+                  overflow: "hidden",
+                  backgroundColor: theme.colors.surfaceStrong,
+                }}
+              >
+                <View
+                  style={{
+                    width: `${rowRatio * 100}%`,
+                    height: "100%",
+                    backgroundColor:
+                      row.classification === "LIABILITY"
+                        ? theme.colors.danger
+                        : theme.colors.primary,
+                  }}
+                />
+              </View>
+            </View>
+          );
+        })
+      )}
+    </View>
+  );
+}
+
+export function ReportAccountBalance({
+  assets = [],
+  liabilities = [],
+  title = "Account balances",
+  accessibilityLabel,
+}: ReportAccountBalanceProps): React.JSX.Element {
+  const { theme } = useTheme();
+  const summary = reportAccountBalancesAccessibilityLabel(
+    assets,
+    liabilities,
+  );
+  return (
+    <View
+      accessibilityLabel={accessibilityLabel ?? `${title}. ${summary}`}
+      style={{ gap: theme.spacing.md }}
+    >
+      <AccountBalanceSection title="Assets" rows={assets} />
+      <AccountBalanceSection title="Liabilities" rows={liabilities} />
+    </View>
+  );
+}
+
+export const ReportDonutChart = ReportDonut;
+export const ReportBudgetProgressPrimitive = ReportBudgetProgress;
+export const ReportAccountBalances = ReportAccountBalance;
 
 export function ReportChartFrame({
   contract,

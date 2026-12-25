@@ -1,6 +1,6 @@
 # Reports visualizations
 
-**Status:** planned
+**Status:** completed
 
 ## Goal and user value
 

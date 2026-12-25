@@ -102,6 +102,22 @@ describe("layout and navigation invariants", () => {
     expect(header).toMatch(/minHeight:\s*44/);
   });
 
+  it("keeps report controls and values reflowable in narrow or scaled layouts", () => {
+    const reports = screenSource("ReportsScreen.tsx");
+    expect(reports).toMatch(/<ScrollView/);
+    expect(reports).toMatch(/flexWrap:\s*"wrap"/);
+    expect(reports).toMatch(/flexBasis:\s*"48%"/);
+    expect(reports).toMatch(/gap:\s*theme\.spacing\.md/);
+
+    const presentation = readFileSync(
+      new URL("../../../packages/ui/src/reportPresentation.tsx", import.meta.url),
+      "utf8",
+    );
+    expect(presentation).toMatch(/width="100%"/);
+    expect(presentation).toMatch(/justifyContent:\s*"space-between"/);
+    expect(presentation).toMatch(/ReportExactTable/);
+  });
+
   it("uses safe-area insets and 48dp workspace sheet rows", () => {
     const header = readFileSync(
       new URL("./components/WorkspaceHeader.tsx", import.meta.url),

@@ -6,6 +6,9 @@ import {
   chartSummaryAccessibilityLabel,
   reportStatusDescription,
   type ChartSummaryContract,
+  reportAccountBalancesAccessibilityLabel,
+  reportBudgetStatusText,
+  reportBudgetProgressAccessibilityLabel,
 } from "./primitives";
 
 describe("shared UI primitives", () => {
@@ -64,6 +67,17 @@ describe("shared UI primitives", () => {
       expect(reportStatusDescription("error")).toBe(
         "The report could not be loaded.",
       );
+
+      const loading: ChartSummaryContract = {
+        title: "Cash flow",
+        currencyLabel: "USD",
+        filterSummary: "January 2026",
+        status: "loading",
+        exactRows: [],
+      };
+      expect(chartSummaryAccessibilityLabel(loading)).toBe(
+        "Cash flow. Currency: USD. January 2026. Loading report data.",
+      );
   });
 
   it("preserves complete narrow-screen labels and values for dynamic text", () => {
@@ -85,5 +99,32 @@ describe("shared UI primitives", () => {
         "A category name that wraps across several lines: €1,234,567.89",
       );
       expect(chartSummaryAccessibilityLabel(contract)).toContain("Currency: EUR");
+  });
+
+  it("keeps budget status text independent from visual color", () => {
+    expect(reportBudgetStatusText("ON_TRACK")).toBe("On track");
+    expect(reportBudgetStatusText("WARNING")).toBe("Warning");
+    expect(reportBudgetStatusText("EXCEEDED")).toBe("Exceeded");
+
+    expect(reportBudgetProgressAccessibilityLabel({
+      key: "groceries",
+      label: "Groceries",
+      actualText: "$800.00",
+      allocatedText: "$500.00",
+      remainingText: "-$300.00",
+      visualRatioBasisPoints: 10_000,
+      status: "EXCEEDED",
+    })).toBe(
+      "Groceries. Actual: $800.00. Allocated: $500.00. Remaining: -$300.00. Exceeded.",
+    );
+  });
+
+  it("separates exact asset and liability accessibility summaries", () => {
+    expect(reportAccountBalancesAccessibilityLabel(
+      [{ key: "cash", label: "Cash", exactText: "$1,200.00", classification: "ASSET", ratio: 1 }],
+      [{ key: "card", label: "Visa", exactText: "$250.00", classification: "LIABILITY", ratio: 0.25 }],
+    )).toBe(
+      "Account balances. Assets. Cash: $1,200.00. Liabilities. Visa: $250.00",
+    );
   });
 });

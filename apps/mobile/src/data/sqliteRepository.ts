@@ -3444,6 +3444,10 @@ export class SqliteFinanceRepository implements FinanceRepository {
         rows: report.rows,
         empty: report.empty,
         schemaVersion: report.schemaVersion,
+        ...(report.categoryComposition ? { categoryComposition: report.categoryComposition } : {}),
+        ...(report.accountPresentation ? { accountPresentation: report.accountPresentation } : {}),
+        ...(report.budgetPresentation ? { budgetPresentation: report.budgetPresentation } : {}),
+        ...(report.presentation ? { presentation: report.presentation } : {}),
       };
     });
   }

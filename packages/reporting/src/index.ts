@@ -52,6 +52,63 @@ export interface ExecutableReportRow {
   readonly childRows?: readonly ExecutableReportRow[];
   readonly chartRatioBasisPoints?: number;
   readonly status?: "ON_TRACK" | "WARNING" | "EXCEEDED";
+  readonly classification?: "ASSET" | "LIABILITY";
+}
+
+export interface MixedCurrencyPresentationContext {
+  readonly reportingCurrency: string;
+  readonly mixed: boolean;
+  readonly originalCurrencies: readonly string[];
+}
+
+export interface CategoryCompositionRow {
+  readonly key: string;
+  readonly label: string;
+  readonly amount: SerializableReportAmount;
+  readonly sourceEntryIds: readonly string[];
+  readonly sourceKeys?: readonly string[];
+  readonly chartRatioBasisPoints: number;
+}
+
+export interface CategoryCompositionPresentation {
+  readonly context: MixedCurrencyPresentationContext;
+  readonly rows: readonly CategoryCompositionRow[];
+  readonly positiveRowCount: number;
+  readonly positiveTotal: Money;
+}
+
+export interface AccountPresentationRow {
+  readonly key: string;
+  readonly label: string;
+  readonly exact: Money;
+  readonly outstandingMinor: number;
+  readonly classification: "ASSET" | "LIABILITY";
+  readonly chartRatioBasisPoints: number;
+  readonly sourceEntryIds: readonly string[];
+}
+
+export interface AccountPresentation {
+  readonly context: MixedCurrencyPresentationContext;
+  readonly assets: readonly AccountPresentationRow[];
+  readonly liabilities: readonly AccountPresentationRow[];
+}
+
+export interface BudgetBarPresentationRow {
+  readonly key: string;
+  readonly label: string;
+  readonly actual: Money;
+  readonly allocated: Money;
+  readonly remaining: Money;
+  readonly exactRemainingMinor: number;
+  readonly visualRatioBasisPoints: number;
+  readonly exceeded: boolean;
+  readonly status: "ON_TRACK" | "WARNING" | "EXCEEDED";
+  readonly context: MixedCurrencyPresentationContext;
+}
+
+export interface BudgetPresentation {
+  readonly context: MixedCurrencyPresentationContext;
+  readonly bars: readonly BudgetBarPresentationRow[];
 }
 
 export interface ExecutableReportEnvelope<TSummary = Record<string, Money>> {
@@ -62,6 +119,14 @@ export interface ExecutableReportEnvelope<TSummary = Record<string, Money>> {
   readonly rows: readonly ExecutableReportRow[];
   readonly empty: boolean;
   readonly schemaVersion: 1;
+  readonly categoryComposition?: CategoryCompositionPresentation;
+  readonly accountPresentation?: AccountPresentation;
+  readonly budgetPresentation?: BudgetPresentation;
+  readonly presentation?: {
+    readonly categoryComposition?: CategoryCompositionPresentation;
+    readonly accountPresentation?: AccountPresentation;
+    readonly budgetPresentation?: BudgetPresentation;
+  };
 }
 
 export interface ReportingInput {
@@ -348,6 +413,239 @@ function envelope(
   };
 }
 
+function presentationContext(
+  report: ExecutableReportEnvelope,
+): MixedCurrencyPresentationContext {
+  const currencies = new Set(report.rows.flatMap((row) =>
+    row.amount.originals.map((amount) => amount.currency)));
+  currencies.delete(report.parameters.reportingCurrency);
+  const originalCurrencies = [...currencies].sort();
+  return {
+    reportingCurrency: report.parameters.reportingCurrency,
+    mixed: originalCurrencies.length > 0,
+    originalCurrencies,
+  };
+}
+
+function aggregateOriginals(
+  rows: readonly (ExecutableReportRow | CategoryCompositionRow)[],
+): readonly Money[] {
+  const totals = new Map<string, { currency: string; scale: number; amount: bigint }>();
+  for (const row of rows) {
+    for (const original of row.amount.originals) {
+      const key = `${original.currency}:${original.scale}`;
+      const total = totals.get(key) ?? { currency: original.currency, scale: original.scale, amount: 0n };
+      total.amount += BigInt(original.amountMinor);
+      totals.set(key, total);
+    }
+  }
+  return [...totals.values()]
+    .sort((left, right) => left.currency.localeCompare(right.currency))
+    .map((item) => money(signedMinor(item.amount, "presentation original total"), item.currency));
+}
+
+/**
+ * Reporting-owned positive category composition. Negative and zero rows are intentionally
+ * excluded. For more than five positive rows, exactly one exact `Other` row contains
+ * the smallest rows after the four largest rows are retained.
+ */
+export function buildCategoryComposition(
+  report: ExecutableReportEnvelope,
+): CategoryCompositionPresentation {
+  const context = presentationContext(report);
+  const positive = report.rows
+    .filter((row) => row.amount.converted.amountMinor > 0)
+    .sort((left, right) => {
+      const difference = BigInt(right.amount.converted.amountMinor) -
+        BigInt(left.amount.converted.amountMinor);
+      if (difference !== 0n) return difference > 0n ? 1 : -1;
+      return left.key.localeCompare(right.key);
+    });
+  const positiveTotalMinor = positive.reduce(
+    (total, row) => total + BigInt(row.amount.converted.amountMinor),
+    0n,
+  );
+
+  if (positive.length < 2) {
+    return {
+      context,
+      rows: [],
+      positiveRowCount: positive.length,
+      positiveTotal: money(
+        signedMinor(positiveTotalMinor, "category positive composition total"),
+        report.parameters.reportingCurrency,
+      ),
+    };
+  }
+
+  let compositionRows: readonly CategoryCompositionRow[];
+  if (positive.length <= 5) {
+    compositionRows = positive.map((row) => ({
+      key: row.key,
+      label: row.label,
+      amount: row.amount,
+      sourceEntryIds: row.sourceEntryIds,
+      chartRatioBasisPoints: 0,
+    }));
+  } else {
+    const retained = positive.slice(0, 4);
+    const small = positive.slice(4);
+    const otherConverted = small.reduce(
+      (total, row) => total + BigInt(row.amount.converted.amountMinor),
+      0n,
+    );
+    const sourceIds = [...new Set(small.flatMap((row) => row.sourceEntryIds))].sort();
+    compositionRows = [
+      ...retained.map((row): CategoryCompositionRow => ({
+        key: row.key,
+        label: row.label,
+        amount: row.amount,
+        sourceEntryIds: row.sourceEntryIds,
+        chartRatioBasisPoints: 0,
+      })),
+      {
+        key: "other",
+        label: "Other",
+        amount: {
+          originals: aggregateOriginals(small),
+          converted: money(
+            signedMinor(otherConverted, "category Other converted total"),
+            report.parameters.reportingCurrency,
+          ),
+        },
+        sourceEntryIds: sourceIds,
+        sourceKeys: small.map((row) => row.key),
+        chartRatioBasisPoints: 0,
+      },
+    ];
+  }
+
+  compositionRows = compositionRows.map((row) => {
+    const amountMinor = BigInt(row.amount.converted.amountMinor);
+    const ratio = positiveTotalMinor === 0n
+      ? 0n
+      : (amountMinor * 10_000n + positiveTotalMinor / 2n) / positiveTotalMinor;
+    return {
+      ...row,
+      chartRatioBasisPoints: signedMinor(
+        ratio > 10_000n ? 10_000n : ratio,
+        "category composition ratio",
+      ),
+    };
+  });
+
+  return {
+    context,
+    rows: compositionRows,
+    positiveRowCount: positive.length,
+    positiveTotal: money(
+      signedMinor(positiveTotalMinor, "category positive composition total"),
+      report.parameters.reportingCurrency,
+    ),
+  };
+}
+
+export const generateCategoryComposition = buildCategoryComposition;
+export const createCategoryComposition = buildCategoryComposition;
+
+function barRatio(value: number, maximum: bigint): number {
+  if (maximum === 0n) return 0;
+  const absolute = BigInt(Math.abs(value));
+  if (absolute === 0n) return 0;
+  return signedMinor(
+    (absolute * 10_000n + maximum / 2n) / maximum,
+    "account presentation ratio",
+  );
+}
+
+/**
+ * Builds asset/liability presentation sections without changing or recomputing report totals.
+ * Liability rows expose a non-negative outstandingMinor value for visual labels.
+ */
+export function buildAccountPresentation(
+  report: ExecutableReportEnvelope,
+  accounts?: readonly Account[],
+): AccountPresentation {
+  const accountById = new Map((accounts ?? []).map((account) => [account.id, account]));
+  const assets: AccountPresentationRow[] = [];
+  const liabilities: AccountPresentationRow[] = [];
+  for (const row of report.rows) {
+    const classification = row.classification ??
+      accountById.get(row.key)?.classification;
+    if (classification !== "ASSET" && classification !== "LIABILITY") continue;
+    const exact = row.amount.converted;
+    const outstanding = exact.amountMinor < 0 ? -exact.amountMinor : exact.amountMinor;
+    const presentationRow: AccountPresentationRow = {
+      key: row.key,
+      label: row.label,
+      exact,
+      outstandingMinor: signedMinor(BigInt(outstanding), "outstanding minor units"),
+      classification,
+      chartRatioBasisPoints: 0,
+      sourceEntryIds: row.sourceEntryIds,
+    };
+    if (classification === "ASSET") assets.push(presentationRow);
+    else liabilities.push(presentationRow);
+  }
+
+  const setRatios = (rows: AccountPresentationRow[]): AccountPresentationRow[] => {
+    const maximum = rows.reduce((max, row) =>
+      BigInt(row.outstandingMinor) > max ? BigInt(row.outstandingMinor) : max, 0n);
+    return rows.map((row) => ({
+      ...row,
+      chartRatioBasisPoints: barRatio(row.outstandingMinor, maximum),
+    }));
+  };
+  return {
+    context: presentationContext(report),
+    assets: setRatios(assets),
+    liabilities: setRatios(liabilities),
+  };
+}
+
+export const generateAccountPresentation = buildAccountPresentation;
+export const buildAccountGroups = buildAccountPresentation;
+
+/**
+ * Builds budget bars from existing exact report values. The visual ratio is always capped
+ * at 10,000 basis points; actual, allocated, and remaining values remain exact minor units.
+ */
+export function buildBudgetPresentation(
+  report: ExecutableReportEnvelope,
+): BudgetPresentation {
+  const context = presentationContext(report);
+  const bars = report.rows.map((row): BudgetBarPresentationRow => {
+    const actual = row.amount.converted;
+    const allocated = row.childRows?.find((child) => child.key.endsWith(":allocated"))
+      ?.amount.converted ?? money(0, actual.currency);
+    const remaining = row.childRows?.find((child) => child.key.endsWith(":remaining"))
+      ?.amount.converted ?? money(0, actual.currency);
+    const actualMinor = BigInt(actual.amountMinor);
+    const allocatedMinor = BigInt(allocated.amountMinor);
+    let visual = 0n;
+    if (allocatedMinor > 0n) {
+      const cappedActual = actualMinor > allocatedMinor ? allocatedMinor : (actualMinor > 0n ? actualMinor : 0n);
+      visual = (cappedActual * 10_000n + allocatedMinor / 2n) / allocatedMinor;
+    }
+    return {
+      key: row.key,
+      label: row.label,
+      actual,
+      allocated,
+      remaining,
+      exactRemainingMinor: remaining.amountMinor,
+      visualRatioBasisPoints: signedMinor(visual > 10_000n ? 10_000n : visual, "budget visual ratio"),
+      exceeded: actualMinor > allocatedMinor,
+      status: row.status ?? "ON_TRACK",
+      context,
+    };
+  });
+  return { context, bars };
+}
+
+export const generateBudgetPresentation = buildBudgetPresentation;
+export const buildBudgetBars = buildBudgetPresentation;
+
 function flowReport(
   parameters: ReportParameters,
   input: ReportingInput,
@@ -451,12 +749,21 @@ export function generateAccountReport(
         converted: money(signedMinor(converted, "account report balance"), parameters.reportingCurrency),
       },
       sourceEntryIds: [...new Set(sourceIds)].sort(),
+      ...(account.classification === "ASSET" || account.classification === "LIABILITY"
+        ? { classification: account.classification }
+        : {}),
     };
   });
   const total = rows.reduce((sum, row) => sum + BigInt(row.amount.converted.amountMinor), 0n);
-  return envelope({ ...parameters, kind: "ACCOUNT_BALANCE" }, input, {
+  const report = envelope({ ...parameters, kind: "ACCOUNT_BALANCE" }, input, {
     total: money(signedMinor(total, "account total"), parameters.reportingCurrency),
   }, rows);
+  const accountPresentation = buildAccountPresentation(report, accounts);
+  return {
+    ...report,
+    accountPresentation,
+    presentation: { accountPresentation },
+  };
 }
 
 function accountActivityRows(
@@ -525,7 +832,7 @@ export function generateCategoryReport(
     }
     return totals;
   }, { income: 0n, expenses: 0n });
-  return envelope(
+  const report = envelope(
     { ...parameters, kind: "CATEGORY" },
     input,
     {
@@ -538,6 +845,12 @@ export function generateCategoryReport(
     },
     withChartRatios(rows),
   );
+  const categoryComposition = buildCategoryComposition(report);
+  return {
+    ...report,
+    categoryComposition,
+    presentation: { categoryComposition },
+  };
 }
 
 export function generatePaymentModeReport(
@@ -633,7 +946,7 @@ export function generateBudgetActualReport(
       ],
     };
   });
-  return envelope({ ...parameters, kind: "BUDGET_VS_ACTUAL" }, input, {
+  const report = envelope({ ...parameters, kind: "BUDGET_VS_ACTUAL" }, input, {
     allocated: money(
       signedMinor(rows.reduce((sum, row) =>
         sum + BigInt(row.childRows?.[0]?.amount.converted.amountMinor ?? 0), 0n), "budget allocated"),
@@ -649,6 +962,12 @@ export function generateBudgetActualReport(
       parameters.reportingCurrency,
     ),
   }, rows);
+  const budgetPresentation = buildBudgetPresentation(report);
+  return {
+    ...report,
+    budgetPresentation,
+    presentation: { budgetPresentation },
+  };
 }
 
 export function generateCreditCardOutstandingReport(

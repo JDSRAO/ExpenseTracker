@@ -184,7 +184,52 @@ vi.mock("@expense/ui", async () => {
           ),
         ),
       ),
-    ReportChartFrame: ({ contract }: {
+    ReportDonut: ({ title, items, accessibilityLabel }: {
+      title?: string;
+      items: readonly { key?: string; label: string; exactText: string; ratio: number }[];
+      accessibilityLabel?: string;
+    }) =>
+      ReactModule.createElement(
+        Native.View,
+        { accessibilityLabel: accessibilityLabel ?? `${title ?? "Category composition"} donut` },
+        items.map((item) =>
+          ReactModule.createElement(
+            Native.Text,
+            { key: `${item.key ?? item.label}-${item.exactText}` },
+            `${item.label}: ${item.exactText}`,
+          ),
+        ),
+      ),
+    ReportBudgetProgress: ({ label, actualText, allocatedText, remainingText, status, statusText }: {
+      label: string;
+      actualText?: string;
+      allocatedText?: string;
+      remainingText?: string;
+      status: "ON_TRACK" | "WARNING" | "EXCEEDED";
+      statusText?: string;
+    }) =>
+      ReactModule.createElement(
+        Native.View,
+        { accessibilityLabel: `${label} budget progress` },
+        ReactModule.createElement(Native.Text, null, `${label}: Actual ${actualText}, Allocated ${allocatedText}, Remaining ${remainingText}, ${statusText ?? (status === "EXCEEDED" ? "Exceeded" : status === "WARNING" ? "Warning" : "On track")}`),
+      ),
+    ReportAccountBalance: ({ title, assets, liabilities }: {
+      title?: string;
+      assets?: readonly { label: string; exactText: string }[];
+      liabilities?: readonly { label: string; exactText: string }[];
+    }) =>
+      ReactModule.createElement(
+        Native.View,
+        { accessibilityLabel: `${title ?? "Account balances"} account balance chart` },
+        (assets ?? []).map((item) =>
+          ReactModule.createElement(Native.Text, { key: `asset-${item.label}` }, `Asset ${item.label}: ${item.exactText}`),
+        ),
+        (liabilities ?? []).map((item) =>
+          ReactModule.createElement(Native.Text, { key: `liability-${item.label}` }, `Liability ${item.label}: ${item.exactText}`),
+        ),
+      ),
+    ReportChartFrame: ({ contract, chart }: {
+      chart?: React.ReactNode;
       contract: {
         title: string;
         currencyLabel: string;
@@ -206,6 +251,7 @@ vi.mock("@expense/ui", async () => {
           null,
           `Currency: ${contract.currencyLabel} · ${contract.filterSummary}`,
         ),
+        chart,
         contract.status === "ready"
           ? contract.exactRows.map((row) =>
               ReactModule.createElement(
@@ -436,7 +482,22 @@ describe("ReportsScreen", () => {
       generatedAt: "2026-12-23T10:00:00.000Z",
       filterSummary: "all dates · USD",
       summary: {},
-      rows: [],
+      rows: [
+        {
+          key: "food",
+          label: "Food",
+          amount: { originals: [], converted: { amountMinor: 1250, currency: "USD", scale: 2 } },
+          sourceEntryIds: ["entry-1"],
+          chartRatioBasisPoints: 6250,
+        },
+        {
+          key: "travel",
+          label: "Travel",
+          amount: { originals: [], converted: { amountMinor: 750, currency: "USD", scale: 2 } },
+          sourceEntryIds: ["entry-2"],
+          chartRatioBasisPoints: 3750,
+        },
+      ],
       empty: true,
       schemaVersion: 1,
     }]);
@@ -651,7 +712,10 @@ describe("ReportsScreen", () => {
         generatedAt: "2026-12-23T10:00:00.000Z",
         filterSummary: "all dates · USD",
         summary: {},
-        rows: [],
+        rows: [
+          { key: "food", label: "Food", amount: { originals: [], converted: { amountMinor: 1250, currency: "USD", scale: 2 } }, sourceEntryIds: ["entry-1"], chartRatioBasisPoints: 6250 },
+          { key: "travel", label: "Travel", amount: { originals: [], converted: { amountMinor: 750, currency: "USD", scale: 2 } }, sourceEntryIds: ["entry-2"], chartRatioBasisPoints: 3750 },
+        ],
         empty: false,
         schemaVersion: 1,
       },
@@ -723,6 +787,182 @@ describe("ReportsScreen", () => {
     const text = renderedText(renderer as TestRenderer.ReactTestRenderer);
     expect(text).toContain("Food: $12.50");
     expect(text).toContain("Positive signed value");
+  });
+
+  it("renders reporting-owned category composition with an exact legend", async () => {
+    mocks.reports.mockResolvedValue([{
+      id: "category",
+      kind: "CATEGORY",
+      name: "Category spending",
+      description: "Ledger-derived category spending.",
+      status: "available",
+      highlights: ["Food: $12.50"],
+      parameters: {
+        workspaceId: "workspace-1",
+        kind: "CATEGORY",
+        dateRange: { preset: "ALL_TIME" },
+        reportingCurrency: "USD",
+        refundPolicy: "ORIGINAL_DATE",
+      },
+      generatedAt: "2026-12-23T10:00:00.000Z",
+      filterSummary: "all dates · USD",
+      summary: {},
+      rows: [
+        { key: "food", label: "Food", amount: { originals: [], converted: { amountMinor: 1250, currency: "USD", scale: 2 } }, sourceEntryIds: ["entry-1"], chartRatioBasisPoints: 6250 },
+        { key: "travel", label: "Travel", amount: { originals: [], converted: { amountMinor: 750, currency: "USD", scale: 2 } }, sourceEntryIds: ["entry-2"], chartRatioBasisPoints: 3750 },
+      ],
+      empty: false,
+      schemaVersion: 1,
+      categoryComposition: {
+        context: {
+          reportingCurrency: "USD",
+          mixed: true,
+          originalCurrencies: ["EUR"],
+        },
+        rows: [
+          {
+            key: "food",
+            label: "Food",
+            amount: { originals: [], converted: { amountMinor: 1250, currency: "USD", scale: 2 } },
+            sourceEntryIds: ["entry-1"],
+            chartRatioBasisPoints: 6250,
+          },
+          {
+            key: "travel",
+            label: "Travel",
+            amount: { originals: [], converted: { amountMinor: 750, currency: "USD", scale: 2 } },
+            sourceEntryIds: ["entry-2"],
+            chartRatioBasisPoints: 3750,
+          },
+        ],
+        positiveRowCount: 2,
+        positiveTotal: { amountMinor: 2000, currency: "USD", scale: 2 },
+      },
+    }]);
+    await act(async () => {
+      renderer = TestRenderer.create(<ReportsScreen />);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const control = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Category spending")
+      .find((item) => String(item.type) === "Pressable");
+    await act(async () => { control?.props.onPress(); });
+    const text = renderedText(renderer as TestRenderer.ReactTestRenderer);
+    expect(text).toContain("Food: $12.50");
+    expect(text).toContain("Travel: $7.50");
+    expect(text).toContain("Mixed original currencies");
+  });
+
+  it("renders reporting-owned budget progress and exact status values", async () => {
+    mocks.reports.mockResolvedValue([{
+      id: "budget",
+      kind: "BUDGET_VS_ACTUAL",
+      name: "Budget vs actual",
+      description: "Ledger-derived budget progress.",
+      status: "available",
+      highlights: ["Groceries: Exceeded"],
+      parameters: {
+        workspaceId: "workspace-1",
+        kind: "BUDGET_VS_ACTUAL",
+        dateRange: { preset: "ALL_TIME" },
+        reportingCurrency: "USD",
+        refundPolicy: "ORIGINAL_DATE",
+      },
+      generatedAt: "2026-12-23T10:00:00.000Z",
+      filterSummary: "all dates · USD",
+      summary: {},
+      rows: [{ key: "groceries", label: "Groceries", amount: { originals: [], converted: { amountMinor: 6000, currency: "USD", scale: 2 } }, sourceEntryIds: [] }],
+      empty: false,
+      schemaVersion: 1,
+      budgetPresentation: {
+        context: { reportingCurrency: "USD", mixed: false, originalCurrencies: [] },
+        bars: [{
+          key: "groceries",
+          label: "Groceries",
+          actual: { amountMinor: 6000, currency: "USD", scale: 2 },
+          allocated: { amountMinor: 5000, currency: "USD", scale: 2 },
+          remaining: { amountMinor: -1000, currency: "USD", scale: 2 },
+          exactRemainingMinor: -1000,
+          visualRatioBasisPoints: 10000,
+          exceeded: true,
+          status: "EXCEEDED",
+          context: { reportingCurrency: "USD", mixed: false, originalCurrencies: [] },
+        }],
+      },
+    }]);
+    await act(async () => {
+      renderer = TestRenderer.create(<ReportsScreen />);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const control = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Budget vs actual")
+      .find((item) => String(item.type) === "Pressable");
+    await act(async () => { control?.props.onPress(); });
+    const text = renderedText(renderer as TestRenderer.ReactTestRenderer);
+    expect(text).toContain("Groceries:");
+    expect(text).toContain("Actual $60.00");
+    expect(text).toContain("Allocated $50.00");
+    expect(text).toContain("Remaining");
+    expect(text).toContain("Exceeded");
+  });
+
+  it("renders separate asset and liability account bars", async () => {
+    mocks.reports.mockResolvedValue([{
+      id: "accounts",
+      kind: "ACCOUNT_BALANCE",
+      name: "Account balances",
+      description: "Ledger-derived account balances.",
+      status: "available",
+      highlights: [],
+      parameters: {
+        workspaceId: "workspace-1",
+        kind: "ACCOUNT_BALANCE",
+        dateRange: { preset: "ALL_TIME" },
+        reportingCurrency: "USD",
+        refundPolicy: "ORIGINAL_DATE",
+      },
+      generatedAt: "2026-12-23T10:00:00.000Z",
+      filterSummary: "all dates · USD",
+      summary: {},
+      rows: [
+        { key: "bank", label: "Bank", amount: { originals: [], converted: { amountMinor: 9000, currency: "USD", scale: 2 } }, sourceEntryIds: ["entry-1"], classification: "ASSET" },
+        { key: "card", label: "Card", amount: { originals: [], converted: { amountMinor: -3000, currency: "USD", scale: 2 } }, sourceEntryIds: ["entry-2"], classification: "LIABILITY" },
+      ],
+      empty: false,
+      schemaVersion: 1,
+      accountPresentation: {
+        context: { reportingCurrency: "USD", mixed: false, originalCurrencies: [] },
+        assets: [{
+          key: "bank",
+          label: "Bank",
+          exact: { amountMinor: 9000, currency: "USD", scale: 2 },
+          outstandingMinor: 9000,
+          classification: "ASSET",
+          chartRatioBasisPoints: 10000,
+          sourceEntryIds: ["entry-1"],
+        }],
+        liabilities: [{
+          key: "card",
+          label: "Card",
+          exact: { amountMinor: -3000, currency: "USD", scale: 2 },
+          outstandingMinor: 3000,
+          classification: "LIABILITY",
+          chartRatioBasisPoints: 3333,
+          sourceEntryIds: ["entry-2"],
+        }],
+      },
+    }]);
+    await act(async () => {
+      renderer = TestRenderer.create(<ReportsScreen />);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const control = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Account balances")
+      .find((item) => String(item.type) === "Pressable");
+    await act(async () => { control?.props.onPress(); });
+    const text = renderedText(renderer as TestRenderer.ReactTestRenderer);
+    expect(text).toContain("Asset Bank: $90.00");
+    expect(text).toContain("Liability Card: $30.00");
   });
 
   it("selects an advanced report from the disclosed More path", async () => {

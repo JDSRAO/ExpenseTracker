@@ -6,7 +6,10 @@ import {
   Field,
   HeroSurface,
   LedgerGroup,
+  ReportAccountBalance,
   ReportBarChart,
+  ReportBudgetProgress,
+  ReportDonut,
   Row,
   ReportChartFrame,
   Screen,
@@ -21,7 +24,7 @@ import { Asset } from "expo-asset";
 import { File, Paths } from "expo-file-system";
 import * as FileSystemLegacy from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Modal, Platform, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { ExecutableReportRow, ReportKind } from "@expense/reporting";
@@ -468,19 +471,15 @@ export function ReportsScreen(): React.JSX.Element {
             {selectedReport.status === "available" &&
               (selectedReport.kind === "CASH_FLOW" ||
                 selectedReport.kind === "CATEGORY" ||
-                selectedReport.kind === "BUDGET_VS_ACTUAL") &&
+                selectedReport.kind === "BUDGET_VS_ACTUAL" ||
+                selectedReport.kind === "ACCOUNT_BALANCE") &&
               !selectedReport.empty &&
               selectedReport.rows.length > 0 ? (() => {
-                const presentation = coreReportPresentation(selectedReport);
+                const presentation = selectedReportPresentation(selectedReport);
                 return (
                   <View>
                     <ReportChartFrame
-                      chart={
-                        <ReportBarChart
-                          title={selectedReport.name}
-                          items={presentation.chartItems}
-                        />
-                      }
+                      chart={presentation.chart}
                       contract={{
                         title: selectedReport.name,
                         currencyLabel: mixedCurrencyLabel(selectedReport),
@@ -496,7 +495,8 @@ export function ReportsScreen(): React.JSX.Element {
             {expanded === selectedReport.id &&
               !(selectedReport.kind === "CASH_FLOW" ||
                 selectedReport.kind === "CATEGORY" ||
-                selectedReport.kind === "BUDGET_VS_ACTUAL") ? (
+                selectedReport.kind === "BUDGET_VS_ACTUAL" ||
+                selectedReport.kind === "ACCOUNT_BALANCE") ? (
               <View>
                 <ReportChartFrame
                   contract={{
@@ -726,29 +726,28 @@ function statusText(status: ExecutableReportRow["status"]): string {
 }
 
 function mixedCurrencyLabel(report: ReportView): string {
-  const reportingCurrency = report.parameters.reportingCurrency;
-  const currencies = new Set(
-    report.rows.flatMap((row) =>
-      row.amount.originals.map((amount) => amount.currency),
-    ),
-  );
-  currencies.delete(reportingCurrency);
-  if (currencies.size === 0) return reportingCurrency;
-  return `${reportingCurrency} · Mixed original currencies: ${reportingCurrency}, ${[...currencies].sort().join(", ")}`;
+  const context =
+    report.categoryComposition?.context ??
+    report.presentation?.categoryComposition?.context ??
+    report.accountPresentation?.context ??
+    report.presentation?.accountPresentation?.context ??
+    report.budgetPresentation?.context ??
+    report.presentation?.budgetPresentation?.context;
+  const reportingCurrency = context?.reportingCurrency ?? report.parameters.reportingCurrency;
+  if (!context?.mixed) return reportingCurrency;
+  const originalCurrencies = context.originalCurrencies.length > 0
+    ? context.originalCurrencies.join(", ")
+    : reportingCurrency;
+  return `${reportingCurrency} · Mixed original currencies: ${reportingCurrency}, ${originalCurrencies}`;
 }
 
-function coreReportPresentation(report: ReportView): {
+function selectedReportPresentation(report: ReportView): {
   readonly exactRows: readonly {
     readonly label: string;
     readonly exactText: string;
     readonly cue?: string;
   }[];
-  readonly chartItems: readonly {
-    readonly label: string;
-    readonly exactText: string;
-    readonly ratio: number;
-    readonly cue: string;
-  }[];
+  readonly chart: ReactNode;
 } {
   if (report.kind === "CASH_FLOW") {
     const exactRows = (["income", "expenses", "netCashFlow"] as const)
@@ -779,83 +778,173 @@ function coreReportPresentation(report: ReportView): {
       });
       return {
         exactRows: fallbackRows,
-        chartItems: fallbackRows.map((row) => ({
-          label: row.label,
-          exactText: row.exactText,
-          ratio: 1,
-          cue: row.cue,
-        })),
+        chart: (
+          <ReportBarChart
+            title={report.name}
+            items={fallbackRows.map((row) => ({
+              label: row.label,
+              exactText: row.exactText,
+              ratio: 1,
+              cue: row.cue,
+            }))}
+          />
+        ),
       };
     }
-    const chartItems = exactRows.map((row) => ({
-      label: row.label,
-      exactText: row.exactText,
-      ratio: 1,
-      cue: row.cue ?? "",
-    }));
-    return { exactRows, chartItems };
+    return {
+      exactRows,
+      chart: (
+        <ReportBarChart
+          title={report.name}
+          items={exactRows.map((row) => ({
+            label: row.label,
+            exactText: row.exactText,
+            ratio: 1,
+            cue: row.cue ?? "",
+          }))}
+        />
+      ),
+    };
   }
   if (report.kind === "CATEGORY") {
-    const exactRows = report.rows.map((row) => {
+    const presentation =
+      report.categoryComposition ??
+      report.presentation?.categoryComposition;
+    if (!presentation || presentation.rows.length < 2) {
+      const exactRows = report.rows.map((row) => {
+        const amount = row.amount.converted;
+        const exactText = formatMoney(amount.amountMinor, amount.currency, amount.scale);
+        const cue = amount.amountMinor < 0
+          ? "Negative signed value"
+          : amount.amountMinor > 0
+            ? "Positive signed value"
+            : "Zero signed value";
+        return { label: row.label, exactText, cue };
+      });
+      return { exactRows, chart: null };
+    }
+    const exactRows = presentation.rows.map((row) => {
       const amount = row.amount.converted;
       const exactText = formatMoney(amount.amountMinor, amount.currency, amount.scale);
-      const cue = amount.amountMinor < 0
-        ? "Negative signed value"
-        : amount.amountMinor > 0
-          ? "Positive signed value"
-          : "Zero signed value";
-      return { label: row.label, exactText, cue };
-    });
-    const chartItems = report.rows.map((row) => {
-      const amount = row.amount.converted;
-      const exactText = formatMoney(amount.amountMinor, amount.currency, amount.scale);
-      const cue = amount.amountMinor < 0
-        ? "Negative signed value"
-        : amount.amountMinor > 0
-          ? "Positive signed value"
-          : "Zero signed value";
       return {
         label: row.label,
         exactText,
-        ratio: (row.chartRatioBasisPoints ?? 0) / 10_000,
-        cue,
+        cue: "Positive composition value",
       };
     });
-    return { exactRows, chartItems };
+    return {
+      exactRows,
+      chart: (
+        <ReportDonut
+          title={report.name}
+          items={presentation.rows.map((row) => {
+            const amount = row.amount.converted;
+            return {
+              key: row.key,
+              label: row.label,
+              exactText: formatMoney(amount.amountMinor, amount.currency, amount.scale),
+              ratio: row.chartRatioBasisPoints / 10_000,
+            };
+          })}
+        />
+      ),
+    };
   }
-  const exactRows = report.rows.flatMap((row) => {
-    const actual = row.amount.converted;
-    const allocated = row.childRows?.find((child) => child.key.endsWith(":allocated"))?.amount.converted;
-    const remaining = row.childRows?.find((child) => child.key.endsWith(":remaining"))?.amount.converted;
-    const state = statusText(row.status);
-    const rows: { label: string; exactText: string; cue: string }[] = [{
-      label: `${row.label} · Actual`,
-      exactText: formatMoney(actual.amountMinor, actual.currency, actual.scale),
-      cue: state,
-    }];
-    if (allocated) rows.push({
-      label: `${row.label} · Allocated`,
-      exactText: formatMoney(allocated.amountMinor, allocated.currency, allocated.scale),
-      cue: state,
-    });
-    if (remaining) rows.push({
-      label: `${row.label} · Remaining`,
-      exactText: formatMoney(remaining.amountMinor, remaining.currency, remaining.scale),
-      cue: state,
-    });
-    return rows;
-  });
-  const chartItems = report.rows.map((row) => {
+  if (report.kind === "BUDGET_VS_ACTUAL") {
+    const presentation =
+      report.budgetPresentation ??
+      report.presentation?.budgetPresentation;
+    if (presentation) {
+      const exactRows = presentation.bars.flatMap((bar) => [
+        {
+          label: `${bar.label} · Actual`,
+          exactText: formatMoney(bar.actual.amountMinor, bar.actual.currency, bar.actual.scale),
+          cue: statusText(bar.status),
+        },
+        {
+          label: `${bar.label} · Allocated`,
+          exactText: formatMoney(bar.allocated.amountMinor, bar.allocated.currency, bar.allocated.scale),
+          cue: statusText(bar.status),
+        },
+        {
+          label: `${bar.label} · Remaining`,
+          exactText: formatMoney(bar.remaining.amountMinor, bar.remaining.currency, bar.remaining.scale),
+          cue: statusText(bar.status),
+        },
+      ]);
+      return {
+        exactRows,
+        chart: presentation.bars.map((bar) => (
+          <ReportBudgetProgress
+            key={bar.key}
+            label={bar.label}
+            actualText={formatMoney(bar.actual.amountMinor, bar.actual.currency, bar.actual.scale)}
+            allocatedText={formatMoney(bar.allocated.amountMinor, bar.allocated.currency, bar.allocated.scale)}
+            remainingText={formatMoney(bar.remaining.amountMinor, bar.remaining.currency, bar.remaining.scale)}
+            visualRatioBasisPoints={bar.visualRatioBasisPoints}
+            status={bar.status}
+          />
+        )),
+      };
+    }
+  }
+  if (report.kind === "ACCOUNT_BALANCE") {
+    const presentation =
+      report.accountPresentation ??
+      report.presentation?.accountPresentation;
+    if (presentation) {
+      const exactRows = [
+        ...presentation.assets.map((row) => ({
+          label: `Asset · ${row.label}`,
+          exactText: formatMoney(row.exact.amountMinor, row.exact.currency, row.exact.scale),
+          cue: "Asset",
+        })),
+        ...presentation.liabilities.map((row) => ({
+          label: `Liability · ${row.label}`,
+          exactText: formatMoney(row.outstandingMinor, row.exact.currency, row.exact.scale),
+          cue: "Outstanding debt",
+        })),
+      ];
+      return {
+        exactRows,
+        chart: (
+          <ReportAccountBalance
+            title={report.name}
+            assets={presentation.assets.map((row) => ({
+              key: row.key,
+              label: row.label,
+              exactText: formatMoney(row.exact.amountMinor, row.exact.currency, row.exact.scale),
+              classification: "ASSET",
+              chartRatioBasisPoints: row.chartRatioBasisPoints,
+            }))}
+            liabilities={presentation.liabilities.map((row) => ({
+              key: row.key,
+              label: row.label,
+              exactText: formatMoney(row.outstandingMinor, row.exact.currency, row.exact.scale),
+              classification: "LIABILITY",
+              chartRatioBasisPoints: row.chartRatioBasisPoints,
+              accessibilityLabel: `Liability ${row.label}: ${formatMoney(row.outstandingMinor, row.exact.currency, row.exact.scale)}, Outstanding debt`,
+            }))}
+          />
+        ),
+      };
+    }
+  }
+  const exactRows = report.rows.map((row) => {
     const amount = row.amount.converted;
     const exactText = formatMoney(amount.amountMinor, amount.currency, amount.scale);
+    const cue = row.classification === "LIABILITY"
+      ? "Outstanding/debt"
+      : row.classification === "ASSET"
+        ? "Asset"
+        : undefined;
     return {
       label: row.label,
       exactText,
-      ratio: (row.chartRatioBasisPoints ?? 0) / 10_000,
-      cue: statusText(row.status),
+      ...(cue ? { cue } : {}),
     };
   });
-  return { exactRows, chartItems };
+  return { exactRows, chart: null };
 }
 
 function toggleFilterValue(values: readonly string[], value: string): string[] {

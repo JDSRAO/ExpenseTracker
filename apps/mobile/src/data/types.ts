@@ -18,6 +18,9 @@ import type {
 } from "@expense/import-export";
 import type { BackupSnapshot, ImportCommitResult } from "@expense/database";
 import type {
+  AccountPresentation,
+  BudgetPresentation,
+  CategoryCompositionPresentation,
   ExecutableReportRow,
   ReportChartInput,
   ReportKind,
@@ -463,6 +466,14 @@ export type ReportView = {
   rows: readonly ExecutableReportRow[];
   empty: boolean;
   schemaVersion: 1;
+  categoryComposition?: CategoryCompositionPresentation;
+  accountPresentation?: AccountPresentation;
+  budgetPresentation?: BudgetPresentation;
+  presentation?: {
+    readonly categoryComposition?: CategoryCompositionPresentation;
+    readonly accountPresentation?: AccountPresentation;
+    readonly budgetPresentation?: BudgetPresentation;
+  };
 };
 
 export type ReportRequest = Omit<

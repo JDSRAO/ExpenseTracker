@@ -1,6 +1,6 @@
 # 003 - Integrate reports screen visuals
 
-**Status:** pending
+**Status:** done
 
 ## Goal
 

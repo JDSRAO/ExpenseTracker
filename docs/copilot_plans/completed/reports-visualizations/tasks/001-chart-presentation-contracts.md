@@ -1,6 +1,6 @@
 # 001 - Define chart presentation contracts
 
-**Status:** pending
+**Status:** done
 
 ## Goal
 

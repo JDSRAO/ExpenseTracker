@@ -1,6 +1,6 @@
 # 002 - Add reusable report chart primitives
 
-**Status:** pending
+**Status:** done
 
 ## Goal
 

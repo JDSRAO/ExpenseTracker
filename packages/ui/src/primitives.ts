@@ -48,6 +48,27 @@ export type ChartSummaryContract = {
   readonly readingLabel?: string;
 };
 
+export type ReportBudgetStatus = "ON_TRACK" | "WARNING" | "EXCEEDED";
+
+export type ReportAccountBalanceRow = {
+  readonly key: string;
+  readonly label: string;
+  readonly exactText: string;
+  readonly classification: "ASSET" | "LIABILITY";
+  readonly ratio?: number;
+  readonly accessibilityLabel?: string;
+};
+
+export type ReportBudgetProgressRow = {
+  readonly key: string;
+  readonly label: string;
+  readonly actualText: string;
+  readonly allocatedText: string;
+  readonly remainingText: string;
+  readonly visualRatioBasisPoints: number;
+  readonly status: ReportBudgetStatus;
+};
+
 export function reportStatusDescription(
   status: ReportPresentationStatus,
 ): string {
@@ -76,4 +97,38 @@ export function chartSummaryAccessibilityLabel(
   return [reading, `Currency: ${contract.currencyLabel}`, contract.filterSummary, values, state]
     .filter(Boolean)
     .join(". ");
+}
+
+export function reportBudgetStatusText(status: ReportBudgetStatus): string {
+  switch (status) {
+    case "ON_TRACK":
+      return "On track";
+    case "WARNING":
+      return "Warning";
+    case "EXCEEDED":
+      return "Exceeded";
+  }
+}
+
+export function reportBudgetProgressAccessibilityLabel(
+  row: ReportBudgetProgressRow,
+): string {
+  return `${row.label}. Actual: ${row.actualText}. Allocated: ${row.allocatedText}. Remaining: ${row.remainingText}. ${reportBudgetStatusText(row.status)}.`;
+}
+
+export function reportAccountBalancesAccessibilityLabel(
+  assets: readonly ReportAccountBalanceRow[],
+  liabilities: readonly ReportAccountBalanceRow[],
+): string {
+  const assetSummary = assets
+    .map((row) => row.accessibilityLabel ?? `${row.label}: ${row.exactText}`)
+    .join(". ");
+  const liabilitySummary = liabilities
+    .map((row) => row.accessibilityLabel ?? `${row.label}: ${row.exactText}`)
+    .join(". ");
+  return [
+    "Account balances",
+    assetSummary ? `Assets. ${assetSummary}` : "Assets. No asset balances.",
+    liabilitySummary ? `Liabilities. ${liabilitySummary}` : "Liabilities. No liability balances.",
+  ].join(". ");
 }
