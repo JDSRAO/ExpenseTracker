@@ -69,8 +69,9 @@ Remove the Overview tab, whose content overlaps with Reports. Establish a tab ba
 3. [003 - Add Workspace tab](tasks/003-add-workspace-tab.md). Depends on 001 (reuses the sheet) and 002 (tab list).
 4. [004 - Relocate available-to-spend hero to Budgets](tasks/004-relocate-available-to-spend.md). Depends on 002 (Overview removed, so the content has a new home).
 5. [005 - Add FAB to primary tabs](tasks/005-add-fab-to-primary-tabs.md). Depends on 002 (final tab set).
-6. [006 - Update tests and docs](tasks/006-update-tests-and-docs.md). Depends on 001–005.
-7. [007 - Verify and archive plan](tasks/007-verify-and-archive-plan.md). Depends on 001–006.
+6. [006 - Update tests and docs](tasks/006-update-tests-and-docs.md). Depends on 001–005. Covers test updates only.
+7. [007 - Update relevant documentation](tasks/007-update-relevant-documentation.md). Depends on 001–006, so docs describe the final behavior and tests.
+8. [008 - Verify and archive plan](tasks/008-verify-and-archive-plan.md). Depends on 001–007.
 
 Parallel groups: 001 and 002 can run in parallel. 004 and 005 can run in parallel after 002 completes. Both touch `App.tsx` only lightly, so coordinate edits to that file.
 
@@ -85,8 +86,8 @@ Parallel groups: 001 and 002 can run in parallel. 004 and 005 can run in paralle
 | AC5: "Available to spend" on Budgets with unchanged repository value | [004](tasks/004-relocate-available-to-spend.md) | `BudgetsScreen` test with fixture label |
 | AC6: Switcher behavior identical from header pill and Workspace tab | [001](tasks/001-extract-workspace-switcher-sheet.md), [003](tasks/003-add-workspace-tab.md) | `WorkspaceHeader.test.tsx` and sheet tests |
 | AC7: Five tab labels readable at large font scale | [002](tasks/002-reorder-tabs-and-remove-overview.md) | Layout test in `layoutVerification.test.ts` |
-| Documentation reflects the new tabs | [006](tasks/006-update-tests-and-docs.md) | Manual review of `apps/mobile/README.md` and `docs/report-definitions.md` |
-| Plan archived only after audit | [007](tasks/007-verify-and-archive-plan.md) | Status audit before move |
+| Relevant documentation reflects the new tabs, FABs, and hero location | [007](tasks/007-update-relevant-documentation.md) | Review of each listed doc against shipped behavior; no remaining Overview tab references in current docs |
+| Plan archived only after audit | [008](tasks/008-verify-and-archive-plan.md) | Status audit before move |
 
 ## Verification commands
 

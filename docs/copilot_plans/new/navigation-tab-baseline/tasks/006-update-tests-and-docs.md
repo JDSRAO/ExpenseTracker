@@ -23,9 +23,7 @@ Update tests and documentation that reference Overview, and remove tests for the
 - Update [layoutVerification.test.ts](../../../../../apps/mobile/src/layoutVerification.test.ts): remove `DashboardScreen.tsx` entries; add Budgets and Accounts where layout is checked.
 - Update [WorkspaceHeader.test.tsx](../../../../../apps/mobile/src/components/WorkspaceHeader.test.tsx) only where the extracted sheet changes test targets. Do not weaken assertions.
 - Update [period.test.ts](../../../../../apps/mobile/src/data/period.test.ts): remove the "Overview headings" assertion or rename it to match the Reports heading.
-- Update `apps/mobile/README.md` where it lists tabs.
-- Update [report-definitions.md](../../../../../docs/report-definitions.md) line ~66, which says Overview and Reports share a reporting service.
-- Do not edit [docs/roadmap.md](../../../../../docs/roadmap.md). Roadmap status changes go through the approved process.
+- Documentation updates are handled in [007 - Update relevant documentation](007-update-relevant-documentation.md), not here.
 
 ## Invariants
 
@@ -41,5 +39,5 @@ Update tests and documentation that reference Overview, and remove tests for the
 ## Completion criteria
 
 - Full mobile test suite passes.
-- No stale Overview references remain in code or the listed docs.
+- No stale Overview references remain in code or tests.
 - Task status changed to `done` in this file and in the plan.

@@ -1,4 +1,4 @@
-# 007 - Verify and archive plan
+# 008 - Verify and archive plan
 
 **Status:** pending
 
@@ -12,6 +12,7 @@ Back to [plan](../plan.md).
 - [004 - Relocate available-to-spend hero to Budgets](004-relocate-available-to-spend.md)
 - [005 - Add FAB to primary tabs](005-add-fab-to-primary-tabs.md)
 - [006 - Update tests and docs](006-update-tests-and-docs.md)
+- [007 - Update relevant documentation](007-update-relevant-documentation.md)
 
 ## Goal
 
@@ -20,8 +21,8 @@ Audit the plan and every task, confirm required verification has passed, then ar
 ## Audit gate (must pass before moving)
 
 1. Every task file in `tasks/` has `**Status:** done`.
-2. Every required verification in tasks 001–006 has passed, including `pnpm --filter @expense/mobile typecheck`, `pnpm --filter @expense/mobile lint`, and `pnpm --filter @expense/mobile test`.
-3. The traceability table in [plan.md](../plan.md) maps AC1–AC7 to passing verification.
+2. Every required verification in tasks 001–007 has passed, including `pnpm --filter @expense/mobile typecheck`, `pnpm --filter @expense/mobile lint`, and `pnpm --filter @expense/mobile test`.
+3. The traceability table in [plan.md](../plan.md) maps AC1–AC7 and the documentation criterion to passing verification.
 
 If any check fails, keep the plan in `new/`, correct statuses or resolve the remaining work, and do not move the folder.
 
