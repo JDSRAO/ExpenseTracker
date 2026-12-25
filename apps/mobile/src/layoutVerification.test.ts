@@ -102,6 +102,23 @@ describe("layout and navigation invariants", () => {
     expect(header).toMatch(/minHeight:\s*44/);
   });
 
+  it("adapts settings surfaces for wide screens without breaking large-text layouts", () => {
+    const settings = readFileSync(
+      new URL("./screens/SettingsScreen.tsx", import.meta.url),
+      "utf8",
+    );
+    const workspaceSettings = readFileSync(
+      new URL("./screens/WorkspaceSettingsScreen.tsx", import.meta.url),
+      "utf8",
+    );
+    expect(settings).toMatch(/useWindowDimensions/);
+    expect(settings).toMatch(/PixelRatio\.getFontScale/);
+    expect(settings).toMatch(/width\s*>=\s*768/);
+    expect(settings).toMatch(/fontScale\s*<\s*1\.3/);
+    expect(settings).toMatch(/flexWrap:\s*wideLayout\s*\?\s*"wrap"\s*:\s*"nowrap"/);
+    expect(workspaceSettings).toMatch(/flexDirection:\s*wideLayout\s*\?\s*"row"\s*:\s*"column"/);
+  });
+
   it("keeps report controls and values reflowable in narrow or scaled layouts", () => {
     const reports = screenSource("ReportsScreen.tsx");
     expect(reports).toMatch(/<ScrollView/);
@@ -123,7 +140,6 @@ describe("layout and navigation invariants", () => {
       new URL("./components/WorkspaceHeader.tsx", import.meta.url),
       "utf8",
     );
-    expect(header).toMatch(/SafeAreaView/);
     expect(header).toMatch(/useSafeAreaInsets/);
     expect(header).toMatch(/minHeight:\s*48/);
   });

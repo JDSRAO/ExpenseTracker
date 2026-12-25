@@ -68,6 +68,7 @@ export type LedgerRowProps = PropsWithChildren<
       onPress: () => void;
       accessibilityLabel: string;
       accessibilityHint?: string;
+      disabled?: boolean;
       style?: StyleProp<ViewStyle>;
       separator?: boolean;
     }
@@ -75,6 +76,7 @@ export type LedgerRowProps = PropsWithChildren<
       onPress?: undefined;
       accessibilityLabel?: string;
       accessibilityHint?: string;
+      disabled?: boolean;
       style?: StyleProp<ViewStyle>;
       separator?: boolean;
     }
@@ -353,6 +355,7 @@ export function LedgerRow({
   onPress,
   accessibilityLabel,
   accessibilityHint,
+  disabled = false,
   style,
   separator = true,
 }: LedgerRowProps): React.JSX.Element {
@@ -381,6 +384,8 @@ export function LedgerRow({
               accessibilityRole: "button" as const,
               accessibilityHint,
             })}
+        accessibilityState={{ disabled }}
+        disabled={disabled}
         onPress={onPress}
         style={({ pressed }) => [
           rowStyle,

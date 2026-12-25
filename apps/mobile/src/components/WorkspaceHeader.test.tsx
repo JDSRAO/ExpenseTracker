@@ -9,13 +9,20 @@ const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
   selectWorkspace: vi.fn(),
   createWorkspace: vi.fn(),
+  setAccessibilityFocus: vi.fn(),
 }));
 
 vi.mock("react-native", () => ({
+  AccessibilityInfo: {
+    isReduceMotionEnabled: () => Promise.resolve(false),
+    setAccessibilityFocus: mocks.setAccessibilityFocus,
+  },
   Modal: "Modal",
   PixelRatio: { getFontScale: () => 1 },
   Pressable: "Pressable",
   ScrollView: "ScrollView",
+  StyleSheet: { absoluteFill: {}, hairlineWidth: 1 },
+  findNodeHandle: () => 1,
   useWindowDimensions: () => ({ width: 390, height: 844 }),
   View: "View",
 }));
@@ -51,10 +58,12 @@ vi.mock("@expense/ui", async () => {
     Button: ({
       label,
       accessibilityLabel,
+      busy,
       onPress,
     }: {
       label: string;
       accessibilityLabel?: string;
+      busy?: boolean;
       onPress: () => void;
     }) =>
       ReactModule.createElement(
@@ -62,13 +71,30 @@ vi.mock("@expense/ui", async () => {
         {
           accessibilityRole: "button",
           accessibilityLabel: accessibilityLabel ?? label,
+          accessibilityState: { busy: Boolean(busy), disabled: Boolean(busy) },
+          disabled: Boolean(busy),
           onPress,
         },
         ReactModule.createElement(Native.View, null, label),
       ),
     Card: ({ children }: { children?: React.ReactNode }) =>
       ReactModule.createElement(Native.View, null, children),
-    Field: () => ReactModule.createElement(Native.View),
+    Field: ({
+      label,
+      value,
+      error,
+      onChangeText,
+    }: {
+      label: string;
+      value?: string;
+      error?: string;
+      onChangeText?: (text: string) => void;
+    }) =>
+      ReactModule.createElement(
+        "Field",
+        { accessibilityLabel: label, value, error, onChangeText },
+        error ? ReactModule.createElement(Native.View, null, error) : null,
+      ),
     Row: ({ children }: { children?: React.ReactNode }) =>
       ReactModule.createElement(Native.View, null, children),
     useTheme: () => ({
@@ -123,7 +149,9 @@ describe("WorkspaceHeader Settings entry", () => {
 
     const workspaceSettings = renderer!.root
       .findAll((item) => String(item.type) === "Pressable")
-      .find((item) => item.props.accessibilityLabel === "Open Workspace settings");
+      .find(
+        (item) => item.props.accessibilityLabel === "Open Workspace settings",
+      );
     expect(workspaceSettings?.props.accessibilityRole).toBe("button");
 
     await act(async () => {
@@ -150,7 +178,7 @@ describe("WorkspaceHeader Settings entry", () => {
 
     const modal = renderer!.root.findByProps({
       visible: true,
-      presentationStyle: "pageSheet",
+      transparent: true,
     });
     expect(modal.props.onRequestClose).toBeTypeOf("function");
 
@@ -184,7 +212,9 @@ describe("WorkspaceHeader Settings entry", () => {
     });
 
     expect(mocks.navigate).toHaveBeenCalledWith("Settings");
-    expect(renderer!.root.findAllByProps({ visible: false })).not.toHaveLength(0);
+    expect(renderer!.root.findAllByProps({ visible: false })).not.toHaveLength(
+      0,
+    );
   });
 
   it("cancels the menu through its close control and onRequestClose", async () => {
@@ -198,11 +228,13 @@ describe("WorkspaceHeader Settings entry", () => {
     });
 
     await act(async () => {
-      renderer!.root.findAll((item) =>
-        item.props.accessibilityLabel === "Close",
-      )[0]?.props.onPress();
+      renderer!.root
+        .findAll((item) => item.props.accessibilityLabel === "Close")[0]
+        ?.props.onPress();
     });
-    expect(renderer!.root.findAllByProps({ visible: false })).not.toHaveLength(0);
+    expect(renderer!.root.findAllByProps({ visible: false })).not.toHaveLength(
+      0,
+    );
 
     await act(async () => {
       renderer!.root
@@ -210,11 +242,95 @@ describe("WorkspaceHeader Settings entry", () => {
         ?.props.onPress();
     });
     await act(async () => {
-      renderer!.root.findByProps({
-        visible: true,
-        presentationStyle: "pageSheet",
-      }).props.onRequestClose();
+      renderer!.root
+        .findByProps({
+          visible: true,
+          transparent: true,
+        })
+        .props.onRequestClose();
     });
-    expect(renderer!.root.findAllByProps({ visible: false })).not.toHaveLength(0);
+    expect(renderer!.root.findAllByProps({ visible: false })).not.toHaveLength(
+      0,
+    );
+  });
+});
+
+async function openPanel(): Promise<void> {
+  await act(async () => {
+    renderer!.root
+      .findAll((item) => String(item.type) === "Pressable")[0]
+      ?.props.onPress();
+  });
+}
+
+function control(label: string) {
+  return renderer!.root
+    .findAll((item) => String(item.type) === "Pressable")
+    .find((item) => item.props.accessibilityLabel === label);
+}
+
+describe("WorkspaceHeader control center panel", () => {
+  it("closes the panel after selecting a workspace", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<WorkspaceHeader title="Overview" />);
+    });
+    await openPanel();
+
+    await act(async () => {
+      control("Select Personal workspace")?.props.onPress();
+    });
+
+    expect(mocks.selectWorkspace).toHaveBeenCalledWith("personal");
+    expect(renderer!.root.findAllByProps({ visible: false })).not.toHaveLength(
+      0,
+    );
+  });
+
+  it("disables Save while the create call runs and keeps the typed name on failure", async () => {
+    let rejectCreate: (cause: Error) => void = () => undefined;
+    mocks.createWorkspace.mockReturnValueOnce(
+      new Promise<void>((_resolve, reject) => {
+        rejectCreate = reject;
+      }),
+    );
+
+    await act(async () => {
+      renderer = TestRenderer.create(<WorkspaceHeader title="Overview" />);
+    });
+    await openPanel();
+    await act(async () => {
+      control("Create workspace")?.props.onPress();
+    });
+    await act(async () => {
+      renderer!.root
+        .findAll((item) => item.props.accessibilityLabel === "Workspace name")
+        .find((item) => typeof item.props.onChangeText === "function")
+        ?.props.onChangeText("Travel");
+    });
+
+    await act(async () => {
+      control("Save workspace")?.props.onPress();
+    });
+    expect(control("Save workspace")?.props.accessibilityState).toMatchObject({
+      busy: true,
+      disabled: true,
+    });
+
+    await act(async () => {
+      rejectCreate(new Error("Workspace name is unavailable"));
+    });
+
+    const field = renderer!.root
+      .findAll((item) => item.props.accessibilityLabel === "Workspace name")
+      .find((item) => typeof item.props.onChangeText === "function");
+    expect(field?.props.value).toBe("Travel");
+    expect(field?.props.error).toBe("Workspace name is unavailable");
+    expect(control("Save workspace")?.props.accessibilityState).toMatchObject({
+      busy: false,
+      disabled: false,
+    });
+    expect(renderer!.root.findAllByProps({ visible: true })).not.toHaveLength(
+      0,
+    );
   });
 });

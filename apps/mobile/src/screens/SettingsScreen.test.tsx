@@ -29,10 +29,13 @@ const mocks = vi.hoisted(() => ({
   reminderChangeTime: vi.fn(),
   openSettings: vi.fn(),
   platformOs: "ios",
+  windowWidth: 390,
+  fontScale: 1,
 }));
 
 vi.mock("react-native", () => ({
   Alert: { alert: mocks.alert },
+  PixelRatio: { getFontScale: () => mocks.fontScale },
   Pressable: "Pressable",
   ScrollView: "ScrollView",
   Text: "Text",
@@ -46,6 +49,7 @@ vi.mock("react-native", () => ({
   },
   Linking: { openSettings: mocks.openSettings },
   Share: { share: mocks.share },
+  useWindowDimensions: () => ({ width: mocks.windowWidth, height: 844 }),
 }));
 
 vi.mock("@expense/ui", async () => {
@@ -66,16 +70,19 @@ vi.mock("@expense/ui", async () => {
       onPress,
       disabled,
       busy,
+      accessibilityState,
     }: {
       label: string;
       onPress: () => void;
       disabled?: boolean;
       busy?: boolean;
+      accessibilityState?: { selected?: boolean };
     }) =>
       ReactModule.createElement(
         Native.Pressable,
         {
           accessibilityLabel: label,
+          accessibilityState,
           disabled: disabled || busy,
           onPress,
         },
@@ -97,6 +104,8 @@ vi.mock("@expense/ui", async () => {
         action,
         children,
       ),
+    LedgerRow: ({ children }: { children?: React.ReactNode }) =>
+      ReactModule.createElement(Native.View, null, children),
     Row: ({ children }: { children?: React.ReactNode }) =>
       ReactModule.createElement(Native.View, null, children),
     Screen: ({ children }: { children?: React.ReactNode }) =>
@@ -293,6 +302,8 @@ async function openPreview(): Promise<void> {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.platformOs = "ios";
+  mocks.windowWidth = 390;
+  mocks.fontScale = 1;
   mocks.createBackup.mockResolvedValue(snapshot);
   mocks.validateBackup.mockResolvedValue(snapshot);
   mocks.restoreBackup.mockResolvedValue(undefined);
@@ -468,6 +479,30 @@ describe("Settings daily expense reminder", () => {
     expect(findSwitch(renderer!, "Daily expense reminder").props.value).toBe(false);
   });
 
+  it("keeps reminder controls recoverable when disabling fails", async () => {
+    mocks.reminderReconcile.mockResolvedValue({
+      preference: {
+        enabled: true,
+        hour: 20,
+        minute: 30,
+        lastSchedulingStatus: "scheduled",
+      },
+      effectiveState: "enabled",
+    });
+    mocks.reminderDisable.mockRejectedValueOnce(new Error("Disable failed"));
+    await act(async () => {
+      renderer = TestRenderer.create(<SettingsScreen />);
+    });
+    await act(async () => {
+      findSwitch(renderer!, "Daily expense reminder").props.onValueChange(false);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(findSwitch(renderer!, "Daily expense reminder").props.value).toBe(true);
+    expect(renderedText(renderer!)).toContain("Could not turn off");
+    expect(renderedText(renderer!)).toContain("Retry disabling reminder");
+  });
+
   it("omits reminder controls on web and explains unsupported native builds", async () => {
     mocks.platformOs = "web";
     await act(async () => {
@@ -496,6 +531,49 @@ describe("Settings daily expense reminder", () => {
   });
 });
 
+describe("Settings hierarchy", () => {
+  it("uses a wide tablet layout and collapses it for large text", async () => {
+    mocks.windowWidth = 1024;
+    mocks.fontScale = 1;
+    await act(async () => {
+      renderer = TestRenderer.create(<SettingsScreen />);
+    });
+    const scroll = renderer!.root
+      .findAll((item) => String(item.type) === "ScrollView")[0]!;
+    expect(scroll.props.contentContainerStyle).toMatchObject({
+      flexDirection: "row",
+      flexWrap: "wrap",
+    });
+
+    mocks.fontScale = 1.3;
+    await act(async () => {
+      renderer?.unmount();
+      renderer = TestRenderer.create(<SettingsScreen />);
+    });
+    const largeTextScroll = renderer!.root
+      .findAll((item) => String(item.type) === "ScrollView")[0]!;
+    expect(largeTextScroll.props.contentContainerStyle).toMatchObject({
+      flexDirection: "column",
+      flexWrap: "nowrap",
+    });
+  });
+
+  it("exposes selected appearance and plain offline data states", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<SettingsScreen />);
+    });
+
+    const light = renderer!.root
+      .findAll((item) => String(item.type) === "Pressable")
+      .find((item) => item.props.accessibilityLabel === "Light");
+    expect(light?.props.accessibilityState).toEqual({ selected: true });
+    expect(renderedText(renderer!)).toContain("Saved on this device");
+    expect(renderedText(renderer!)).toContain("Cloud sync");
+    expect(renderedText(renderer!)).toContain("Not configured");
+    expect(renderedText(renderer!)).not.toContain("Sync contract adapter");
+  });
+});
+
 describe("Settings backup and restore", () => {
   it("keeps app-only routes reachable from Settings", async () => {
     await act(async () => {
@@ -519,7 +597,9 @@ describe("Settings backup and restore", () => {
     await act(async () => {
       renderer = TestRenderer.create(<SettingsScreen />);
     });
-    expect(renderedText(renderer!)).toContain("unencrypted versioned ZIP packages");
+    expect(renderedText(renderer!)).toContain(
+      "Backups contain sensitive financial data",
+    );
 
     await act(async () => {
       pressByLabel(renderer!, "Create and share unencrypted backup");
@@ -537,7 +617,7 @@ describe("Settings backup and restore", () => {
     );
     expect(mocks.fileDelete).toHaveBeenCalledOnce();
     expect(renderedText(renderer!)).toContain(
-      "Confirm that you saved it to a secure location",
+      "Backup prepared. Confirm that you saved it somewhere secure",
     );
   });
 
@@ -596,7 +676,7 @@ describe("Settings backup and restore", () => {
     expect(mocks.restoreBackup).toHaveBeenCalledWith(snapshot);
     expect(mocks.reload).toHaveBeenCalledOnce();
     expect(renderedText(renderer!)).toContain(
-      "Backup restored successfully. All local workspaces and data now match the selected backup.",
+      "Backup restored. All local workspaces and data now match this backup.",
     );
   });
 
@@ -616,9 +696,7 @@ describe("Settings backup and restore", () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(renderedText(renderer!)).toContain("Backup checksum does not match");
-    expect(renderedText(renderer!)).toContain(
-      "Choose another Expense Tracker backup file and try again",
-    );
+    expect(renderedText(renderer!)).toContain("Choose another backup file");
     expect(mocks.restoreBackup).not.toHaveBeenCalled();
   });
 
@@ -641,7 +719,7 @@ describe("Settings backup and restore", () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(renderedText(renderer!)).toContain(
-      "The active database was not changed",
+      "Your active data is unchanged",
     );
     expect(renderedText(renderer!)).toContain("Backup preview");
     expect(mocks.reload).not.toHaveBeenCalled();
@@ -669,10 +747,10 @@ describe("Settings backup and restore", () => {
 
     expect(mocks.restoreBackup).toHaveBeenCalledWith(snapshot);
     expect(renderedText(renderer!)).toContain(
-      "The backup was restored, but the app could not reload the active workspace",
+      "The backup was restored, but this screen could not reload the workspace",
     );
     expect(renderedText(renderer!)).not.toContain(
-      "The active database was not changed",
+      "Your active data is unchanged",
     );
   });
 });

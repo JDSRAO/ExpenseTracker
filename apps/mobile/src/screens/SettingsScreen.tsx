@@ -1,4 +1,12 @@
-import { AppText, Button, LedgerGroup, Row, Screen, useTheme } from "@expense/ui";
+import {
+  AppText,
+  Button,
+  LedgerGroup,
+  LedgerRow,
+  Row,
+  Screen,
+  useTheme,
+} from "@expense/ui";
 import type { BackupSnapshot } from "@expense/database";
 import type { ThemeMode } from "@expense/ui";
 import { useNavigation } from "@react-navigation/native";
@@ -8,9 +16,19 @@ import { Directory, File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { useEffect, useState } from "react";
-import { Alert, Linking, Modal, Platform, ScrollView, Share, Switch, View } from "react-native";
+import {
+  Alert,
+  Linking,
+  Modal,
+  PixelRatio,
+  Platform,
+  ScrollView,
+  Share,
+  Switch,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { WorkspaceHeader } from "../components/WorkspaceHeader";
-import { localOnlySyncAdapter } from "../data/sqliteRepository";
 import { ExpoReceiptAttachmentStore } from "../data/receiptAttachmentStore";
 import { expenseReminderService } from "../reminders/expenseReminderAdapter";
 import {
@@ -64,6 +82,9 @@ function formatReminderTime(hour: number, minute: number): string {
 
 export function SettingsScreen(): React.JSX.Element {
   const { theme, setMode } = useTheme();
+  const { width } = useWindowDimensions();
+  const fontScale = PixelRatio.getFontScale();
+  const wideLayout = width >= 768 && fontScale < 1.3;
   const { repository, workspaceId, reload } = useFinance();
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -164,6 +185,13 @@ export function SettingsScreen(): React.JSX.Element {
     setReminderBusy(true);
     try {
       applyReminderResult(await expenseReminderService.disable());
+    } catch {
+      setReminderPreference((current) => ({
+        ...current,
+        enabled: true,
+        lastSchedulingStatus: "failed",
+      }));
+      setReminderState("enabled");
     } finally {
       setReminderBusy(false);
     }
@@ -174,6 +202,12 @@ export function SettingsScreen(): React.JSX.Element {
     setReminderBusy(true);
     try {
       applyReminderResult(await expenseReminderService.changeTime(hour, minute));
+    } catch {
+      setReminderPreference((current) => ({
+        ...current,
+        lastSchedulingStatus: "failed",
+      }));
+      setReminderState("scheduling-failed");
     } finally {
       setReminderBusy(false);
     }
@@ -184,6 +218,12 @@ export function SettingsScreen(): React.JSX.Element {
     setReminderBusy(true);
     try {
       applyReminderResult(await expenseReminderService.reconcile("startup"));
+    } catch {
+      setReminderPreference((current) => ({
+        ...current,
+        lastSchedulingStatus: "failed",
+      }));
+      setReminderState("scheduling-failed");
     } finally {
       setReminderBusy(false);
     }
@@ -208,13 +248,13 @@ export function SettingsScreen(): React.JSX.Element {
         UTI: "public.zip-archive",
       });
       setBackupMessage(
-        "Backup file prepared. Confirm that you saved it to a secure location; Expense Tracker cannot verify the share destination.",
+        "Backup prepared. Confirm that you saved it somewhere secure.",
       );
     } catch (cause) {
       setBackupError(
-        `Could not create or share the backup. Your active data was not changed. ${errorText(
+        `Backup not prepared. Your data is unchanged. ${errorText(
           cause,
-          "Try again or check available storage and sharing options.",
+          "Check storage or sharing access, then try again.",
         )}`,
       );
     } finally {
@@ -226,7 +266,7 @@ export function SettingsScreen(): React.JSX.Element {
       if (cleanupFailed) {
         setBackupMessage("");
         setBackupError(
-          "The backup was prepared, but its temporary copy could not be removed from this device. Review your app storage and keep the exported file secure.",
+          "The backup was prepared, but the temporary copy could not be removed. Review app storage and keep the backup secure.",
         );
       }
       setExporting(false);
@@ -294,10 +334,10 @@ export function SettingsScreen(): React.JSX.Element {
       setRestorePhase("preview");
     } catch (cause) {
       setRestoreError(
-        `Could not validate this backup. ${errorText(
+        `Backup not restored. ${errorText(
           cause,
-          "The file format or contents are not supported.",
-        )} Choose another Expense Tracker backup file and try again.`,
+          "This file is not a supported Expense Tracker backup.",
+        )} Choose another backup file.`,
       );
       setRestorePhase("idle");
     }
@@ -405,7 +445,7 @@ export function SettingsScreen(): React.JSX.Element {
       setPreview(null);
       setSelectedFileName("");
       setRestoreMessage(
-        "Backup restored successfully. All local workspaces and data now match the selected backup.",
+        "Backup restored. All local workspaces and data now match this backup.",
       );
       setRestorePhase("idle");
     } catch (cause) {
@@ -413,7 +453,7 @@ export function SettingsScreen(): React.JSX.Element {
         setPreview(null);
         setSelectedFileName("");
         setRestoreError(
-          `The backup was restored, but the app could not reload the active workspace. Use the app's retry action before continuing. ${errorText(
+          `The backup was restored, but this screen could not reload the workspace. Retry before continuing. ${errorText(
             cause,
             "Retry loading the local workspace.",
           )}`,
@@ -425,7 +465,7 @@ export function SettingsScreen(): React.JSX.Element {
           setRestoreError(`Restore failed and the prior usable dataset was recovered. ${message}`);
         } else {
           setRestoreError(
-            `Restore failed. The active database was not changed. You can retry this validated backup or choose another file. ${message}`,
+            `Restore not completed. Your active data is unchanged. Retry this backup or choose another file. ${message}`,
           );
         }
         setRestorePhase("preview");
@@ -437,7 +477,7 @@ export function SettingsScreen(): React.JSX.Element {
     if (preview === null) return;
     Alert.alert(
       "Replace all local data?",
-      "Restoring replaces every workspace and all local database contents—not just the currently selected workspace. The replacement cannot be undone. Continue only if you have protected any data you want to keep.",
+      "This replaces every workspace and all local transactions, accounts, and receipts. It cannot be undone.",
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -455,7 +495,10 @@ export function SettingsScreen(): React.JSX.Element {
     reminderPreference.minute,
   );
   const reminderStatusText =
-    reminderState === "enabled"
+    reminderState === "enabled" &&
+    reminderPreference.lastSchedulingStatus === "failed"
+      ? "Could not turn off the daily expense reminder. Retry disabling it."
+      : reminderState === "enabled"
       ? `Daily expense reminder is enabled for ${reminderTimeLabel}.`
       : reminderState === "setup"
         ? "Setting up your daily expense reminder…"
@@ -475,21 +518,39 @@ export function SettingsScreen(): React.JSX.Element {
         contentContainerStyle={{
           padding: theme.spacing.lg,
           paddingBottom: theme.spacing.xl,
+          flexDirection: wideLayout ? "row" : "column",
+          flexWrap: wideLayout ? "wrap" : "nowrap",
+          columnGap: wideLayout ? theme.spacing.lg : undefined,
+          rowGap: wideLayout ? theme.spacing.md : undefined,
         }}
       >
         <WorkspaceHeader title="Settings" />
-        <LedgerGroup title="Preferences">
+        <LedgerGroup
+          title="Preferences"
+          style={
+            wideLayout
+              ? { flexGrow: 1, flexBasis: "48%", maxWidth: "48%" }
+              : undefined
+          }
+        >
           <AppText variant="heading">Appearance</AppText>
           <AppText variant="caption">
-            Choose a high-contrast light or dark presentation, or follow the
-            device.
+            Choose light or dark, or follow the device.
           </AppText>
-          <Row style={{ justifyContent: "flex-start", marginTop: 12 }}>
+          <Row
+            style={{
+              justifyContent: "flex-start",
+              flexWrap: "wrap",
+              gap: theme.spacing.sm,
+              marginTop: 12,
+            }}
+          >
             {modes.map((mode) => (
               <Button
                 key={mode}
                 label={mode[0]!.toUpperCase() + mode.slice(1)}
                 variant={theme.mode === mode ? "primary" : "secondary"}
+                accessibilityState={{ selected: theme.mode === mode }}
                 onPress={() => setMode(mode)}
               />
             ))}
@@ -498,7 +559,7 @@ export function SettingsScreen(): React.JSX.Element {
             <>
               <AppText variant="heading">Daily expense reminder</AppText>
               <AppText variant="caption">
-                An opt-in local notification that opens an empty expense entry.
+                Opt in to a daily notification that opens an empty expense entry.
               </AppText>
               {reminderState === "unsupported" ? (
                 <AppText accessibilityRole="alert">
@@ -536,6 +597,15 @@ export function SettingsScreen(): React.JSX.Element {
                       }}
                     />
                   </Row>
+                  {reminderState === "enabled" &&
+                  reminderPreference.lastSchedulingStatus === "failed" ? (
+                    <Button
+                      label="Retry disabling reminder"
+                      busy={reminderBusy}
+                      disabled={reminderBusy}
+                      onPress={() => void disableReminder()}
+                    />
+                  ) : null}
                   <Button
                     label={`Reminder time: ${reminderTimeLabel}`}
                     variant="secondary"
@@ -643,29 +713,35 @@ export function SettingsScreen(): React.JSX.Element {
             </>
           ) : null}
         </LedgerGroup>
-        <LedgerGroup title="Data and financial setup">
-          <AppText variant="heading">Offline data</AppText>
-          <AppText>
-            Transactions, workspaces, and journal postings are persisted in the
-            local Expense Tracker SQLite database. Core workflows do not require
-            network access.
-          </AppText>
-          <AppText variant="heading">Synchronization</AppText>
-          <AppText>
-            The MVP is local-only. Cloud sync, sign-in, and shared workspaces
-            are intentionally not presented as available controls.
-          </AppText>
-          <AppText variant="caption">
-            Sync contract adapter: {localOnlySyncAdapter.id} ·{" "}
-            {localOnlySyncAdapter.available ? "available" : "not configured"}
-          </AppText>
+        <LedgerGroup
+          title="Data"
+          style={
+            wideLayout
+              ? { flexGrow: 1, flexBasis: "48%", maxWidth: "48%" }
+              : undefined
+          }
+        >
+          <LedgerRow>
+            <AppText>Saved on this device</AppText>
+            <AppText variant="caption" color={theme.colors.muted}>
+              Transactions and workspaces remain available offline
+            </AppText>
+          </LedgerRow>
+          <LedgerRow separator={false}>
+            <AppText>Cloud sync</AppText>
+            <AppText variant="caption" color={theme.colors.muted}>
+              Not configured
+            </AppText>
+          </LedgerRow>
         </LedgerGroup>
-        <LedgerGroup title="Import and backup">
-          <AppText variant="heading">Export and backup</AppText>
-          <AppText>
-            CSV export shares transaction records for the selected workspace.
-            A backup contains all local workspaces and database records.
-          </AppText>
+        <LedgerGroup
+          title="Transfer and backup"
+          style={
+            wideLayout
+              ? { flexBasis: "100%", width: "100%" }
+              : undefined
+          }
+        >
           <Button
             label="Import transactions from CSV"
             variant="secondary"
@@ -692,17 +768,15 @@ export function SettingsScreen(): React.JSX.Element {
                     "CSV export failed",
                     cause instanceof Error
                       ? cause.message
-                      : "Could not export transactions.",
+                      : "The transaction file could not be prepared. Try again.",
                   );
                 })
                 .finally(() => setExporting(false));
             }}
           />
           <AppText variant="caption">
-            Backups are unencrypted versioned ZIP packages containing sensitive
-            financial data and receipt file bytes. Legacy JSON restores remain
-            supported but contain no receipts. Protect exported files and choose
-            a secure destination.
+            Backups contain sensitive financial data and are not encrypted.
+            Protect exported files and choose a secure destination.
           </AppText>
           {backupError ? (
             <AppText variant="caption" accessibilityRole="alert">
@@ -726,10 +800,6 @@ export function SettingsScreen(): React.JSX.Element {
             onPress={() => void exportBackup()}
           />
           <AppText variant="heading">Restore backup</AppText>
-          <AppText>
-            The backup is checked for supported format, schema compatibility,
-            checksum, and record relationships before any replacement begins.
-          </AppText>
           {restoreError ? (
             <AppText variant="caption" accessibilityRole="alert">
               {restoreError}
@@ -817,11 +887,14 @@ export function SettingsScreen(): React.JSX.Element {
             />
           )}
         </LedgerGroup>
-        <LedgerGroup title="About">
-          <AppText>
-            Review app version, build metadata, local-data behavior, and bundled
-            licensing information.
-          </AppText>
+        <LedgerGroup
+          title="About"
+          style={
+            wideLayout
+              ? { flexBasis: "100%", width: "100%" }
+              : undefined
+          }
+        >
           <Button
             label="About Expense Tracker"
             variant="secondary"

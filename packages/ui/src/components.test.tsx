@@ -1,7 +1,7 @@
 import type { ReactElement, ReactNode } from "react";
 import TestRenderer, { act } from "react-test-renderer";
 import { describe, expect, it, vi } from "vitest";
-import { Button, DropdownField } from "./components";
+import { Button, DropdownField, LedgerRow } from "./components";
 import { ThemeProvider, useTheme, type Theme, type ThemeMode } from "./theme";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -105,6 +105,30 @@ function styleOf(node: HostNode): Record<string, unknown> {
     unknown
   >;
 }
+
+describe("LedgerRow disabled state", () => {
+  it("announces and prevents interaction while loading", () => {
+    const onPress = vi.fn();
+    const { renderer } = renderInTheme(
+      "light",
+      <LedgerRow
+        onPress={onPress}
+        accessibilityLabel="Reconciliation, Loading accounts"
+        accessibilityHint="Loading accounts"
+        disabled
+      >
+        Loading accounts
+      </LedgerRow>,
+    );
+    const row = renderer.root.findAll(
+      (node) => isHost(node, "Pressable") &&
+        node.props.accessibilityLabel === "Reconciliation, Loading accounts",
+    )[0]!;
+
+    expect(row.props.disabled).toBe(true);
+    expect(row.props.accessibilityState).toEqual({ disabled: true });
+  });
+});
 
 describe("Button theme roles", () => {
   it.each<ThemeMode>(["light", "dark"])(

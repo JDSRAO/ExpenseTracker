@@ -15,12 +15,16 @@ const mocks = vi.hoisted(() => ({
     accounts: vi.fn(),
     budgets: vi.fn(),
   },
+  windowWidth: 390,
+  fontScale: 1,
 }));
 
 vi.mock("react-native", () => ({
   ActivityIndicator: "ActivityIndicator",
+  PixelRatio: { getFontScale: () => mocks.fontScale },
   Pressable: "Pressable",
   ScrollView: "ScrollView",
+  useWindowDimensions: () => ({ width: mocks.windowWidth, height: 844 }),
   View: "View",
 }));
 
@@ -63,16 +67,25 @@ vi.mock("@expense/ui", async () => {
       onPress,
       accessibilityLabel,
       accessibilityHint,
+      disabled,
     }: {
       children?: React.ReactNode;
       onPress?: () => void;
       accessibilityLabel?: string;
       accessibilityHint?: string;
+      disabled?: boolean;
     }) =>
       onPress
         ? ReactModule.createElement(
             Native.Pressable,
-            { accessibilityRole: "button", accessibilityLabel, accessibilityHint, onPress },
+            {
+              accessibilityRole: "button",
+              accessibilityLabel,
+              accessibilityHint,
+              accessibilityState: { disabled: Boolean(disabled) },
+              disabled,
+              onPress,
+            },
             children,
           )
         : ReactModule.createElement(Native.View, null, children),
@@ -154,9 +167,53 @@ afterEach(() => {
   vi.clearAllMocks();
   mocks.financeState.workspaceId = "personal";
   mocks.financeState.workspace = { id: "personal", name: "Personal", currency: "INR" };
+  mocks.windowWidth = 390;
+  mocks.fontScale = 1;
 });
 
 describe("WorkspaceSettingsScreen rows", () => {
+  it("uses a wrapping two-column layout on wide screens and a column for large text", async () => {
+    mocks.repository.accounts.mockResolvedValue([]);
+    mocks.repository.budgets.mockResolvedValue([]);
+    mocks.windowWidth = 1024;
+
+    const wide = await renderScreen();
+    const wideScroll = wide.root
+      .findAll((item) => String(item.type) === "ScrollView")[0]!;
+    expect(wideScroll.props.contentContainerStyle).toMatchObject({
+      flexDirection: "row",
+      flexWrap: "wrap",
+    });
+
+    mocks.fontScale = 1.3;
+    await act(async () => {
+      renderer?.unmount();
+    });
+    const largeText = await renderScreen();
+    const largeTextScroll = largeText.root
+      .findAll((item) => String(item.type) === "ScrollView")[0]!;
+    expect(largeTextScroll.props.contentContainerStyle).toMatchObject({
+      flexDirection: "column",
+      flexWrap: "nowrap",
+    });
+  });
+
+  it("disables reconciliation while accounts are loading", async () => {
+    mocks.repository.accounts.mockImplementation(
+      () => new Promise(() => undefined),
+    );
+    mocks.repository.budgets.mockResolvedValue([]);
+
+    const root = await renderScreen();
+    const reconciliation = pressableByLabel(
+      root,
+      "Reconciliation, Loading accounts…",
+    );
+
+    expect(reconciliation.props.disabled).toBe(true);
+    expect(reconciliation.props.accessibilityState).toEqual({ disabled: true });
+  });
+
   it("shows the active workspace summary and the Money, Setup, and Planning groups", async () => {
     mocks.repository.accounts.mockResolvedValue(liabilityAccounts);
     mocks.repository.budgets.mockResolvedValue([{ id: "budget-1", name: "Food" }]);

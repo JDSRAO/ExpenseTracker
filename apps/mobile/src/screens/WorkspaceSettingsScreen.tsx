@@ -3,7 +3,13 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useEffect, useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import {
+  PixelRatio,
+  Pressable,
+  ScrollView,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { WorkspaceHeader } from "../components/WorkspaceHeader";
 import type { AccountView, BudgetView } from "../data/types";
 import type { RootStackParamList } from "../navigation/types";
@@ -47,6 +53,9 @@ function budgetSummary(state: LoadState<BudgetView>): string {
 
 export function WorkspaceSettingsScreen(): React.JSX.Element {
   const { theme } = useTheme();
+  const { width } = useWindowDimensions();
+  const fontScale = PixelRatio.getFontScale();
+  const wideLayout = width >= 768 && fontScale < 1.3;
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { repository, workspace, workspaceId, refreshToken } = useFinance();
@@ -120,7 +129,10 @@ export function WorkspaceSettingsScreen(): React.JSX.Element {
         contentContainerStyle={{
           padding: theme.spacing.lg,
           paddingBottom: theme.spacing.xl,
-          gap: theme.spacing.md,
+          flexDirection: wideLayout ? "row" : "column",
+          flexWrap: wideLayout ? "wrap" : "nowrap",
+          columnGap: wideLayout ? theme.spacing.lg : undefined,
+          rowGap: theme.spacing.md,
         }}
       >
         <WorkspaceHeader title="Workspace settings" />
@@ -132,7 +144,14 @@ export function WorkspaceSettingsScreen(): React.JSX.Element {
           <AppText>{`${workspace.name} · ${workspace.currency}`}</AppText>
         </View>
 
-        <LedgerGroup title="Money">
+        <LedgerGroup
+          title="Money"
+          style={
+            wideLayout
+              ? { flexGrow: 1, flexBasis: "48%", maxWidth: "48%" }
+              : undefined
+          }
+        >
           <RowWithAction
             icon="wallet-outline"
             title="Accounts"
@@ -175,7 +194,14 @@ export function WorkspaceSettingsScreen(): React.JSX.Element {
           />
         </LedgerGroup>
 
-        <LedgerGroup title="Setup">
+        <LedgerGroup
+          title="Setup"
+          style={
+            wideLayout
+              ? { flexGrow: 1, flexBasis: "48%", maxWidth: "48%" }
+              : undefined
+          }
+        >
           <SettingsRow
             icon="shape-outline"
             title="Categories"
@@ -196,14 +222,26 @@ export function WorkspaceSettingsScreen(): React.JSX.Element {
           />
         </LedgerGroup>
 
-        <LedgerGroup title="Planning">
+        <LedgerGroup
+          title="Planning"
+          style={
+            wideLayout
+              ? { flexGrow: 1, flexBasis: "48%", maxWidth: "48%" }
+              : undefined
+          }
+        >
           <SettingsRow
             icon="scale-balance"
             title="Reconciliation"
-            summary="Match account balances with statements"
+            summary={
+              accountState.status === "loading"
+                ? "Loading accounts…"
+                : "Match account balances with statements"
+            }
             accessibilityHint={
               accountState.status === "loading" ? "Loading accounts" : undefined
             }
+            disabled={accountState.status === "loading"}
             onPress={openReconciliation}
           />
         </LedgerGroup>
@@ -218,6 +256,7 @@ type SettingsRowProps = {
   summary: string;
   accessibilityLabel?: string | undefined;
   accessibilityHint?: string | undefined;
+  disabled?: boolean | undefined;
   onPress: () => void;
 };
 
@@ -227,6 +266,7 @@ function SettingsRow({
   summary,
   accessibilityLabel,
   accessibilityHint,
+  disabled,
   onPress,
 }: SettingsRowProps): React.JSX.Element {
   const { theme } = useTheme();
@@ -235,6 +275,7 @@ function SettingsRow({
       onPress={onPress}
       accessibilityLabel={accessibilityLabel ?? `${title}, ${summary}`}
       {...(accessibilityHint !== undefined ? { accessibilityHint } : {})}
+      {...(disabled !== undefined ? { disabled } : {})}
     >
       <View
         style={{
