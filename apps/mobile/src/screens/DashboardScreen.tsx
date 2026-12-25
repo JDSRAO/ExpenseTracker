@@ -431,9 +431,9 @@ function PeriodButton({
         justifyContent: "center",
         borderRadius: theme.radius.pill,
         borderWidth: 1,
-        borderColor: selected ? theme.colors.primary : theme.colors.border,
+        borderColor: selected ? theme.colors.highlight : theme.colors.border,
         backgroundColor: selected
-          ? theme.colors.primary
+          ? theme.colors.highlightSurface
           : theme.colors.surfaceStrong,
         paddingHorizontal: theme.spacing.md,
         paddingVertical: theme.spacing.sm,
@@ -441,7 +441,7 @@ function PeriodButton({
     >
       <AppText
         variant="caption"
-        color={selected ? theme.colors.onPrimary : theme.colors.text}
+        color={selected ? theme.colors.highlight : theme.colors.text}
       >
         {label}
       </AppText>

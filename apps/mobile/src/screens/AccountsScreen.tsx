@@ -1,7 +1,6 @@
 import {
   AppText,
   Button,
-  Card,
   EmptyState,
   LedgerGroup,
   LedgerRow,
@@ -163,17 +162,15 @@ export function AccountsScreen(): React.JSX.Element {
         </AppText>
 
         {error ? (
-          <Card>
-            <EmptyState
-              title={recovery?.title ?? "Accounts unavailable"}
-              description={`${recovery?.description ?? error} Retrying reloads accounts. No saved account data or unsaved form values are changed.`}
-              action={
-                recovery?.retryability === "non_retryable"
-                  ? <AppText variant="caption" color={theme.colors.muted}>Restore a compatible backup</AppText>
-                  : <Button label="Try again" onPress={retry} />
-              }
-            />
-          </Card>
+          <EmptyState
+            title={recovery?.title ?? "Accounts unavailable"}
+            description={`${recovery?.description ?? error} Retrying reloads accounts. No saved account data or unsaved form values are changed.`}
+            action={
+              recovery?.retryability === "non_retryable"
+                ? <AppText variant="caption" color={theme.colors.muted}>Restore a compatible backup</AppText>
+                : <Button label="Try again" onPress={retry} />
+            }
+          />
         ) : null}
 
         <Button

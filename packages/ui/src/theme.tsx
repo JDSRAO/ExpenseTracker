@@ -16,9 +16,13 @@ export type Theme = {
     border: string;
     primary: string;
     onPrimary: string;
+    highlight: string;
+    onHighlight: string;
+    highlightSurface: string;
     success: string;
     warning: string;
     danger: string;
+    onDanger: string;
   };
   spacing: { xs: number; sm: number; md: number; lg: number; xl: number };
   radius: { sm: number; md: number; lg: number; pill: number };
@@ -28,18 +32,25 @@ export type { VisualRole, VisualRoleTokens } from "./visualRoles";
 
 const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 } as const;
 const radius = { sm: 10, md: 18, lg: 24, pill: 999 } as const;
+// Contrast floors: text 4.5:1 (WCAG AA), non-text state and border indicators 3:1.
+// Dark mode uses champagne gold as its primary; light mode keeps green. Gold never replaces success, warning, or danger.
+// Light highlight text is a deepened gold because #D6B36A fails contrast on light surfaces.
 const lightColors: Theme["colors"] = {
   background: "#F5F7F4",
   surface: "#FFFFFF",
   surfaceStrong: "#E9EEE7",
   text: "#15231A",
-  muted: "#607064",
+  muted: "#56665B",
   border: "#DCE4DC",
   primary: "#176B3A",
   onPrimary: "#FFFFFF",
+  highlight: "#7A5A1E",
+  onHighlight: "#FFFFFF",
+  highlightSurface: "#F6EEDC",
   success: "#237A48",
   warning: "#A15C00",
   danger: "#B3261E",
+  onDanger: "#FFFFFF",
 };
 const darkColors: Theme["colors"] = {
   background: "#050505",
@@ -50,9 +61,13 @@ const darkColors: Theme["colors"] = {
   border: "#2A2926",
   primary: "#D6B36A",
   onPrimary: "#17130A",
+  highlight: "#D6B36A",
+  onHighlight: "#17130A",
+  highlightSurface: "#2A2415",
   success: "#C9CCD3",
   warning: "#E6B96A",
   danger: "#E68A80",
+  onDanger: "#17130A",
 };
 
 type ThemeContextValue = {

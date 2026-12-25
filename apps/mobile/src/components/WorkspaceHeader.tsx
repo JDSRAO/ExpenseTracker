@@ -1,9 +1,9 @@
-import { AppText, Button, Card, Field, Row, useTheme } from "@expense/ui";
+import { AppText, Button, Field, Row, useTheme } from "@expense/ui";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useState } from "react";
-import { Modal, PixelRatio, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
+import { Modal, PixelRatio, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import type { RootStackParamList } from "../navigation/types";
 import { useFinance } from "../state/FinanceProvider";
@@ -156,32 +156,51 @@ export function WorkspaceHeader({
               paddingTop: theme.spacing.lg,
             }}
           >
-            {workspaces.map((item) => (
-              <Card key={item.id}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: item.id === workspace.id }}
-                  accessibilityLabel={`Select ${item.name} workspace`}
-                  style={{
-                    minHeight: 48,
-                    width: "100%",
-                    justifyContent: "center",
-                    paddingVertical: theme.spacing.sm,
-                  }}
-                  onPress={() => {
-                    void selectWorkspace(item.id);
-                    setOpen(false);
-                  }}
-                >
-                  <Row>
-                    <AppText>{item.name}</AppText>
-                    <AppText variant="caption">
-                      {item.id === workspace.id ? "Selected" : item.currency}
-                    </AppText>
-                  </Row>
-                </Pressable>
-              </Card>
-            ))}
+            {workspaces.length > 0 ? (
+              <View
+                style={{
+                  borderWidth: 1,
+                  borderColor: theme.colors.border,
+                  borderRadius: theme.radius.md,
+                  overflow: "hidden",
+                }}
+              >
+                {workspaces.map((item, index) => {
+                  const selected = item.id === workspace.id;
+                  return (
+                    <Pressable
+                      key={item.id}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected }}
+                      accessibilityLabel={`Select ${item.name} workspace`}
+                      style={{
+                        minHeight: 48,
+                        width: "100%",
+                        justifyContent: "center",
+                        paddingHorizontal: theme.spacing.md,
+                        paddingVertical: theme.spacing.sm,
+                        backgroundColor: selected
+                          ? theme.colors.surfaceStrong
+                          : theme.colors.surface,
+                        borderTopWidth: index === 0 ? 0 : StyleSheet.hairlineWidth,
+                        borderTopColor: theme.colors.border,
+                      }}
+                      onPress={() => {
+                        void selectWorkspace(item.id);
+                        setOpen(false);
+                      }}
+                    >
+                      <Row>
+                        <AppText>{item.name}</AppText>
+                        <AppText variant="caption">
+                          {selected ? "Selected" : item.currency}
+                        </AppText>
+                      </Row>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : null}
             {!adding ? (
               <Button
                 label="Create workspace"

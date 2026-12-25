@@ -257,6 +257,9 @@ importers:
       '@types/react':
         specifier: ^19.1.10
         version: 19.3.3
+      '@types/react-test-renderer':
+        specifier: ^19.3.1
+        version: 19.3.1
       react:
         specifier: ^19.1.1
         version: 19.3.0
@@ -269,6 +272,9 @@ importers:
       react-native-svg:
         specifier: 15.16.0
         version: 15.16.0(react-native@0.81.6(@babel/core@7.29.19)(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
+      react-test-renderer:
+        specifier: 19.1.0
+        version: 19.1.0(react@19.3.0)
       typescript:
         specifier: ~5.9.2
         version: 5.9.3

@@ -1,6 +1,4 @@
-**Status:** pending
-
-# 007 - Complete and Archive Plan
+**Status:** done
 
 [Back to plan](../plan.md)
 

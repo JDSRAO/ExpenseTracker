@@ -1035,8 +1035,22 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
         <AppText variant="title" accessibilityRole="header">
           Fast transaction entry
         </AppText>
-        <View accessibilityLabel={`Entry stage: ${entryStage}`}>
-          <AppText variant="caption">
+        <View
+          accessibilityLabel={`Entry stage: ${entryStage}`}
+          style={{
+            alignSelf: "flex-start",
+            borderRadius: theme.radius.pill,
+            borderWidth: entryStage === "review" ? 1 : 0,
+            borderColor: theme.colors.highlight,
+            backgroundColor: entryStage === "review" ? theme.colors.highlightSurface : undefined,
+            paddingHorizontal: entryStage === "review" ? theme.spacing.md : 0,
+            paddingVertical: entryStage === "review" ? theme.spacing.xs : 0,
+          }}
+        >
+          <AppText
+            variant="caption"
+            {...(entryStage === "review" ? { color: theme.colors.highlight } : {})}
+          >
             Stage: {entryStage}
           </AppText>
         </View>

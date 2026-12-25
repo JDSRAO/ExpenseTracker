@@ -1,6 +1,4 @@
-**Status:** planned
-
-# Premium Theme Refinement
+**Status:** completed
 
 ## Goal
 
@@ -40,7 +38,9 @@ light mode should remain bright and trustworthy rather than becoming gold-heavy.
 
 - Dark theme surfaces remain near-black: `#050505`, `#101010`, and `#1A1A1A`.
 - Existing dark text and muted text remain `#F5F1E8` and `#A7A39B`.
-- Champagne gold remains `#D6B36A` in dark mode and is used below primary emphasis levels.
+- Dark mode primary is champagne gold `#D6B36A`, so shared selected states (for example the
+  dropdown option and active tab) are gold. Champagne gold is also the dark `highlight` role, so
+  dark selected states rely on a text or icon cue, not color alone.
 - Light theme green remains `#176B3A` as the primary action color.
 - Light surfaces remain warm and near-white, with existing pale-green-neutral border and surface
   relationships preserved unless contrast testing requires an adjustment.
@@ -61,6 +61,10 @@ light mode should remain bright and trustworthy rather than becoming gold-heavy.
      semantic clarity and gives gold a premium accent role.
 
 Recommended: green primary in light mode with champagne-gold highlights.
+
+Implementation note: after review, dark mode uses champagne gold as its primary (option 1 for dark
+only), while light mode keeps green primary with gold highlights. Gold never replaces success,
+warning, or danger.
 
 ## Current behavior
 

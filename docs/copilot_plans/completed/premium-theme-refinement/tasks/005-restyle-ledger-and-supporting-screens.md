@@ -1,4 +1,4 @@
-**Status:** pending
+**Status:** done
 
 # 005 - Restyle Ledger and Supporting Screens
 

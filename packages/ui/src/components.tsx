@@ -229,7 +229,7 @@ export function Card({
           borderRadius: theme.radius[tokens.radius],
           paddingHorizontal,
           paddingVertical,
-          shadowColor: theme.dark ? "#000000" : "#1B211D",
+          shadowColor: theme.dark ? theme.colors.background : theme.colors.text,
           shadowOpacity: elevation === 0 ? 0 : theme.dark ? 0.12 : 0.05,
           shadowRadius: elevation === 2 ? 12 : elevation === 1 ? 8 : 0,
           shadowOffset: { width: 0, height: elevation === 2 ? 4 : elevation === 1 ? 3 : 0 },
@@ -507,7 +507,7 @@ export function FloatingActionButton({
         opacity: pressed ? 0.84 : 1,
         transform: pressed && !reduceMotion ? [{ scale: 0.96 }] : undefined,
         elevation: 5,
-        shadowColor: "#000000",
+        shadowColor: theme.dark ? theme.colors.background : theme.colors.text,
         shadowOpacity: 0.18,
         shadowRadius: 6,
         shadowOffset: { width: 0, height: 3 },
@@ -543,7 +543,7 @@ export function Button({
 }: {
   label: string;
   onPress: () => void;
-  variant?: "primary" | "secondary" | "danger";
+  variant?: "primary" | "secondary" | "danger" | "highlight";
   disabled?: boolean;
   busy?: boolean;
   accessibilityLabel?: string;
@@ -551,18 +551,18 @@ export function Button({
   accessibilityState?: { selected?: boolean; disabled?: boolean; busy?: boolean };
 }): React.JSX.Element {
   const { theme } = useTheme();
-  const background =
-    variant === "primary"
-      ? theme.colors.primary
-      : variant === "danger"
-        ? theme.colors.danger
-        : theme.colors.surfaceStrong;
-  const foreground =
-    variant === "secondary"
-      ? theme.colors.text
-      : variant === "danger"
-        ? "#FFFFFF"
-        : theme.colors.onPrimary;
+  const background = {
+    primary: theme.colors.primary,
+    danger: theme.colors.danger,
+    highlight: theme.colors.highlight,
+    secondary: theme.colors.surfaceStrong,
+  }[variant];
+  const foreground = {
+    primary: theme.colors.onPrimary,
+    danger: theme.colors.onDanger,
+    highlight: theme.colors.onHighlight,
+    secondary: theme.colors.text,
+  }[variant];
   return (
     <Pressable
       accessibilityLabel={accessibilityLabel ?? label}

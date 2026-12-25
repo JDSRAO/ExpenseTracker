@@ -796,7 +796,7 @@ export function SettingsScreen(): React.JSX.Element {
               </AppText>
               <Button
                 label="Restore this backup"
-                variant="primary"
+                variant="danger"
                 disabled={restorePhase !== "preview"}
                 onPress={confirmRestore}
               />

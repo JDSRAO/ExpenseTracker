@@ -5,7 +5,7 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
-    "icon": "./assets/reconcile-loop.png",
+    "icon": "./assets/spendora-icon.png",
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true
@@ -19,8 +19,8 @@
         "backgroundColor": "#F5F7F4"
       },
       "adaptiveIcon": {
-        "foregroundImage": "./assets/reconcile-loop-foreground.png",
-        "backgroundColor": "#101010"
+        "foregroundImage": "./assets/spendora-icon.png",
+        "backgroundColor": "#064E3B"
       }
     },
     "plugins": [
