@@ -126,11 +126,33 @@ export function WorkspaceHeader({
         >
           <Row>
             <AppText variant="heading">Choose workspace</AppText>
-            <Button
-              label="Close"
-              variant="secondary"
-              onPress={() => setOpen(false)}
-            />
+            <Row style={{ gap: theme.spacing.sm }}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Open App settings"
+                onPress={() => {
+                  setOpen(false);
+                  navigation.navigate("Settings");
+                }}
+                style={{
+                  minWidth: 44,
+                  minHeight: 44,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <MaterialCommunityIcons
+                  name="cog"
+                  size={24}
+                  color={theme.colors.text}
+                />
+              </Pressable>
+              <Button
+                label="Close"
+                variant="secondary"
+                onPress={() => setOpen(false)}
+              />
+            </Row>
           </Row>
           <Button
             label="Workspace settings"
@@ -139,15 +161,6 @@ export function WorkspaceHeader({
             onPress={() => {
               setOpen(false);
               navigation.navigate("WorkspaceSettings");
-            }}
-          />
-          <Button
-            label="Settings"
-            accessibilityLabel="Open Settings"
-            variant="secondary"
-            onPress={() => {
-              setOpen(false);
-              navigation.navigate("Settings");
             }}
           />
           <ScrollView

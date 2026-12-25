@@ -59,7 +59,7 @@ describe("layout and navigation invariants", () => {
       new URL("./components/WorkspaceHeader.tsx", import.meta.url),
       "utf8",
     );
-    expect(header).toMatch(/accessibilityLabel="Open Settings"/);
+    expect(header).toMatch(/accessibilityLabel="Open App settings"/);
     expect(header).toMatch(
       /setOpen\(false\);[\s\S]*?navigation\.navigate\("Settings"\)/,
     );

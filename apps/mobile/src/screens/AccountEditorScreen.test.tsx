@@ -19,6 +19,9 @@ const mocks = vi.hoisted(() => ({
     accounts: vi.fn(),
     createAccount: vi.fn(),
     updateAccount: vi.fn(),
+    openingEquityAccounts: vi.fn(),
+    setOpeningBalance: vi.fn(),
+    archiveAccount: vi.fn(),
   },
 }));
 
@@ -199,6 +202,11 @@ beforeEach(() => {
   mocks.repository.accounts.mockResolvedValue([account]);
   mocks.repository.createAccount.mockResolvedValue(undefined);
   mocks.repository.updateAccount.mockResolvedValue(undefined);
+  mocks.repository.openingEquityAccounts.mockResolvedValue([
+    { id: "equity-1", name: "Opening equity", currency: "INR" },
+  ]);
+  mocks.repository.setOpeningBalance.mockResolvedValue(undefined);
+  mocks.repository.archiveAccount.mockResolvedValue(undefined);
 });
 
 afterEach(() => {
@@ -207,6 +215,191 @@ afterEach(() => {
     renderer = undefined;
   }
   vi.restoreAllMocks();
+});
+
+function renderEditAccount(): void {
+  renderer = TestRenderer.create(
+    <AccountEditorScreen
+      route={{
+        key: "editor",
+        name: "AccountEditor",
+        params: { accountId: "account-1" },
+      }}
+      navigation={navigation()}
+    />,
+  );
+}
+
+function findInput(label: string) {
+  return (renderer as TestRenderer.ReactTestRenderer).root
+    .findAll((item) => String(item.type) === "TextInput")
+    .find((input) => input.props.accessibilityLabel === label);
+}
+
+function hasText(text: string): boolean {
+  return (renderer as TestRenderer.ReactTestRenderer).root
+    .findAll((node) => String(node.type) === "Text")
+    .flatMap((node) => node.children)
+    .some((child) => child === text);
+}
+
+function openingButtonDisabled(): boolean {
+  const control = (renderer as TestRenderer.ReactTestRenderer).root
+    .findAll((item) => String(item.type) === "Pressable")
+    .find((item) => item.props.accessibilityLabel === "Post opening balance");
+  if (!control) throw new Error("Opening balance button not found");
+  return Boolean(control.props.disabled);
+}
+
+async function renderAndSettle(): Promise<void> {
+  await act(async () => {
+    renderEditAccount();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+}
+
+describe("AccountEditorScreen opening balance", () => {
+  it("disables posting and explains when there is no single opening-equity account", async () => {
+    mocks.repository.openingEquityAccounts.mockResolvedValue([]);
+    await renderAndSettle();
+    act(() => findInput("Opening balance amount in INR")?.props.onChangeText?.("100"));
+
+    expect(openingButtonDisabled()).toBe(true);
+    expect(
+      hasText("Create one opening-equity account to record opening balances."),
+    ).toBe(true);
+  });
+
+  it("disables posting and asks for a non-zero amount when the amount is zero", async () => {
+    await renderAndSettle();
+    act(() => findInput("Opening balance amount in INR")?.props.onChangeText?.("0.00"));
+
+    expect(openingButtonDisabled()).toBe(true);
+    expect(hasText("Enter a non-zero amount.")).toBe(true);
+  });
+
+  it("disables posting until the account draft is saved or discarded", async () => {
+    await renderAndSettle();
+    act(() => findInput("Account name")?.props.onChangeText?.("Renamed draft"));
+    act(() => findInput("Opening balance amount in INR")?.props.onChangeText?.("100"));
+
+    expect(openingButtonDisabled()).toBe(true);
+    expect(hasText("Save or discard your changes first.")).toBe(true);
+  });
+
+  it("posts the opening balance with exact minor units after confirmation", async () => {
+    await renderAndSettle();
+    act(() => findInput("Opening balance amount in INR")?.props.onChangeText?.("125.00"));
+    act(() => findInput("Opening balance date")?.props.onChangeText?.("2026-01-15"));
+    expect(openingButtonDisabled()).toBe(false);
+
+    act(() => pressByLabel("Post opening balance"));
+    expect(mocks.alert).toHaveBeenCalledOnce();
+    const buttons = mocks.alert.mock.calls[0]?.[2] as
+      | readonly { text?: string; onPress?: () => void }[]
+      | undefined;
+    await act(async () => {
+      buttons?.find((button) => button.text === "Post balance")?.onPress?.();
+      await Promise.resolve();
+    });
+
+    expect(mocks.repository.setOpeningBalance).toHaveBeenCalledWith({
+      accountId: "account-1",
+      amountMinor: 12500,
+      financialDate: "2026-01-15",
+    });
+    expect(mocks.refresh).toHaveBeenCalledOnce();
+    expect(hasText("Opening balance posted.")).toBe(true);
+  });
+
+  it("shows repository failures inline and keeps the entered amount", async () => {
+    mocks.repository.setOpeningBalance.mockRejectedValueOnce(
+      new Error("Opening equity currency must match."),
+    );
+    await renderAndSettle();
+    act(() => findInput("Opening balance amount in INR")?.props.onChangeText?.("125.00"));
+    act(() => pressByLabel("Post opening balance"));
+    const buttons = mocks.alert.mock.calls[0]?.[2] as
+      | readonly { text?: string; onPress?: () => void }[]
+      | undefined;
+    await act(async () => {
+      buttons?.find((button) => button.text === "Post balance")?.onPress?.();
+      await Promise.resolve();
+    });
+
+    expect(hasText("Opening equity currency must match.")).toBe(true);
+    expect(findInput("Opening balance amount in INR")?.props.value).toBe("125.00");
+  });
+});
+
+describe("AccountEditorScreen archive", () => {
+  function archiveButtonDisabled(): boolean {
+    const control = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => String(item.type) === "Pressable")
+      .find((item) => item.props.accessibilityLabel === "Archive account");
+    if (!control) throw new Error("Archive account button not found");
+    return Boolean(control.props.disabled);
+  }
+
+  function alertButtons(): readonly { text?: string; style?: string; onPress?: () => void }[] {
+    return (mocks.alert.mock.calls[0]?.[2] ?? []) as readonly {
+      text?: string;
+      style?: string;
+      onPress?: () => void;
+    }[];
+  }
+
+  it("disables archive while the draft is dirty and says why", async () => {
+    await renderAndSettle();
+    expect(archiveButtonDisabled()).toBe(false);
+
+    act(() => findInput("Account name")?.props.onChangeText?.("Renamed draft"));
+
+    expect(archiveButtonDisabled()).toBe(true);
+    expect(hasText("Save or discard your changes first.")).toBe(true);
+  });
+
+  it("shows the archive confirmation with the disclosure and a destructive confirm", async () => {
+    await renderAndSettle();
+    act(() => pressByLabel("Archive account"));
+
+    expect(mocks.alert).toHaveBeenCalledOnce();
+    expect(mocks.alert.mock.calls[0]?.[0]).toBe("Archive Everyday account?");
+    expect(mocks.alert.mock.calls[0]?.[1]).toContain(
+      "Archive hides this account from new entries and lists. Existing transactions and reports are kept.",
+    );
+    expect(
+      alertButtons().find((button) => button.text === "Archive account")?.style,
+    ).toBe("destructive");
+    expect(mocks.repository.archiveAccount).not.toHaveBeenCalled();
+  });
+
+  it("archives the account after confirmation and refreshes", async () => {
+    await renderAndSettle();
+    act(() => pressByLabel("Archive account"));
+    await act(async () => {
+      alertButtons().find((button) => button.text === "Archive account")?.onPress?.();
+      await Promise.resolve();
+    });
+
+    expect(mocks.repository.archiveAccount).toHaveBeenCalledWith("account-1");
+    expect(mocks.refresh).toHaveBeenCalledOnce();
+    expect(mocks.goBack).toHaveBeenCalledOnce();
+  });
+
+  it("does nothing when the archive confirmation is cancelled", async () => {
+    await renderAndSettle();
+    act(() => pressByLabel("Archive account"));
+    await act(async () => {
+      alertButtons().find((button) => button.text === "Cancel")?.onPress?.();
+      await Promise.resolve();
+    });
+
+    expect(mocks.repository.archiveAccount).not.toHaveBeenCalled();
+    expect(mocks.refresh).not.toHaveBeenCalled();
+    expect(mocks.goBack).not.toHaveBeenCalled();
+  });
 });
 
 describe("AccountEditorScreen", () => {

@@ -149,6 +149,7 @@ export function BudgetEditorScreen({
   const [existingBudget, setExistingBudget] = useState<BudgetView | null>(null);
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [archiving, setArchiving] = useState(false);
   const [discarded, setDiscarded] = useState(false);
   const initialized = useRef(false);
 
@@ -323,6 +324,45 @@ export function BudgetEditorScreen({
     }
   };
 
+  const archiveReason = dirty ? "Save or discard your changes first." : null;
+  const archiveEnabled = archiveReason === null && !archiving && !saving;
+
+  const submitArchive = async (targetBudgetId: string): Promise<void> => {
+    setArchiving(true);
+    try {
+      await repository.archiveBudget(targetBudgetId);
+      setDiscarded(true);
+      refresh();
+      navigation.goBack();
+    } catch (cause) {
+      Alert.alert(
+        "Budget not archived",
+        cause instanceof Error
+          ? cause.message
+          : "The budget could not be archived. Try again.",
+      );
+    } finally {
+      setArchiving(false);
+    }
+  };
+
+  const requestArchive = (): void => {
+    if (existingId === null || !archiveEnabled) return;
+    const targetBudgetId = existingId;
+    Alert.alert(
+      `Archive ${draft.name.trim() || "this budget"}?`,
+      "Archive hides this budget from new entries and lists. Existing transactions and reports are kept.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Archive budget",
+          style: "destructive",
+          onPress: () => void submitArchive(targetBudgetId),
+        },
+      ],
+    );
+  };
+
   if (budgetId && budgets.loading) {
     return (
       <Screen padded>
@@ -488,6 +528,29 @@ export function BudgetEditorScreen({
             />
           </View>
         </Card>
+        {existingId !== null ? (
+          <Card accessibilityLabel="Archive budget section">
+            <AppText variant="heading" accessibilityRole="header">
+              Archive budget
+            </AppText>
+            <AppText variant="caption">
+              Archive hides this budget from new entries and lists. Existing
+              transactions and reports are kept.
+            </AppText>
+            {archiveReason ? (
+              <AppText variant="caption" color={theme.colors.muted}>
+                {archiveReason}
+              </AppText>
+            ) : null}
+            <Button
+              label="Archive budget"
+              variant="secondary"
+              busy={archiving}
+              disabled={!archiveEnabled}
+              onPress={requestArchive}
+            />
+          </Card>
+        ) : null}
       </ScrollView>
     </Screen>
   );

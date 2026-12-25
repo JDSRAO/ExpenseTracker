@@ -1,148 +1,118 @@
-import { AppText, Button, Field, LedgerGroup, LedgerRow, Screen, useTheme } from "@expense/ui";
+import { AppText, Button, LedgerGroup, LedgerRow, Screen, useTheme } from "@expense/ui";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Alert, ScrollView } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 import { WorkspaceHeader } from "../components/WorkspaceHeader";
 import type { AccountView, BudgetView } from "../data/types";
-import { validateOpeningBalance } from "../data/accounts";
 import type { RootStackParamList } from "../navigation/types";
 import { useFinance } from "../state/FinanceProvider";
+
+type LoadState<T> =
+  | { status: "loading" }
+  | { status: "loaded"; items: readonly T[] }
+  | { status: "error"; message: string };
+
+type IconName = React.ComponentProps<typeof MaterialCommunityIcons>["name"];
+
+function plural(count: number, singular: string, pluralForm = `${singular}s`): string {
+  return `${count} ${count === 1 ? singular : pluralForm}`;
+}
+
+function messageFrom(cause: unknown, fallback: string): string {
+  return cause instanceof Error ? cause.message : fallback;
+}
+
+function accountSummary(state: LoadState<AccountView>): string {
+  if (state.status === "loading") return "Loading…";
+  if (state.status === "error") return state.message;
+  if (state.items.length === 0) return "No accounts yet";
+  const liabilities = state.items.filter(
+    (account) => account.classification === "LIABILITY",
+  ).length;
+  const parts = [plural(state.items.length, "account")];
+  if (liabilities > 0) {
+    parts.push(plural(liabilities, "liability", "liabilities"));
+  }
+  return parts.join(" · ");
+}
+
+function budgetSummary(state: LoadState<BudgetView>): string {
+  if (state.status === "loading") return "Loading…";
+  if (state.status === "error") return state.message;
+  if (state.items.length === 0) return "No budgets yet";
+  return plural(state.items.length, "budget");
+}
 
 export function WorkspaceSettingsScreen(): React.JSX.Element {
   const { theme } = useTheme();
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const { repository, workspace, workspaceId, refreshToken, refresh } = useFinance();
-  const [accounts, setAccounts] = useState<readonly AccountView[]>([]);
-  const [budgets, setBudgets] = useState<readonly BudgetView[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [openingAccountId, setOpeningAccountId] = useState<string | null>(null);
-  const [openingAmount, setOpeningAmount] = useState("");
-  const [openingDate, setOpeningDate] = useState("");
-  const [openingError, setOpeningError] = useState("");
+  const { repository, workspace, workspaceId, refreshToken } = useFinance();
+  const [accountState, setAccountState] = useState<LoadState<AccountView>>({
+    status: "loading",
+  });
+  const [budgetState, setBudgetState] = useState<LoadState<BudgetView>>({
+    status: "loading",
+  });
+  const [accountAttempt, setAccountAttempt] = useState(0);
+  const [budgetAttempt, setBudgetAttempt] = useState(0);
 
+  // Accounts and budgets load independently so each row can show its own error and retry.
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setError("");
-    void Promise.all([
-      repository.accounts(workspaceId),
-      repository.budgets(workspaceId),
-    ])
-      .then(([accountResult, budgetResult]) => {
-        if (active) {
-          setAccounts(accountResult);
-          setBudgets(budgetResult);
-        }
+    setAccountState({ status: "loading" });
+    void repository
+      .accounts(workspaceId)
+      .then((items) => {
+        if (active) setAccountState({ status: "loaded", items });
       })
-      .catch((cause) => {
+      .catch((cause: unknown) => {
         if (active) {
-          setError(
-            cause instanceof Error
-              ? cause.message
-              : "Could not load accounts for reconciliation.",
-          );
+          setAccountState({
+            status: "error",
+            message: messageFrom(cause, "Could not load accounts."),
+          });
         }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
       });
     return () => {
       active = false;
     };
-  }, [refreshToken, repository, workspaceId]);
+  }, [accountAttempt, refreshToken, repository, workspaceId]);
+
+  useEffect(() => {
+    let active = true;
+    setBudgetState({ status: "loading" });
+    void repository
+      .budgets(workspaceId)
+      .then((items) => {
+        if (active) setBudgetState({ status: "loaded", items });
+      })
+      .catch((cause: unknown) => {
+        if (active) {
+          setBudgetState({
+            status: "error",
+            message: messageFrom(cause, "Could not load budgets."),
+          });
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [budgetAttempt, refreshToken, repository, workspaceId]);
 
   const openReconciliation = (): void => {
-    if (accounts.length === 1) {
-      navigation.navigate("Reconciliation", { accountId: accounts[0]!.id });
+    if (accountState.status === "loading") return;
+    if (accountState.status === "loaded" && accountState.items.length === 1) {
+      navigation.navigate("Reconciliation", { accountId: accountState.items[0]!.id });
     } else {
       navigation.navigate("Tabs", { screen: "Accounts" });
     }
   };
 
-  const confirmArchiveAccount = (account: AccountView): void => {
-    Alert.alert(
-      `Archive ${account.name}?`,
-      "The account will be hidden from new activity. Existing posted transactions and ledger history will remain unchanged.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Archive account",
-          style: "destructive",
-          onPress: () => {
-            void repository.archiveAccount(account.id).then(() => refresh()).catch((cause) => {
-              setError(cause instanceof Error ? cause.message : "The account could not be archived.");
-            });
-          },
-        },
-      ],
-    );
-  };
-
-  const openOpeningBalance = (account: AccountView): void => {
-    setOpeningAccountId((current) => current === account.id ? null : account.id);
-    setOpeningAmount("");
-    const now = new Date();
-    setOpeningDate(
-      `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`,
-    );
-    setOpeningError("");
-  };
-
-  const saveOpeningBalance = (account: AccountView): void => {
-    const result = validateOpeningBalance(openingAmount, openingDate, account.currency);
-    if (!result.valid) {
-      setOpeningError(result.error);
-      return;
-    }
-    Alert.alert(
-      "Post opening balance?",
-      "This records the balance against opening equity, not income or expense. If an opening balance already exists, the app will add a reversal and replacement; posted entries are never edited.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Post balance",
-          onPress: () => {
-            void repository.setOpeningBalance({
-              accountId: account.id,
-              amountMinor: result.value.amountMinor,
-              financialDate: result.value.financialDate,
-            }).then(() => {
-              setOpeningAccountId(null);
-              refresh();
-            }).catch((cause) => {
-              setOpeningError(
-                cause instanceof Error
-                  ? `${cause.message} You can review the amount and retry.`
-                  : "The opening balance could not be saved. Review the amount and retry.",
-              );
-            });
-          },
-        },
-      ],
-    );
-  };
-
-  const confirmArchiveBudget = (budget: BudgetView): void => {
-    Alert.alert(
-      `Archive ${budget.name}?`,
-      "Archiving hides this budget while preserving its history.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Archive",
-          style: "destructive",
-          onPress: () => {
-            void repository.archiveBudget(budget.id).then(() => refresh()).catch((cause) => {
-              setError(cause instanceof Error ? cause.message : "The budget could not be archived.");
-            });
-          },
-        },
-      ],
-    );
-  };
+  const accountSummaryText = accountSummary(accountState);
+  const budgetSummaryText = budgetSummary(budgetState);
 
   return (
     <Screen padded={false}>
@@ -154,169 +124,188 @@ export function WorkspaceSettingsScreen(): React.JSX.Element {
         }}
       >
         <WorkspaceHeader title="Workspace settings" />
-        <AppText variant="caption">
-          Configuration for {workspace.name}. App preferences remain in App settings.
-        </AppText>
 
-        <LedgerGroup title="Workspace">
+        <View style={{ gap: theme.spacing.xs }}>
           <AppText variant="heading" accessibilityRole="header">
             Active workspace
           </AppText>
-          <AppText>{workspace.name}</AppText>
-          <AppText variant="caption">{workspace.currency}</AppText>
-        </LedgerGroup>
+          <AppText>{`${workspace.name} · ${workspace.currency}`}</AppText>
+        </View>
 
-        <LedgerGroup title="Finance setup">
-          <Button
-            label="Accounts"
-            accessibilityLabel="Accounts"
-            variant="secondary"
+        <LedgerGroup title="Money">
+          <RowWithAction
+            icon="wallet-outline"
+            title="Accounts"
+            summary={accountSummaryText}
+            accessibilityLabel={`Accounts, ${accountSummaryText}`}
             onPress={() => navigation.navigate("Tabs", { screen: "Accounts" })}
+            addLabel="Add account"
+            onAdd={() => navigation.navigate("AccountEditor", {})}
           />
-          <Button
-            label="Add account"
-            accessibilityLabel="Add account"
-            onPress={() => navigation.navigate("AccountEditor", {})}
-          />
-          {accounts.map((account) => (
-            <LedgerRow key={account.id}>
-              <AppText>{account.name}</AppText>
-              <AppText variant="caption">{account.balanceLabel}</AppText>
-              <Button
-                label={`Edit ${account.name}`}
-                accessibilityLabel={`Edit ${account.name}`}
-                variant="secondary"
-                onPress={() =>
-                  navigation.navigate("AccountEditor", { accountId: account.id })
-                }
-              />
-              {account.classification === "ASSET" ||
-              account.classification === "LIABILITY" ? (
-                <>
-                  <Button
-                    label="Set or correct opening balance"
-                    accessibilityLabel={`Set or correct opening balance for ${account.name}`}
-                    variant="secondary"
-                    onPress={() => openOpeningBalance(account)}
-                  />
-                  {openingAccountId === account.id ? (
-                    <LedgerRow>
-                      <Field
-                        label={`Opening balance amount in ${account.currency}`}
-                        value={openingAmount}
-                        onChangeText={setOpeningAmount}
-                        placeholder="125.00 or -125.00"
-                        autoCorrect={false}
-                      />
-                      <Field
-                        label="Opening balance date"
-                        value={openingDate}
-                        onChangeText={setOpeningDate}
-                        placeholder="YYYY-MM-DD"
-                        autoCorrect={false}
-                      />
-                      {openingError ? (
-                        <AppText accessibilityRole="alert" color={theme.colors.danger}>
-                          {openingError}
-                        </AppText>
-                      ) : null}
-                      <Button
-                        label="Post opening balance"
-                        onPress={() => saveOpeningBalance(account)}
-                      />
-                    </LedgerRow>
-                  ) : null}
-                  <Button
-                    label={`Archive ${account.name}`}
-                    accessibilityLabel={`Archive ${account.name}`}
-                    variant="danger"
-                    onPress={() => confirmArchiveAccount(account)}
-                  />
-                </>
-              ) : null}
-            </LedgerRow>
-          ))}
-          <Button
-            label="Budgets"
-            accessibilityLabel="Budgets"
-            variant="secondary"
-            onPress={() => navigation.navigate("Tabs", { screen: "Budgets" })}
-          />
-          <Button
-            label="Add budget"
-            accessibilityLabel="Add budget"
-            onPress={() => navigation.navigate("BudgetEditor", {})}
-          />
-          {budgets.map((budget) => (
-            <LedgerRow key={budget.id}>
-              <AppText>{budget.name}</AppText>
-              <AppText variant="caption">
-                {budget.spentLabel} of {budget.limitLabel} · {budget.remainingLabel} left
-              </AppText>
-              <Button
-                label={`Edit ${budget.name}`}
-                accessibilityLabel={`Edit ${budget.name}`}
-                variant="secondary"
-                onPress={() =>
-                  navigation.navigate("BudgetEditor", { budgetId: budget.id })
-                }
-              />
-              <Button
-                label={`Archive ${budget.name}`}
-                accessibilityLabel={`Archive ${budget.name}`}
-                variant="danger"
-                onPress={() => confirmArchiveBudget(budget)}
-              />
-            </LedgerRow>
-          ))}
-          <Button
-            label="Categories"
-            accessibilityLabel="Categories"
-            variant="secondary"
-            onPress={() => navigation.navigate("Categories")}
-          />
-          <Button
-            label="Payment modes"
-            accessibilityLabel="Payment modes"
-            variant="secondary"
-            onPress={() => navigation.navigate("PaymentModes")}
-          />
-          <Button
-            label="Recurring transactions"
-            accessibilityLabel="Recurring transactions"
-            variant="secondary"
-            onPress={() => navigation.navigate("RecurringTransactions")}
-          />
-          {loading ? <ActivityIndicator /> : null}
-          {error ? (
-            <AppText accessibilityRole="alert" color={theme.colors.danger}>
-              {error}
-            </AppText>
+          {accountState.status === "error" ? (
+            <Button
+              label="Retry accounts"
+              accessibilityLabel="Retry accounts"
+              variant="secondary"
+              onPress={() => setAccountAttempt((value) => value + 1)}
+            />
           ) : null}
-          <Button
-            label="Reconciliation"
-            accessibilityLabel="Reconciliation"
-            variant="secondary"
-            disabled={loading}
-            onPress={openReconciliation}
+          <RowWithAction
+            icon="chart-pie"
+            title="Budgets"
+            summary={budgetSummaryText}
+            accessibilityLabel={`Budgets, ${budgetSummaryText}`}
+            onPress={() => navigation.navigate("Tabs", { screen: "Budgets" })}
+            addLabel="Add budget"
+            onAdd={() => navigation.navigate("BudgetEditor", {})}
           />
-          <Button
-            label="Goals"
-            accessibilityLabel="Goals"
-            variant="secondary"
+          {budgetState.status === "error" ? (
+            <Button
+              label="Retry budgets"
+              accessibilityLabel="Retry budgets"
+              variant="secondary"
+              onPress={() => setBudgetAttempt((value) => value + 1)}
+            />
+          ) : null}
+          <SettingsRow
+            icon="flag-outline"
+            title="Goals"
+            summary="Savings targets and progress"
             onPress={() => navigation.navigate("Goals")}
           />
         </LedgerGroup>
 
-        <LedgerGroup title="App scope">
-          <Button
-            label="App settings"
-            accessibilityLabel="App settings"
-            variant="secondary"
-            onPress={() => navigation.navigate("Settings")}
+        <LedgerGroup title="Setup">
+          <SettingsRow
+            icon="shape-outline"
+            title="Categories"
+            summary="Income and expense categories"
+            onPress={() => navigation.navigate("Categories")}
+          />
+          <SettingsRow
+            icon="credit-card-outline"
+            title="Payment modes"
+            summary="Cards, wallets and bank modes"
+            onPress={() => navigation.navigate("PaymentModes")}
+          />
+          <SettingsRow
+            icon="repeat"
+            title="Recurring"
+            summary="Scheduled and repeating transactions"
+            onPress={() => navigation.navigate("RecurringTransactions")}
+          />
+        </LedgerGroup>
+
+        <LedgerGroup title="Planning">
+          <SettingsRow
+            icon="scale-balance"
+            title="Reconciliation"
+            summary="Match account balances with statements"
+            accessibilityHint={
+              accountState.status === "loading" ? "Loading accounts" : undefined
+            }
+            onPress={openReconciliation}
           />
         </LedgerGroup>
       </ScrollView>
     </Screen>
+  );
+}
+
+type SettingsRowProps = {
+  icon: IconName;
+  title: string;
+  summary: string;
+  accessibilityLabel?: string | undefined;
+  accessibilityHint?: string | undefined;
+  onPress: () => void;
+};
+
+function SettingsRow({
+  icon,
+  title,
+  summary,
+  accessibilityLabel,
+  accessibilityHint,
+  onPress,
+}: SettingsRowProps): React.JSX.Element {
+  const { theme } = useTheme();
+  return (
+    <LedgerRow
+      onPress={onPress}
+      accessibilityLabel={accessibilityLabel ?? `${title}, ${summary}`}
+      {...(accessibilityHint !== undefined ? { accessibilityHint } : {})}
+    >
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          gap: theme.spacing.md,
+        }}
+      >
+        <MaterialCommunityIcons
+          name={icon}
+          size={24}
+          color={theme.colors.primary}
+          accessible={false}
+          importantForAccessibility="no"
+        />
+        <View style={{ flex: 1, gap: theme.spacing.xs }}>
+          <AppText>{title}</AppText>
+          <AppText variant="caption" color={theme.colors.muted}>
+            {summary}
+          </AppText>
+        </View>
+        <MaterialCommunityIcons
+          name="chevron-right"
+          size={22}
+          color={theme.colors.muted}
+          accessible={false}
+          importantForAccessibility="no"
+        />
+      </View>
+    </LedgerRow>
+  );
+}
+
+type RowWithActionProps = SettingsRowProps & {
+  addLabel: string;
+  onAdd: () => void;
+};
+
+function RowWithAction({
+  addLabel,
+  onAdd,
+  ...rowProps
+}: RowWithActionProps): React.JSX.Element {
+  const { theme } = useTheme();
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: theme.spacing.sm }}>
+      <View style={{ flex: 1 }}>
+        <SettingsRow {...rowProps} />
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={addLabel}
+        onPress={onAdd}
+        style={({ pressed }) => ({
+          width: 44,
+          height: 44,
+          borderRadius: 22,
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundColor: theme.colors.primary,
+          opacity: pressed ? 0.72 : 1,
+        })}
+      >
+        <MaterialCommunityIcons
+          name="plus"
+          size={22}
+          color={theme.colors.onPrimary}
+          accessible={false}
+          importantForAccessibility="no"
+        />
+      </Pressable>
+    </View>
   );
 }

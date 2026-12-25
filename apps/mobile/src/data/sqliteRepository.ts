@@ -95,6 +95,7 @@ import { resolveMobilePeriod } from "./period";
 import type {
   AccountView,
   AccountActivityView,
+  OpeningEquityAccountView,
   BudgetView,
   CategoryView,
   CreditCardRepaymentHistoryView,
@@ -2527,6 +2528,19 @@ export class SqliteFinanceRepository implements FinanceRepository {
       statements: statementViews,
       repaymentHistory,
     };
+  }
+
+  async openingEquityAccounts(workspaceId: string): Promise<readonly OpeningEquityAccountView[]> {
+    const repository = await this.expenseRepository();
+    const accounts = await repository.listAccounts(workspaceId, true);
+    return accounts
+      .filter(
+        (account) =>
+          account.classification === "EQUITY" &&
+          account.type === "EQUITY" &&
+          account.active !== false,
+      )
+      .map(({ id, name, currency }) => ({ id, name, currency }));
   }
 
   async accountActivity(accountId: string): Promise<readonly AccountActivityView[]> {

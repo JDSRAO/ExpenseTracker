@@ -1,6 +1,6 @@
 # 003 - Add budget archive action
 
-**Status:** pending
+**Status:** done
 
 Plan: [Workspace settings redesign](../plan.md)
 

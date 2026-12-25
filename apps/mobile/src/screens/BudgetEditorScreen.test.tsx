@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
     entryOptions: vi.fn(),
     createBudget: vi.fn(),
     updateBudget: vi.fn(),
+    archiveBudget: vi.fn(),
   },
 }));
 
@@ -207,6 +208,7 @@ beforeEach(() => {
   });
   mocks.repository.createBudget.mockResolvedValue(budget);
   mocks.repository.updateBudget.mockResolvedValue(budget);
+  mocks.repository.archiveBudget.mockResolvedValue(undefined);
 });
 
 afterEach(() => {
@@ -304,5 +306,129 @@ describe("BudgetEditorScreen", () => {
         .find((input) => input.props.accessibilityLabel === "Budget name")
         ?.props.value,
     ).toBe("Failed rename");
+  });
+});
+
+function alertButtons(): { text?: string; style?: string; onPress?: () => void }[] {
+  return (mocks.alert.mock.calls[0]?.[2] ?? []) as {
+    text?: string;
+    style?: string;
+    onPress?: () => void;
+  }[];
+}
+
+function findPressable(label: string) {
+  return (renderer as TestRenderer.ReactTestRenderer).root
+    .findAll((item) => String(item.type) === "Pressable")
+    .find((item) => item.props.accessibilityLabel === label);
+}
+
+function findBudgetNameInput() {
+  return renderer!.root
+    .findAll((item) => String(item.type) === "TextInput")
+    .find((input) => input.props.accessibilityLabel === "Budget name");
+}
+
+async function renderExistingBudget(): Promise<void> {
+  await act(async () => {
+    renderer = TestRenderer.create(
+      <BudgetEditorScreen
+        route={{
+          key: "editor",
+          name: "BudgetEditor",
+          params: { budgetId: "budget-1" },
+        }}
+        navigation={navigation()}
+      />,
+    );
+    await Promise.resolve();
+  });
+}
+
+describe("BudgetEditorScreen archive action", () => {
+  it("is disabled with a reason while the draft is dirty", async () => {
+    await renderExistingBudget();
+    act(() => findBudgetNameInput()?.props.onChangeText?.("Renamed groceries"));
+
+    expect(findPressable("Archive budget")?.props.disabled).toBe(true);
+    expect(
+      renderer!.root
+        .findAll((node) => String(node.type) === "Text")
+        .flatMap((node) => node.children)
+        .some((child) => child === "Save or discard your changes first."),
+    ).toBe(true);
+    act(() => pressByLabel("Archive budget"));
+    expect(mocks.alert).not.toHaveBeenCalled();
+  });
+
+  it("is disabled while saving", async () => {
+    mocks.repository.updateBudget.mockReturnValueOnce(new Promise(() => undefined));
+    await renderExistingBudget();
+    act(() => findBudgetNameInput()?.props.onChangeText?.("Saving groceries"));
+    await act(async () => {
+      pressByLabel("Save budget changes");
+      await Promise.resolve();
+    });
+
+    expect(findPressable("Archive budget")?.props.disabled).toBe(true);
+  });
+
+  it("shows the archive confirmation with the disclosure and a destructive confirm", async () => {
+    await renderExistingBudget();
+    act(() => pressByLabel("Archive budget"));
+
+    expect(mocks.alert).toHaveBeenCalledOnce();
+    expect(mocks.alert.mock.calls[0]?.[0]).toBe("Archive Groceries?");
+    expect(mocks.alert.mock.calls[0]?.[1]).toContain(
+      "Archive hides this budget from new entries and lists. Existing transactions and reports are kept.",
+    );
+    expect(
+      alertButtons().find((button) => button.text === "Archive budget")?.style,
+    ).toBe("destructive");
+    expect(mocks.repository.archiveBudget).not.toHaveBeenCalled();
+  });
+
+  it("archives the budget after confirmation, refreshes, and goes back", async () => {
+    await renderExistingBudget();
+    act(() => pressByLabel("Archive budget"));
+    await act(async () => {
+      alertButtons().find((button) => button.text === "Archive budget")?.onPress?.();
+      await Promise.resolve();
+    });
+
+    expect(mocks.repository.archiveBudget).toHaveBeenCalledWith("budget-1");
+    expect(mocks.refresh).toHaveBeenCalledOnce();
+    expect(mocks.goBack).toHaveBeenCalledOnce();
+  });
+
+  it("does nothing when the archive confirmation is cancelled", async () => {
+    await renderExistingBudget();
+    act(() => pressByLabel("Archive budget"));
+    await act(async () => {
+      alertButtons().find((button) => button.text === "Cancel")?.onPress?.();
+      await Promise.resolve();
+    });
+
+    expect(mocks.repository.archiveBudget).not.toHaveBeenCalled();
+    expect(mocks.refresh).not.toHaveBeenCalled();
+    expect(mocks.goBack).not.toHaveBeenCalled();
+  });
+
+  it("shows the repository error and stays on the screen when archive fails", async () => {
+    mocks.repository.archiveBudget.mockRejectedValueOnce(
+      new Error("The budget has a pending sync."),
+    );
+    await renderExistingBudget();
+    act(() => pressByLabel("Archive budget"));
+    await act(async () => {
+      alertButtons().find((button) => button.text === "Archive budget")?.onPress?.();
+      await Promise.resolve();
+    });
+
+    expect(mocks.alert).toHaveBeenLastCalledWith(
+      "Budget not archived",
+      "The budget has a pending sync.",
+    );
+    expect(mocks.goBack).not.toHaveBeenCalled();
   });
 });

@@ -1,6 +1,6 @@
 # 002 - Add account archive action
 
-**Status:** pending
+**Status:** done
 
 Plan: [Workspace settings redesign](../plan.md)
 

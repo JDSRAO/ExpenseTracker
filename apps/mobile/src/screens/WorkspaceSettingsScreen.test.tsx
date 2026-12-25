@@ -7,7 +7,6 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
-  accounts: vi.fn(),
   financeState: {
     workspaceId: "personal",
     workspace: { id: "personal", name: "Personal", currency: "INR" },
@@ -15,19 +14,23 @@ const mocks = vi.hoisted(() => ({
   repository: {
     accounts: vi.fn(),
     budgets: vi.fn(),
-    archiveAccount: vi.fn(),
-    archiveBudget: vi.fn(),
-    setOpeningBalance: vi.fn(),
   },
 }));
 
 vi.mock("react-native", () => ({
   ActivityIndicator: "ActivityIndicator",
-  Alert: { alert: vi.fn() },
   Pressable: "Pressable",
   ScrollView: "ScrollView",
   View: "View",
 }));
+
+vi.mock("@expo/vector-icons", async () => {
+  const ReactModule = await import("react");
+  return {
+    MaterialCommunityIcons: ({ name }: { name: string }) =>
+      ReactModule.createElement("Icon", { name }),
+  };
+});
 
 vi.mock("@expense/ui", async () => {
   const ReactModule = await import("react");
@@ -53,18 +56,32 @@ vi.mock("@expense/ui", async () => {
         },
         label,
       ),
-    Field: ({ label }: { label: string }) =>
-      ReactModule.createElement(Native.View, null, label),
     LedgerGroup: ({ title, children }: { title: string; children?: React.ReactNode }) =>
       ReactModule.createElement(Native.View, { accessibilityLabel: title }, children),
-    LedgerRow: ({ children }: { children?: React.ReactNode }) =>
-      ReactModule.createElement(Native.View, null, children),
+    LedgerRow: ({
+      children,
+      onPress,
+      accessibilityLabel,
+      accessibilityHint,
+    }: {
+      children?: React.ReactNode;
+      onPress?: () => void;
+      accessibilityLabel?: string;
+      accessibilityHint?: string;
+    }) =>
+      onPress
+        ? ReactModule.createElement(
+            Native.Pressable,
+            { accessibilityRole: "button", accessibilityLabel, accessibilityHint, onPress },
+            children,
+          )
+        : ReactModule.createElement(Native.View, null, children),
     Screen: ({ children }: { children?: React.ReactNode }) =>
       ReactModule.createElement(Native.View, null, children),
     useTheme: () => ({
       theme: {
-        spacing: { lg: 20, md: 12, xl: 32 },
-        colors: { text: "#111111", muted: "#666666" },
+        spacing: { xs: 4, sm: 8, md: 12, lg: 20, xl: 32 },
+        colors: { text: "#111111", muted: "#666666", primary: "#00AA00", onPrimary: "#FFFFFF" },
       },
     }),
   };
@@ -94,6 +111,8 @@ vi.mock("../state/FinanceProvider", () => ({
 
 let renderer: TestRenderer.ReactTestRenderer | undefined;
 
+type Node = TestRenderer.ReactTestInstance;
+
 function renderedText(root: TestRenderer.ReactTestRenderer): string {
   return root.root
     .findAll((item) => typeof item.props.children === "string")
@@ -101,6 +120,31 @@ function renderedText(root: TestRenderer.ReactTestRenderer): string {
     .filter((child): child is string => typeof child === "string")
     .join(" ");
 }
+
+function findByLabel(root: TestRenderer.ReactTestRenderer, label: string): Node[] {
+  return root.root.findAll((item) => item.props.accessibilityLabel === label);
+}
+
+function pressableByLabel(root: TestRenderer.ReactTestRenderer, label: string): Node {
+  const match = findByLabel(root, label).find(
+    (item) => (item.type as unknown) === "Pressable",
+  );
+  if (!match) throw new Error(`No pressable labelled "${label}"`);
+  return match;
+}
+
+async function renderScreen(): Promise<TestRenderer.ReactTestRenderer> {
+  await act(async () => {
+    renderer = TestRenderer.create(<WorkspaceSettingsScreen />);
+    await Promise.resolve();
+  });
+  return renderer!;
+}
+
+const liabilityAccounts = [
+  { id: "account-1", name: "Cash", classification: "ASSET", currency: "INR" },
+  { id: "account-2", name: "Card", classification: "LIABILITY", currency: "INR" },
+];
 
 afterEach(() => {
   if (renderer) {
@@ -112,102 +156,163 @@ afterEach(() => {
   mocks.financeState.workspace = { id: "personal", name: "Personal", currency: "INR" };
 });
 
-describe("WorkspaceSettingsScreen", () => {
-  it("identifies the active workspace and exposes existing workspace editors", async () => {
-    mocks.repository.accounts.mockResolvedValue([
-      { id: "account-1", name: "Cash", currency: "INR" },
-    ]);
-    mocks.repository.budgets.mockResolvedValue([]);
+describe("WorkspaceSettingsScreen rows", () => {
+  it("shows the active workspace summary and the Money, Setup, and Planning groups", async () => {
+    mocks.repository.accounts.mockResolvedValue(liabilityAccounts);
+    mocks.repository.budgets.mockResolvedValue([{ id: "budget-1", name: "Food" }]);
 
-    await act(async () => {
-      renderer = TestRenderer.create(<WorkspaceSettingsScreen />);
-    });
+    const root = await renderScreen();
 
-    const text = renderer!.root
-      .findAll((item) => item.props.children)
-      .flatMap((item) => item.props.children)
-      .filter((child): child is string => typeof child === "string")
-      .join(" ");
-    expect(text).toContain("Workspace settings");
-    expect(text).toContain("Personal");
-
-    const labels = renderer!.root
-      .findAll((item) => typeof item.props.accessibilityLabel === "string")
-      .map((item) => item.props.accessibilityLabel);
-    for (const label of [
-      "Accounts",
-      "Budgets",
-      "Categories",
-      "Payment modes",
-      "Recurring transactions",
-      "Reconciliation",
-      "Goals",
-      "App settings",
-    ]) {
-      expect(labels).toContain(label);
+    expect(renderedText(root)).toContain("Personal · INR");
+    for (const group of ["Money", "Setup", "Planning"]) {
+      expect(findByLabel(root, group).length).toBeGreaterThan(0);
     }
+    expect(findByLabel(root, "App scope")).toHaveLength(0);
   });
 
-  it("navigates to existing routes and supplies reconciliation account context", async () => {
-    mocks.repository.accounts.mockResolvedValue([
-      { id: "account-1", name: "Cash", currency: "INR" },
+  it("gives each row a full label with a live summary", async () => {
+    mocks.repository.accounts.mockResolvedValue(liabilityAccounts);
+    mocks.repository.budgets.mockResolvedValue([
+      { id: "budget-1", name: "Food" },
+      { id: "budget-2", name: "Travel" },
     ]);
+
+    const root = await renderScreen();
+
+    expect(pressableByLabel(root, "Accounts, 2 accounts · 1 liability")).toBeTruthy();
+    expect(pressableByLabel(root, "Budgets, 2 budgets")).toBeTruthy();
+    expect(pressableByLabel(root, "Goals, Savings targets and progress")).toBeTruthy();
+    expect(pressableByLabel(root, "Categories, Income and expense categories")).toBeTruthy();
+    expect(pressableByLabel(root, "Payment modes, Cards, wallets and bank modes")).toBeTruthy();
+    expect(
+      pressableByLabel(root, "Recurring, Scheduled and repeating transactions"),
+    ).toBeTruthy();
+    expect(
+      pressableByLabel(root, "Reconciliation, Match account balances with statements"),
+    ).toBeTruthy();
+  });
+
+  it("shows an empty summary when the workspace has no accounts or budgets yet", async () => {
+    mocks.repository.accounts.mockResolvedValue([]);
     mocks.repository.budgets.mockResolvedValue([]);
-    await act(async () => {
-      renderer = TestRenderer.create(<WorkspaceSettingsScreen />);
-    });
+
+    const root = await renderScreen();
+
+    expect(pressableByLabel(root, "Accounts, No accounts yet")).toBeTruthy();
+    expect(pressableByLabel(root, "Budgets, No budgets yet")).toBeTruthy();
+  });
+
+  it("navigates to the existing routes from each row", async () => {
+    mocks.repository.accounts.mockResolvedValue([liabilityAccounts[0]]);
+    mocks.repository.budgets.mockResolvedValue([]);
+    const root = await renderScreen();
 
     const press = async (label: string) => {
-      const control = renderer!.root.findAll(
-        (item) => item.props.accessibilityLabel === label,
-      )[0];
-      await act(async () => control?.props.onPress());
+      await act(async () => pressableByLabel(root, label).props.onPress());
     };
 
-    await press("Accounts");
-    expect(mocks.navigate).toHaveBeenCalledWith("Tabs", { screen: "Accounts" });
-    await press("Budgets");
-    expect(mocks.navigate).toHaveBeenCalledWith("Tabs", { screen: "Budgets" });
-    await press("Categories");
-    expect(mocks.navigate).toHaveBeenCalledWith("Categories");
-    await press("Payment modes");
-    expect(mocks.navigate).toHaveBeenCalledWith("PaymentModes");
-    await press("Recurring transactions");
-    expect(mocks.navigate).toHaveBeenCalledWith("RecurringTransactions");
-    await press("Reconciliation");
-    expect(mocks.navigate).toHaveBeenCalledWith("Reconciliation", {
+    await press("Accounts, 1 account");
+    expect(mocks.navigate).toHaveBeenLastCalledWith("Tabs", { screen: "Accounts" });
+    await press("Budgets, No budgets yet");
+    expect(mocks.navigate).toHaveBeenLastCalledWith("Tabs", { screen: "Budgets" });
+    await press("Goals, Savings targets and progress");
+    expect(mocks.navigate).toHaveBeenLastCalledWith("Goals");
+    await press("Categories, Income and expense categories");
+    expect(mocks.navigate).toHaveBeenLastCalledWith("Categories");
+    await press("Payment modes, Cards, wallets and bank modes");
+    expect(mocks.navigate).toHaveBeenLastCalledWith("PaymentModes");
+    await press("Recurring, Scheduled and repeating transactions");
+    expect(mocks.navigate).toHaveBeenLastCalledWith("RecurringTransactions");
+    await press("Reconciliation, Match account balances with statements");
+    expect(mocks.navigate).toHaveBeenLastCalledWith("Reconciliation", {
       accountId: "account-1",
     });
-    await press("Goals");
-    expect(mocks.navigate).toHaveBeenCalledWith("Goals");
-    await press("App settings");
-    expect(mocks.navigate).toHaveBeenCalledWith("Settings");
+  });
+});
+
+describe("WorkspaceSettingsScreen add buttons", () => {
+  it("exposes separate labelled add controls for accounts and budgets", async () => {
+    mocks.repository.accounts.mockResolvedValue(liabilityAccounts);
+    mocks.repository.budgets.mockResolvedValue([{ id: "budget-1", name: "Food" }]);
+    const root = await renderScreen();
+
+    const addAccount = pressableByLabel(root, "Add account");
+    const addBudget = pressableByLabel(root, "Add budget");
+    expect(addAccount).not.toBe(addBudget);
+    expect(addAccount.props.accessibilityLabel).toBe("Add account");
+    expect(addBudget.props.accessibilityLabel).toBe("Add budget");
+
+    // The add controls are not nested inside the row's own label, so they stay separate targets.
+    const pressablesNamed = (label: string) =>
+      findByLabel(root, label).filter((item) => (item.type as unknown) === "Pressable");
+    expect(pressablesNamed("Accounts, 2 accounts · 1 liability")).toHaveLength(1);
+    expect(pressablesNamed("Budgets, 1 budget")).toHaveLength(1);
+
+    await act(async () => addAccount.props.onPress());
+    expect(mocks.navigate).toHaveBeenLastCalledWith("AccountEditor", {});
+    await act(async () => addBudget.props.onPress());
+    expect(mocks.navigate).toHaveBeenLastCalledWith("BudgetEditor", {});
+  });
+});
+
+describe("WorkspaceSettingsScreen removed controls", () => {
+  it("omits the card statements row, App settings, and inline account and budget actions", async () => {
+    mocks.repository.accounts.mockResolvedValue(liabilityAccounts);
+    mocks.repository.budgets.mockResolvedValue([{ id: "budget-1", name: "Food" }]);
+    const root = await renderScreen();
+
+    const removedLabels = [
+      "Credit card statements",
+      "App settings",
+      "App scope",
+      "Set or correct opening balance for Card",
+      "Post opening balance",
+      "Archive Card",
+      "Archive Food",
+      "Edit Card",
+    ];
+    for (const label of removedLabels) {
+      expect(findByLabel(root, label)).toHaveLength(0);
+    }
+    expect(renderedText(root)).not.toContain("Archive");
+    expect(renderedText(root)).not.toContain("opening balance");
+  });
+});
+
+describe("WorkspaceSettingsScreen per-row errors", () => {
+  it("shows an error on the accounts row only and retries just that load", async () => {
+    mocks.repository.accounts
+      .mockRejectedValueOnce(new Error("Accounts are unavailable"))
+      .mockResolvedValueOnce([liabilityAccounts[0]]);
+    mocks.repository.budgets.mockResolvedValue([{ id: "budget-1", name: "Food" }]);
+
+    const root = await renderScreen();
+
+    expect(pressableByLabel(root, "Accounts, Accounts are unavailable")).toBeTruthy();
+    expect(pressableByLabel(root, "Budgets, 1 budget")).toBeTruthy();
+    expect(mocks.repository.accounts).toHaveBeenCalledTimes(1);
+
+    await act(async () => pressableByLabel(root, "Retry accounts").props.onPress());
+
+    expect(mocks.repository.accounts).toHaveBeenCalledTimes(2);
+    expect(mocks.repository.budgets).toHaveBeenCalledTimes(1);
+    expect(pressableByLabel(root, "Accounts, 1 account")).toBeTruthy();
+    expect(findByLabel(root, "Retry accounts")).toHaveLength(0);
   });
 
-  it("reloads workspace-scoped choices and does not leak the previous workspace name", async () => {
-    mocks.repository.accounts.mockImplementation(async (workspaceId: string) =>
-      workspaceId === "personal"
-        ? [{ id: "personal-account", name: "Personal cash", currency: "INR" }]
-        : [{ id: "business-account", name: "Business cash", currency: "USD" }],
-    );
-    mocks.repository.budgets.mockResolvedValue([]);
+  it("offers a budgets retry without disturbing the accounts row", async () => {
+    mocks.repository.accounts.mockResolvedValue(liabilityAccounts);
+    mocks.repository.budgets
+      .mockRejectedValueOnce(new Error("Budgets are unavailable"))
+      .mockResolvedValueOnce([{ id: "budget-1", name: "Food" }]);
 
-    await act(async () => {
-      renderer = TestRenderer.create(<WorkspaceSettingsScreen />);
-      await Promise.resolve();
-    });
-    expect(renderedText(renderer!)).toContain("Personal");
-    expect(renderedText(renderer!)).not.toContain("Business");
+    const root = await renderScreen();
 
-    mocks.financeState.workspaceId = "business";
-    mocks.financeState.workspace = { id: "business", name: "Business", currency: "USD" };
-    await act(async () => {
-      renderer!.update(<WorkspaceSettingsScreen />);
-      await Promise.resolve();
-    });
+    expect(pressableByLabel(root, "Accounts, 2 accounts · 1 liability")).toBeTruthy();
+    await act(async () => pressableByLabel(root, "Retry budgets").props.onPress());
 
-    expect(mocks.repository.accounts).toHaveBeenCalledWith("business");
-    expect(renderedText(renderer!)).toContain("Business");
-    expect(renderedText(renderer!)).not.toContain("Personal");
+    expect(mocks.repository.budgets).toHaveBeenCalledTimes(2);
+    expect(mocks.repository.accounts).toHaveBeenCalledTimes(1);
+    expect(pressableByLabel(root, "Budgets, 1 budget")).toBeTruthy();
   });
 });

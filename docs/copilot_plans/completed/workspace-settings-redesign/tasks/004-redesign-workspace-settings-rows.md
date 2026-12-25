@@ -1,6 +1,6 @@
 # 004 - Redesign workspace settings rows
 
-**Status:** pending
+**Status:** done
 
 Plan: [Workspace settings redesign](../plan.md)
 

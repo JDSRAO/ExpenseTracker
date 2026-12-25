@@ -18,6 +18,7 @@ import {
   ACCOUNT_TYPE_OPTIONS,
   classificationForAccountType,
   validateAccountDetails,
+  validateOpeningBalance,
 } from "../data/accounts";
 import type {
   AccountDetailsDraft,
@@ -26,6 +27,7 @@ import type {
 import type {
   ManagedAccountClassification,
   ManagedAccountType,
+  OpeningEquityAccountView,
 } from "../data/types";
 import type { RootStackParamList } from "../navigation/types";
 import { useRepositoryData } from "../hooks/useRepositoryData";
@@ -52,6 +54,37 @@ function draftsMatch(
     left.classification === right.classification &&
     left.currency === right.currency
   );
+}
+
+function todayFinancialDate(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
+// Presence check only: empty or all-zero input has no non-zero amount to post.
+function isEmptyOrZeroAmount(input: string): boolean {
+  const trimmed = input.trim();
+  return trimmed === "" || /^-?0+(\.0+)?$/.test(trimmed);
+}
+
+// Returns the first applicable disabled reason, in the order the editor shows them.
+function openingBalanceReason(state: {
+  equityLoading: boolean;
+  equityError: string;
+  equityCount: number;
+  amount: string;
+  dirty: boolean;
+}): string | null {
+  if (state.equityLoading) return "Checking the opening-equity account.";
+  if (state.equityError) {
+    return "Opening-equity accounts could not be loaded. Reopen this account to try again.";
+  }
+  if (state.equityCount !== 1) {
+    return "Create one opening-equity account to record opening balances.";
+  }
+  if (isEmptyOrZeroAmount(state.amount)) return "Enter a non-zero amount.";
+  if (state.dirty) return "Save or discard your changes first.";
+  return null;
 }
 
 export function AccountEditorScreen({
@@ -83,6 +116,21 @@ export function AccountEditorScreen({
     load,
     refreshToken,
   );
+
+  const loadOpeningEquity = useCallback(
+    (): Promise<readonly OpeningEquityAccountView[]> =>
+      accountId
+        ? repository.openingEquityAccounts(workspaceId)
+        : Promise.resolve([]),
+    [accountId, repository, workspaceId],
+  );
+  const openingEquity = useRepositoryData(loadOpeningEquity, refreshToken);
+  const [openingAmount, setOpeningAmount] = useState("");
+  const [openingDate, setOpeningDate] = useState(todayFinancialDate);
+  const [openingError, setOpeningError] = useState("");
+  const [openingStatus, setOpeningStatus] = useState("");
+  const [openingSaving, setOpeningSaving] = useState(false);
+  const [archiving, setArchiving] = useState(false);
 
   useEffect(() => {
     if (initialized.current || loading || data === null) return;
@@ -214,6 +262,112 @@ export function AccountEditorScreen({
     } finally {
       setSaving(false);
     }
+  };
+
+  const openingEquityCount = openingEquity.data?.length ?? 0;
+  const showOpeningBalance =
+    existingId !== null &&
+    (draft.classification === "ASSET" || draft.classification === "LIABILITY");
+  const openingReason = openingBalanceReason({
+    equityLoading: openingEquity.loading,
+    equityError: openingEquity.error,
+    equityCount: openingEquityCount,
+    amount: openingAmount,
+    dirty,
+  });
+  const openingEnabled = openingReason === null && !openingSaving;
+
+  const submitOpeningBalance = async (
+    targetAccountId: string,
+    input: { amountMinor: number; financialDate: string },
+  ): Promise<void> => {
+    setOpeningSaving(true);
+    setOpeningError("");
+    setOpeningStatus("");
+    try {
+      await repository.setOpeningBalance({
+        accountId: targetAccountId,
+        amountMinor: input.amountMinor,
+        financialDate: input.financialDate,
+      });
+      setOpeningAmount("");
+      setOpeningStatus("Opening balance posted.");
+      refresh();
+    } catch (cause) {
+      setOpeningError(
+        cause instanceof Error
+          ? cause.message
+          : "The opening balance could not be posted. Check the details and retry.",
+      );
+    } finally {
+      setOpeningSaving(false);
+    }
+  };
+
+  const requestOpeningBalance = (): void => {
+    if (existingId === null) return;
+    const parsed = validateOpeningBalance(
+      openingAmount,
+      openingDate,
+      draft.currency,
+    );
+    if (!parsed.valid) {
+      setOpeningStatus("");
+      setOpeningError(parsed.error);
+      return;
+    }
+    const input = parsed.value;
+    const targetAccountId = existingId;
+    Alert.alert(
+      "Post opening balance?",
+      `This posts an opening balance for ${draft.name.trim() || "this account"} on ${input.financialDate}.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Post balance",
+          onPress: () => void submitOpeningBalance(targetAccountId, input),
+        },
+      ],
+    );
+  };
+
+  const archiveReason = dirty ? "Save or discard your changes first." : null;
+  const archiveEnabled = archiveReason === null && !archiving && !saving;
+
+  const submitArchive = async (targetAccountId: string): Promise<void> => {
+    setArchiving(true);
+    try {
+      await repository.archiveAccount(targetAccountId);
+      setDiscarded(true);
+      refresh();
+      navigation.goBack();
+    } catch (cause) {
+      Alert.alert(
+        "Account not archived",
+        cause instanceof Error
+          ? cause.message
+          : "The account could not be archived. Try again.",
+      );
+    } finally {
+      setArchiving(false);
+    }
+  };
+
+  const requestArchive = (): void => {
+    if (existingId === null || !archiveEnabled) return;
+    const targetAccountId = existingId;
+    Alert.alert(
+      `Archive ${draft.name.trim() || "this account"}?`,
+      "Archive hides this account from new entries and lists. Existing transactions and reports are kept.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Archive account",
+          style: "destructive",
+          onPress: () => void submitArchive(targetAccountId),
+        },
+      ],
+    );
   };
 
   const isCustom = draft.type === "CUSTOM";
@@ -404,6 +558,84 @@ export function AccountEditorScreen({
             />
           </View>
         </Card>
+        {showOpeningBalance ? (
+          <Card accessibilityLabel="Opening balance form">
+            <AppText variant="heading" accessibilityRole="header">
+              Opening balance
+            </AppText>
+            <AppText variant="caption">
+              Records the starting balance against the workspace opening-equity
+              account.
+            </AppText>
+            <Field
+              label={`Opening balance amount in ${draft.currency}`}
+              value={openingAmount}
+              onChangeText={(value) => {
+                setOpeningAmount(value);
+                setOpeningError("");
+                setOpeningStatus("");
+              }}
+              placeholder="125.00 or -125.00"
+              keyboardType="decimal-pad"
+              autoCorrect={false}
+            />
+            <Field
+              label="Opening balance date"
+              value={openingDate}
+              onChangeText={(value) => {
+                setOpeningDate(value);
+                setOpeningError("");
+                setOpeningStatus("");
+              }}
+              placeholder="YYYY-MM-DD"
+              autoCorrect={false}
+            />
+            {openingError ? (
+              <AppText accessibilityRole="alert" color={theme.colors.danger}>
+                {openingError}
+              </AppText>
+            ) : null}
+            {openingStatus ? (
+              <View accessibilityLiveRegion="polite">
+                <AppText>{openingStatus}</AppText>
+              </View>
+            ) : null}
+            {openingReason ? (
+              <AppText variant="caption" color={theme.colors.muted}>
+                {openingReason}
+              </AppText>
+            ) : null}
+            <Button
+              label="Post opening balance"
+              busy={openingSaving}
+              disabled={!openingEnabled}
+              onPress={requestOpeningBalance}
+            />
+          </Card>
+        ) : null}
+        {existingId !== null ? (
+          <Card accessibilityLabel="Archive account section">
+            <AppText variant="heading" accessibilityRole="header">
+              Archive account
+            </AppText>
+            <AppText variant="caption">
+              Archive hides this account from new entries and lists. Existing
+              transactions and reports are kept.
+            </AppText>
+            {archiveReason ? (
+              <AppText variant="caption" color={theme.colors.muted}>
+                {archiveReason}
+              </AppText>
+            ) : null}
+            <Button
+              label="Archive account"
+              variant="secondary"
+              busy={archiving}
+              disabled={!archiveEnabled}
+              onPress={requestArchive}
+            />
+          </Card>
+        ) : null}
       </ScrollView>
     </Screen>
   );

@@ -1,6 +1,6 @@
 # 007 - Archive workspace settings redesign plan
 
-**Status:** pending
+**Status:** done
 
 Plan: [Workspace settings redesign](../plan.md)
 

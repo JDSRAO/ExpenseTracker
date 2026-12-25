@@ -1,6 +1,6 @@
 # 005 - Replace switcher settings button with gear
 
-**Status:** pending
+**Status:** done
 
 Plan: [Workspace settings redesign](../plan.md)
 

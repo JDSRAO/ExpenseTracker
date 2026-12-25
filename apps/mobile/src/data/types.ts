@@ -283,6 +283,12 @@ export type AccountView = {
   archived: boolean;
 };
 
+export type OpeningEquityAccountView = {
+  id: string;
+  name: string;
+  currency: string;
+};
+
 export type AccountActivityView = {
   entryId: string;
   transactionId: string;
@@ -758,6 +764,7 @@ export type FinanceRepository = {
   updateBudget(input: UpdateBudgetInput): Promise<BudgetView>;
   archiveBudget(id: string): Promise<void>;
   accounts(workspaceId: string): Promise<readonly AccountView[]>;
+  openingEquityAccounts(workspaceId: string): Promise<readonly OpeningEquityAccountView[]>;
   accountActivity(accountId: string): Promise<readonly AccountActivityView[]>;
   creditCardStatements(accountId: string): Promise<CreditCardStatementsView>;
   previewReconciliation(

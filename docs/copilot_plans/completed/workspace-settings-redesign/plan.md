@@ -1,6 +1,6 @@
 # Workspace settings redesign
 
-**Status:** planned
+**Status:** completed
 
 ## Goal
 

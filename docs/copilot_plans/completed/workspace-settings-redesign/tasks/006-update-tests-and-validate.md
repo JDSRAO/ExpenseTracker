@@ -1,6 +1,6 @@
 # 006 - Update tests and validate
 
-**Status:** pending
+**Status:** done
 
 Plan: [Workspace settings redesign](../plan.md)
 

@@ -132,7 +132,7 @@ describe("WorkspaceHeader Settings entry", () => {
     expect(mocks.navigate).toHaveBeenCalledWith("WorkspaceSettings");
   });
 
-  it("opens the workspace menu and exposes an accessible Settings entry", async () => {
+  it("opens the workspace menu and exposes an accessible App settings gear", async () => {
     await act(async () => {
       renderer = TestRenderer.create(<WorkspaceHeader title="Overview" />);
     });
@@ -154,13 +154,19 @@ describe("WorkspaceHeader Settings entry", () => {
     });
     expect(modal.props.onRequestClose).toBeTypeOf("function");
 
-    const settings = renderer!.root
+    const gear = renderer!.root
       .findAll((item) => String(item.type) === "Pressable")
-      .find((item) => item.props.accessibilityLabel === "Open Settings");
-    expect(settings?.props.accessibilityRole).toBe("button");
+      .find((item) => item.props.accessibilityLabel === "Open App settings");
+    expect(gear?.props.accessibilityRole).toBe("button");
+    expect(gear?.props.style).toMatchObject({ minWidth: 44, minHeight: 44 });
+    expect(
+      renderer!.root.findAll(
+        (item) => item.props.accessibilityLabel === "Open Settings",
+      ),
+    ).toHaveLength(0);
   });
 
-  it("closes the menu before navigating to root-stack Settings", async () => {
+  it("closes the menu before navigating to root-stack App settings from the gear", async () => {
     await act(async () => {
       renderer = TestRenderer.create(<WorkspaceHeader title="Accounts" />);
     });
@@ -171,10 +177,10 @@ describe("WorkspaceHeader Settings entry", () => {
     });
 
     await act(async () => {
-      const settings = renderer!.root
+      const gear = renderer!.root
         .findAll((item) => String(item.type) === "Pressable")
-        .find((item) => item.props.accessibilityLabel === "Open Settings");
-      settings?.props.onPress();
+        .find((item) => item.props.accessibilityLabel === "Open App settings");
+      gear?.props.onPress();
     });
 
     expect(mocks.navigate).toHaveBeenCalledWith("Settings");

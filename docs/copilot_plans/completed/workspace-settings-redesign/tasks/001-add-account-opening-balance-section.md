@@ -1,6 +1,6 @@
 # 001 - Add account opening balance section
 
-**Status:** pending
+**Status:** done
 
 Plan: [Workspace settings redesign](../plan.md)
 
