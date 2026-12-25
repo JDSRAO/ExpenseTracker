@@ -33,6 +33,14 @@ vi.mock("@react-navigation/native", () => ({
   useNavigation: () => ({ navigate: mocks.navigate }),
 }));
 
+vi.mock("@react-navigation/bottom-tabs", () => ({
+  useBottomTabBarHeight: () => 64,
+}));
+
+vi.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 24, right: 0, bottom: 34, left: 0 }),
+}));
+
 vi.mock("../state/FinanceProvider", () => ({
   useFinance: () => ({
     repository: mocks.repository,
@@ -56,6 +64,17 @@ vi.mock("@expense/ui", async () => {
   const ReactModule = await import("react");
   const Native = await import("react-native");
   return {
+    FloatingActionButton: ({ onPress, bottom }: {
+      onPress: () => void;
+      bottom: number;
+    }) =>
+      ReactModule.createElement(Native.Pressable, {
+        accessibilityRole: "button",
+        accessibilityLabel: "Add transaction",
+        onPress,
+        style: { bottom },
+        testID: "floating-action-button",
+      }),
     AppText: ({
       children,
     }: {
@@ -307,6 +326,29 @@ afterEach(() => {
     renderer = undefined;
   }
   vi.restoreAllMocks();
+});
+
+describe("AccountsScreen floating action button", () => {
+  it("renders one FAB above the tab bar that navigates to FastEntry", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<AccountsScreen />);
+      await Promise.resolve();
+    });
+    const fabs = renderer!.root.findAll((node) => node.props.testID === "floating-action-button");
+    expect(fabs).toHaveLength(1);
+    expect(fabs[0]!.props.style.bottom).toBe(98);
+    act(() => fabs[0]!.props.onPress());
+    expect(mocks.navigate).toHaveBeenCalledWith("FastEntry");
+  });
+
+  it("pads scroll content so the last account clears the FAB and tab bar", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<AccountsScreen />);
+      await Promise.resolve();
+    });
+    const scroll = renderer!.root.findAll((node) => String(node.type) === "ScrollView")[0]!;
+    expect(scroll.props.contentContainerStyle.paddingBottom).toBe(112);
+  });
 });
 
 describe("AccountsScreen lifecycle", () => {

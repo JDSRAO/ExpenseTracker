@@ -1,6 +1,6 @@
 # 001 - Extract workspace switcher sheet
 
-**Status:** pending
+**Status:** done
 
 Back to [plan](../plan.md).
 

@@ -1,6 +1,6 @@
 # 003 - Add Workspace tab
 
-**Status:** pending
+**Status:** done
 
 Back to [plan](../plan.md).
 

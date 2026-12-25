@@ -64,7 +64,7 @@ describe("mobile period contracts", () => {
     expect(resolveMobilePeriod(undefined)).toEqual({ preset: "ALL_TIME" });
   });
 
-  it("provides stable current and last-month Overview headings", () => {
+  it("provides stable current and last-month Reports headings", () => {
     expect(mobilePeriodHeading(
       { kind: "CURRENT_MONTH" },
       new Date(2026, 11, 23, 10, 0),

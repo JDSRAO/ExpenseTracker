@@ -1,6 +1,6 @@
 # 006 - Update tests and docs
 
-**Status:** pending
+**Status:** done
 
 Back to [plan](../plan.md).
 

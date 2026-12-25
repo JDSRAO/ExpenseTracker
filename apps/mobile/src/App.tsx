@@ -12,13 +12,12 @@ import { StatusBar } from "expo-status-bar";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { ActivityIndicator, Pressable, Text } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
-import { Component, useEffect, type ErrorInfo, type ReactNode } from "react";
+import { Component, useEffect, useState, type ErrorInfo, type ReactNode } from "react";
 import type { RootStackParamList, TabsParamList } from "./navigation/types";
 import type { NotificationResponseMetadata } from "./reminders/notificationAdapter";
 import { AccountsScreen } from "./screens/AccountsScreen";
 import { CategoriesScreen } from "./screens/CategoriesScreen";
 import { BudgetsScreen } from "./screens/BudgetsScreen";
-import { DashboardScreen } from "./screens/DashboardScreen";
 import { FastEntryScreen } from "./screens/FastEntryScreen";
 import { ReportsScreen } from "./screens/ReportsScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
@@ -34,6 +33,7 @@ import { AboutScreen } from "./screens/AboutScreen";
 import { AccountEditorScreen } from "./screens/AccountEditorScreen";
 import { BudgetEditorScreen } from "./screens/BudgetEditorScreen";
 import { WorkspaceSettingsScreen } from "./screens/WorkspaceSettingsScreen";
+import { WorkspaceSwitcherSheet } from "./components/WorkspaceSwitcherSheet";
 import { FinanceProvider, useFinance } from "./state/FinanceProvider";
 
 const Tab = createBottomTabNavigator<TabsParamList>();
@@ -77,10 +77,18 @@ export function flushPendingExpenseReminderResponse(): void {
   handleExpenseReminderResponse(pending);
 }
 
+// The Workspace tab never renders: its tabPress listener opens the switcher sheet instead.
+function WorkspaceTabPlaceholder(): React.JSX.Element | null {
+  return null;
+}
+
 export function Tabs(): React.JSX.Element {
   const { theme } = useTheme();
+  const [workspaceSheetOpen, setWorkspaceSheetOpen] = useState(false);
   return (
+    <>
     <Tab.Navigator
+      initialRouteName="Reports"
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: theme.colors.primary,
@@ -114,12 +122,11 @@ export function Tabs(): React.JSX.Element {
       }}
     >
       <Tab.Screen
-        name="Dashboard"
-        component={DashboardScreen}
+        name="Reports"
+        component={ReportsScreen}
         options={{
-          tabBarLabel: "Overview",
-          tabBarIcon: ({ color, size, focused }) => (
-            <MaterialCommunityIcons name={focused ? "view-dashboard" : "view-dashboard-outline"} size={size} color={color} />
+          tabBarIcon: ({ color, size }) => (
+            <MaterialCommunityIcons name="chart-bar" size={size} color={color} />
           ),
         }}
       />
@@ -151,15 +158,27 @@ export function Tabs(): React.JSX.Element {
         }}
       />
       <Tab.Screen
-        name="Reports"
-        component={ReportsScreen}
+        name="Workspace"
+        component={WorkspaceTabPlaceholder}
+        listeners={{
+          tabPress: (event) => {
+            event.preventDefault();
+            setWorkspaceSheetOpen(true);
+          },
+        }}
         options={{
+          tabBarAccessibilityLabel: "Open workspace switcher",
           tabBarIcon: ({ color, size }) => (
-            <MaterialCommunityIcons name="chart-bar" size={size} color={color} />
+            <MaterialCommunityIcons name="briefcase-outline" size={size} color={color} />
           ),
         }}
       />
     </Tab.Navigator>
+    <WorkspaceSwitcherSheet
+      visible={workspaceSheetOpen}
+      onClose={() => setWorkspaceSheetOpen(false)}
+    />
+    </>
   );
 }
 

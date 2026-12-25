@@ -2,6 +2,7 @@ import {
   AppText,
   Button,
   EmptyState,
+  FloatingActionButton,
   LedgerGroup,
   LedgerRow,
   Screen,
@@ -9,10 +10,11 @@ import {
 } from "@expense/ui";
 import { useNavigation } from "@react-navigation/native";
 import type { CompositeNavigationProp } from "@react-navigation/native";
-import type { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
+import { useBottomTabBarHeight, type BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useCallback, useState } from "react";
 import { ActivityIndicator, ScrollView, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WorkspaceHeader } from "../components/WorkspaceHeader";
 import {
   ACCOUNT_TYPE_OPTIONS,
@@ -110,6 +112,8 @@ export function AccountsScreen(): React.JSX.Element {
   const { repository, workspaceId, refreshToken } =
     useFinance();
   const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
+  const tabBarHeight = useBottomTabBarHeight();
   const [selected, setSelected] = useState<string | null>(null);
   const [activityAccountId, setActivityAccountId] = useState<string | null>(null);
   const [activity, setActivity] = useState<readonly AccountActivityView[]>([]);
@@ -150,7 +154,7 @@ export function AccountsScreen(): React.JSX.Element {
       <ScrollView
         contentContainerStyle={{
           padding: theme.spacing.lg,
-          paddingBottom: theme.spacing.xl,
+          paddingBottom: Math.max(112, tabBarHeight + 48),
           gap: theme.spacing.md,
         }}
         keyboardShouldPersistTaps="handled"
@@ -336,6 +340,13 @@ export function AccountsScreen(): React.JSX.Element {
           </LedgerGroup>
         ))}
       </ScrollView>
+      <FloatingActionButton
+        onPress={() => navigation.navigate("FastEntry")}
+        bottom={
+          tabBarHeight +
+          Math.max(theme.spacing.lg, insets.bottom)
+        }
+      />
     </Screen>
   );
 }

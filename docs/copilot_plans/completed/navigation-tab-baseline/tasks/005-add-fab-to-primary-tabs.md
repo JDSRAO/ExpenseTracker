@@ -1,6 +1,6 @@
 # 005 - Add FAB to primary tabs
 
-**Status:** pending
+**Status:** done
 
 Back to [plan](../plan.md).
 

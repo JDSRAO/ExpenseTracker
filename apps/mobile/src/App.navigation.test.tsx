@@ -81,9 +81,10 @@ vi.mock("@react-navigation/bottom-tabs", async () => {
         const screens = ReactModule.Children.toArray(children) as React.ReactElement<{
           name: string;
           component: React.ComponentType;
-          options?: { tabBarLabel?: string };
+          listeners?: { tabPress?: (event: { preventDefault: () => void }) => void };
+          options?: { tabBarLabel?: string; tabBarAccessibilityLabel?: string };
         }>[];
-        const [selected, setSelected] = ReactModule.useState("Dashboard");
+        const [selected, setSelected] = ReactModule.useState("Reports");
         const active = screens.find((screen) => screen.props.name === selected);
         const ActiveComponent = active?.props.component;
         return ReactModule.createElement(
@@ -99,8 +100,19 @@ vi.mock("@react-navigation/bottom-tabs", async () => {
                   key: screen.props.name,
                   accessibilityRole: "tab",
                   accessibilityState: { selected: screen.props.name === selected },
-                  accessibilityLabel: screen.props.options?.tabBarLabel ?? screen.props.name,
-                  onPress: () => setSelected(screen.props.name),
+                  accessibilityLabel:
+                    screen.props.options?.tabBarAccessibilityLabel ??
+                    screen.props.options?.tabBarLabel ??
+                    screen.props.name,
+                  onPress: () => {
+                    let prevented = false;
+                    screen.props.listeners?.tabPress?.({
+                      preventDefault: () => {
+                        prevented = true;
+                      },
+                    });
+                    if (!prevented) setSelected(screen.props.name);
+                  },
                 },
                 ReactModule.createElement(
                   Native.Text,
@@ -215,7 +227,6 @@ function mockScreenModule(name: string) {
 vi.mock("./screens/AccountsScreen", mockScreenModule("AccountsScreen"));
 vi.mock("./screens/CategoriesScreen", mockScreenModule("CategoriesScreen"));
 vi.mock("./screens/BudgetsScreen", mockScreenModule("BudgetsScreen"));
-vi.mock("./screens/DashboardScreen", mockScreenModule("DashboardScreen"));
 vi.mock("./screens/FastEntryScreen", mockScreenModule("FastEntryScreen"));
 vi.mock("./screens/ReportsScreen", mockScreenModule("ReportsScreen"));
 vi.mock("./screens/SettingsScreen", mockScreenModule("SettingsScreen"));
@@ -231,6 +242,26 @@ vi.mock("./screens/AboutScreen", mockScreenModule("AboutScreen"));
 vi.mock("./screens/AccountEditorScreen", mockScreenModule("AccountEditorScreen"));
 vi.mock("./screens/BudgetEditorScreen", mockScreenModule("BudgetEditorScreen"));
 vi.mock("./screens/WorkspaceSettingsScreen", mockScreenModule("WorkspaceSettingsScreen"));
+vi.mock("./components/WorkspaceSwitcherSheet", async () => {
+  const ReactModule = await import("react");
+  const Native = await import("react-native");
+  return {
+    WorkspaceSwitcherSheet: ({
+      visible,
+      onClose,
+    }: {
+      visible: boolean;
+      onClose: () => void;
+    }) =>
+      visible
+        ? ReactModule.createElement(
+            Native.Pressable,
+            { accessibilityLabel: "Close workspace switcher", onPress: onClose },
+            ReactModule.createElement(Native.Text, null, "Workspace switcher sheet"),
+          )
+        : null,
+  };
+});
 
 import {
   AppNavigation,
@@ -332,15 +363,15 @@ describe("bottom navigation behavior", () => {
     );
     expect(tabs).toHaveLength(5);
     expect(tabs.map((tab) => tab.props.accessibilityLabel)).toEqual([
-      "Overview",
+      "Reports",
       "Transactions",
       "Budgets",
       "Accounts",
-      "Reports",
+      "Open workspace switcher",
     ]);
     expect(tabs[0]!.props.accessibilityState.selected).toBe(true);
 
-    for (const label of ["Overview", "Transactions", "Budgets", "Accounts", "Reports"]) {
+    for (const label of ["Reports", "Transactions", "Budgets", "Accounts"]) {
       await act(async () => {
         renderer!.root
           .findAll((item) => item.props.accessibilityRole === "tab")
@@ -355,6 +386,47 @@ describe("bottom navigation behavior", () => {
           .accessibilityState.selected,
       ).toBe(true);
     }
+  });
+
+  it("opens the workspace switcher from the Workspace tab without selecting it", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<Tabs />);
+    });
+
+    const workspaceTab = () =>
+      renderer!.root
+        .findAll((item) => item.props.accessibilityRole === "tab")
+        .find((tab) => tab.props.accessibilityLabel === "Open workspace switcher")!;
+    const sheetText = () =>
+      renderer!.root
+        .findAll((item) => item.props.children === "Workspace switcher sheet")
+        .length;
+
+    expect(sheetText()).toBe(0);
+    await act(async () => {
+      workspaceTab().props.onPress();
+    });
+    expect(sheetText()).toBeGreaterThan(0);
+    expect(workspaceTab().props.accessibilityState.selected).toBe(false);
+    expect(
+      renderer!.root
+        .findAll((item) => item.props.accessibilityRole === "tab")
+        .find((tab) => tab.props.accessibilityLabel === "Reports")!
+        .props.accessibilityState.selected,
+    ).toBe(true);
+
+    await act(async () => {
+      renderer!.root
+        .findAll((item) => item.props.accessibilityLabel === "Close workspace switcher")[0]!
+        .props.onPress();
+    });
+    expect(sheetText()).toBe(0);
+    expect(
+      renderer!.root
+        .findAll((item) => item.props.accessibilityRole === "tab")
+        .find((tab) => tab.props.accessibilityLabel === "Reports")!
+        .props.accessibilityState.selected,
+    ).toBe(true);
   });
 
   it("opens direct root-stack routes and back navigation returns to Tabs", async () => {

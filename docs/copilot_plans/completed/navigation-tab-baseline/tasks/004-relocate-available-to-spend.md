@@ -1,6 +1,6 @@
 # 004 - Relocate available-to-spend hero to Budgets
 
-**Status:** pending
+**Status:** done
 
 Back to [plan](../plan.md).
 

@@ -1,6 +1,6 @@
 # 007 - Update relevant documentation
 
-**Status:** pending
+**Status:** done
 
 Back to [plan](../plan.md).
 

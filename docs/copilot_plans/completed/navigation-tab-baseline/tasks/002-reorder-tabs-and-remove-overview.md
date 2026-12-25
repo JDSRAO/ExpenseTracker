@@ -1,6 +1,6 @@
 # 002 - Reorder tabs and remove Overview
 
-**Status:** pending
+**Status:** done
 
 Back to [plan](../plan.md).
 

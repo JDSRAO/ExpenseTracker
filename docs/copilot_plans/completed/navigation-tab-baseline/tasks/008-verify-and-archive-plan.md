@@ -1,6 +1,6 @@
 # 008 - Verify and archive plan
 
-**Status:** pending
+**Status:** done
 
 Back to [plan](../plan.md).
 

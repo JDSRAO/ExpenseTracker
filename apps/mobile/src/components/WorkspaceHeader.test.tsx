@@ -139,7 +139,7 @@ afterEach(() => {
 describe("WorkspaceHeader Settings entry", () => {
   it("exposes separate workspace and app settings entries", async () => {
     await act(async () => {
-      renderer = TestRenderer.create(<WorkspaceHeader title="Overview" />);
+      renderer = TestRenderer.create(<WorkspaceHeader title="Reports" />);
     });
     await act(async () => {
       renderer!.root
@@ -162,7 +162,7 @@ describe("WorkspaceHeader Settings entry", () => {
 
   it("opens the workspace menu and exposes an accessible App settings gear", async () => {
     await act(async () => {
-      renderer = TestRenderer.create(<WorkspaceHeader title="Overview" />);
+      renderer = TestRenderer.create(<WorkspaceHeader title="Reports" />);
     });
 
     const headerControl = renderer!.root
@@ -272,7 +272,7 @@ function control(label: string) {
 describe("WorkspaceHeader control center panel", () => {
   it("closes the panel after selecting a workspace", async () => {
     await act(async () => {
-      renderer = TestRenderer.create(<WorkspaceHeader title="Overview" />);
+      renderer = TestRenderer.create(<WorkspaceHeader title="Reports" />);
     });
     await openPanel();
 
@@ -295,7 +295,7 @@ describe("WorkspaceHeader control center panel", () => {
     );
 
     await act(async () => {
-      renderer = TestRenderer.create(<WorkspaceHeader title="Overview" />);
+      renderer = TestRenderer.create(<WorkspaceHeader title="Reports" />);
     });
     await openPanel();
     await act(async () => {

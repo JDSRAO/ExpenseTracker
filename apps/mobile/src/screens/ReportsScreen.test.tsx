@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   fileCreate: vi.fn(),
   fileWrite: vi.fn(),
   readFontBase64: vi.fn(),
+  navigate: vi.fn(),
   financeState: {
     workspaceId: "workspace-1",
     refreshToken: 1,
@@ -36,6 +37,14 @@ vi.mock("react-native", () => ({
 
 vi.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 24, right: 0, bottom: 34, left: 0 }),
+}));
+
+vi.mock("@react-navigation/native", () => ({
+  useNavigation: () => ({ navigate: mocks.navigate }),
+}));
+
+vi.mock("@react-navigation/bottom-tabs", () => ({
+  useBottomTabBarHeight: () => 64,
 }));
 
 vi.mock("expo", () => ({
@@ -100,6 +109,17 @@ vi.mock("@expense/ui", async () => {
   const ReactModule = await import("react");
   const Native = await import("react-native");
   return {
+    FloatingActionButton: ({ onPress, bottom }: {
+      onPress: () => void;
+      bottom: number;
+    }) =>
+      ReactModule.createElement(Native.Pressable, {
+        accessibilityRole: "button",
+        accessibilityLabel: "Add transaction",
+        onPress,
+        style: { bottom },
+        testID: "floating-action-button",
+      }),
     AppText: ({ children, ...props }: { children?: React.ReactNode }) =>
       ReactModule.createElement(Native.Text, props, children),
     Button: ({ label, onPress, disabled }: {
@@ -434,6 +454,29 @@ afterEach(() => {
     act(() => renderer?.unmount());
     renderer = undefined;
   }
+});
+
+describe("ReportsScreen floating action button", () => {
+  it("renders one FAB above the tab bar that navigates to FastEntry", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<ReportsScreen />);
+      await Promise.resolve();
+    });
+    const fabs = renderer!.root.findAll((node) => node.props.testID === "floating-action-button");
+    expect(fabs).toHaveLength(1);
+    expect(fabs[0]!.props.style.bottom).toBe(98);
+    act(() => fabs[0]!.props.onPress());
+    expect(mocks.navigate).toHaveBeenCalledWith("FastEntry");
+  });
+
+  it("pads scroll content so the last report row clears the FAB and tab bar", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<ReportsScreen />);
+      await Promise.resolve();
+    });
+    const scroll = renderer!.root.findAll((node) => String(node.type) === "ScrollView")[0]!;
+    expect(scroll.props.contentContainerStyle.paddingBottom).toBe(112);
+  });
 });
 
 describe("ReportsScreen", () => {

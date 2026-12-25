@@ -4,6 +4,7 @@ import {
   Card,
   EmptyState,
   Field,
+  FloatingActionButton,
   HeroSurface,
   LedgerGroup,
   ReportAccountBalance,
@@ -27,8 +28,12 @@ import * as Sharing from "expo-sharing";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Modal, Platform, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
+import { useNavigation } from "@react-navigation/native";
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import type { ExecutableReportRow, ReportKind } from "@expense/reporting";
 import type { EntryOptions, ReportView } from "../data/types";
+import type { RootStackParamList } from "../navigation/types";
 import { formatMoney } from "../data/money";
 import { base64ToBytes } from "../data/mediaBackup";
 import { WorkspaceHeader } from "../components/WorkspaceHeader";
@@ -40,6 +45,8 @@ export function ReportsScreen(): React.JSX.Element {
   const { repository, workspaceId, refreshToken } = useFinance();
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const tabBarHeight = useBottomTabBarHeight();
   const [expanded, setExpanded] = useState<string | null>(null);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [selectedKind, setSelectedKind] = useState<ReportKind>("CASH_FLOW");
@@ -297,7 +304,7 @@ export function ReportsScreen(): React.JSX.Element {
       <ScrollView
         contentContainerStyle={{
           padding: theme.spacing.lg,
-          paddingBottom: theme.spacing.xl,
+          paddingBottom: Math.max(112, tabBarHeight + 48),
           gap: theme.spacing.md,
         }}
       >
@@ -534,6 +541,13 @@ export function ReportsScreen(): React.JSX.Element {
           </Card>
         ) : null}
       </ScrollView>
+      <FloatingActionButton
+        onPress={() => navigation.navigate("FastEntry")}
+        bottom={
+          tabBarHeight +
+          Math.max(theme.spacing.lg, insets.bottom)
+        }
+      />
       <Modal
         animationType="slide"
         presentationStyle="pageSheet"

@@ -63,7 +63,7 @@ Presentation invariants are intentionally non-calculating:
 The Reports screen leads with quick categories for cash flow, category spending, budget vs. actual,
 account balances, and card outstanding. It also keeps less common report kinds in a More reports
 section. Date, account, category, payment-mode, and refund-policy filters are staged in an explicit
-filter sheet and applied together. The Overview and Reports screens consume the same reporting
+filter sheet and applied together. The Reports and Budgets screens consume the same reporting
 service and do not calculate money in mobile code.
 
 **View local summary** is an exact row-by-row disclosure for advanced report kinds. It reads the
