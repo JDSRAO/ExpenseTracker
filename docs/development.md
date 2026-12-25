@@ -37,6 +37,31 @@ $env:ANDROID_ARCHITECTURES = "arm64-v8a"
 pnpm build:apk
 ```
 
+## Native Android project and app icon
+
+`apps/mobile/android/` is a generated native project that is committed to git. Android resources
+there, including the launcher icons under `res/mipmap-*`, override values in
+`apps/mobile/app.json`. Changing `app.json` alone does not update the installed app's icon.
+
+Regenerate the native project after changing any setting in `apps/mobile/app.json`, such as the
+app icon, adaptive icon, splash screen, app name, Android package, permissions, or an Expo config
+plugin, and after upgrading the Expo SDK:
+
+```powershell
+pnpm --filter @expense/mobile exec expo prebuild --platform android --clean
+```
+
+JavaScript or TypeScript changes under `apps/mobile/src/` do not need prebuild. If you pull a commit
+that changed `apps/mobile/android/`, rebuild the app instead of regenerating the folder.
+
+Before running it, check `git status apps/mobile/android` and `git diff apps/mobile/android`.
+`--clean` overwrites the folder, so keep hand-made native changes in a config plugin instead. After
+prebuild, rebuild with `pnpm android`. If the old icon still appears, uninstall the app from the
+device first because Android can cache launcher icons.
+
+Use `pnpm --filter @expense/mobile exec expo ...` for Expo CLI commands. Running `npx expo` from
+`apps/mobile` can fail to resolve the CLI path in this workspace.
+
 Migrations target a local, disposable test database in automated tests. Never point a destructive
 development script at a copied personal database. For a migration change, test both a fresh database
 and upgrade from the previous schema fixture.
