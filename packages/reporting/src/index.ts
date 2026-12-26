@@ -808,6 +808,56 @@ export function generateAccountActivityReport(
   );
 }
 
+/**
+ * Expense outflow grouped by source account (paying asset or card liability).
+ *
+ * Only journal entries that contain at least one EXPENSE-classified posting are considered, so
+ * income, same-currency transfers, card repayments, and openings never contribute. Within those
+ * entries, each ASSET/LIABILITY posting is signed as an outflow: a paying asset credit or a card
+ * liability credit is positive, and a refund debit to the original cash/liability is negative.
+ * Amounts use reporting-currency minor units and BigInt aggregation; no floating point is used.
+ * Refund attribution follows `parameters.refundPolicy` exactly as the expense report does.
+ * The row key and label are the source account ID and name; the summary is `expenses`.
+ */
+export function generateSourceAccountExpenseReport(
+  parameters: ReportParameters,
+  input: ReportingInput,
+): ExecutableReportEnvelope<Summary> {
+  const expenseEntryIds = new Set(classificationMovements(
+    parameters,
+    input,
+    new Set<Account["classification"]>(["EXPENSE"]),
+    "account",
+    false,
+    true,
+  ).map((movement) => movement.entryId));
+  const classificationById = new Map(input.accounts.map((account) => [account.id, account.classification]));
+  const outflows = classificationMovements(
+    parameters,
+    input,
+    new Set<Account["classification"]>(["ASSET", "LIABILITY"]),
+    "account",
+    false,
+    true,
+  )
+    .filter((movement) => expenseEntryIds.has(movement.entryId))
+    .map((movement): Movement => ({
+      ...movement,
+      // `side` is normalised (+1 increases the account). An asset decrease is an outflow; a
+      // liability increase (card purchase) is an outflow.
+      side: classificationById.get(movement.key) === "ASSET"
+        ? (movement.side === 1 ? -1 : 1)
+        : movement.side,
+    }));
+  const rows = withChartRatios(aggregate(outflows, parameters.reportingCurrency));
+  return envelope(
+    { ...parameters, kind: "EXPENSES" },
+    input,
+    summaryFromRows(rows, parameters.reportingCurrency, "expenses"),
+    rows,
+  );
+}
+
 export function generateCategoryReport(
   parameters: ReportParameters,
   input: ReportingInput,

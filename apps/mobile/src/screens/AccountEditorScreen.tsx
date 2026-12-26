@@ -11,7 +11,7 @@ import {
 import { usePreventRemove } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Alert, Pressable, ScrollView, Text, View } from "react-native";
+import { Alert, ScrollView, View } from "react-native";
 import {
   ACCOUNT_CLASSIFICATION_OPTIONS,
   ACCOUNT_CURRENCY_OPTIONS,
@@ -106,6 +106,9 @@ export function AccountEditorScreen({
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
   const [discarded, setDiscarded] = useState(false);
+  // Synchronous flag so a removal that follows a save or discard is not
+  // re-guarded by a render that has not committed yet (same pattern as BudgetEditorScreen).
+  const leavingRef = useRef(false);
   const initialized = useRef(false);
 
   const load = useCallback(
@@ -169,7 +172,12 @@ export function AccountEditorScreen({
   };
 
   usePreventRemove(dirty, ({ data: removeData }) => {
+    if (leavingRef.current) {
+      navigation.dispatch(removeData.action);
+      return;
+    }
     confirmDiscard(() => {
+      leavingRef.current = true;
       setDiscarded(true);
       navigation.dispatch(removeData.action);
     });
@@ -181,6 +189,7 @@ export function AccountEditorScreen({
       return;
     }
     confirmDiscard(() => {
+      leavingRef.current = true;
       setDiscarded(true);
       navigation.goBack();
     });
@@ -189,28 +198,8 @@ export function AccountEditorScreen({
   useLayoutEffect(() => {
     navigation.setOptions({
       title: accountId ? "Edit account" : "New account",
-      headerBackVisible: false,
-      headerLeft: () => (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Cancel account changes"
-          disabled={saving}
-          onPress={requestClose}
-          style={{ paddingHorizontal: 8, paddingVertical: 10 }}
-        >
-          <Text
-            style={{
-              color: saving ? theme.colors.muted : theme.colors.primary,
-              fontSize: 16,
-              fontWeight: "700",
-            }}
-          >
-            Cancel
-          </Text>
-        </Pressable>
-      ),
     });
-  }, [accountId, navigation, saving, dirty, theme]);
+  }, [accountId, navigation]);
 
   const updateDraft = (
     key: keyof AccountDetailsDraft,
@@ -249,6 +238,7 @@ export function AccountEditorScreen({
           currency: result.value.currency,
         });
       }
+      leavingRef.current = true;
       setDiscarded(true);
       setInitialDraft(draft);
       refresh();

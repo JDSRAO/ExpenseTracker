@@ -237,6 +237,23 @@ const categories = [
 
 let renderer: TestRenderer.ReactTestRenderer | undefined;
 
+function renderedText(instance: TestRenderer.ReactTestRenderer): string[] {
+  return instance.root
+    .findAll((node) => typeof node.type === "string")
+    .flatMap((node) => node.children)
+    .filter((child): child is string => typeof child === "string");
+}
+
+describe("CategoriesScreen header", () => {
+  it("renders no in-body title; the native header is the only title", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<CategoriesScreen />);
+      await Promise.resolve();
+    });
+    expect(renderedText(renderer!)).not.toContain("Categories");
+  });
+});
+
 function pressByLabel(
   root: TestRenderer.ReactTestRenderer,
   label: string,

@@ -210,7 +210,7 @@ export function CategoriesScreen(): React.JSX.Element {
         }}
         keyboardShouldPersistTaps="handled"
       >
-        <WorkspaceHeader title="Categories" />
+        <WorkspaceHeader />
         <AppText variant="caption">
           Manage income and expense categories on this device. Editing a seeded
           default is supported; category types stay fixed to preserve history.

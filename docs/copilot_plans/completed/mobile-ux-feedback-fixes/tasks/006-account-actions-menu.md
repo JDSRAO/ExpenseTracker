@@ -1,6 +1,6 @@
 # 006 - Account Actions Menu
 
-**Status:** pending
+**Status:** done
 
 Back to [plan](../plan.md). Prerequisites: 002 (both edit
 [App.tsx](../../../../../apps/mobile/src/App.tsx), so they must not run in parallel).

@@ -8,10 +8,12 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import type { RootStackParamList } from "../navigation/types";
 import { useFinance } from "../state/FinanceProvider";
 
+// Omit `title` on stack screens whose native header already shows the screen
+// title; the workspace switcher stays in the body either way.
 export function WorkspaceHeader({
   title,
 }: {
-  title: string;
+  title?: string;
 }): React.JSX.Element {
   const { theme } = useTheme();
   const { width } = useWindowDimensions();
@@ -53,11 +55,13 @@ export function WorkspaceHeader({
           gap: compactHeader ? theme.spacing.sm : theme.spacing.md,
         }}
       >
-        <View style={{ minHeight: 44, justifyContent: "center", flexShrink: 1 }}>
-          <AppText variant="title" accessibilityRole="header">
-            {title}
-          </AppText>
-        </View>
+        {title ? (
+          <View style={{ minHeight: 44, justifyContent: "center", flexShrink: 1 }}>
+            <AppText variant="title" accessibilityRole="header">
+              {title}
+            </AppText>
+          </View>
+        ) : null}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Switch workspace. Current workspace: ${workspace.name}`}

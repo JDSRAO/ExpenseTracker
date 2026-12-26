@@ -388,6 +388,28 @@ export class SqliteExpenseRepository implements ExpenseRepository {
     );
   }
 
+  /**
+   * Rejects an active budget whose trimmed, case-insensitive name matches another active budget
+   * in the same workspace. Archived budgets never participate; on update the budget's own id is
+   * excluded so editing to its existing name stays allowed. Name matching is in-memory (no indexed
+   * column exists for it), matching the payment-mode precedent.
+   */
+  private async assertUniqueBudgetName(budget: Budget): Promise<void> {
+    if (!budget.active || budget.archivedAt !== undefined) return;
+    const nextName = budget.name.trim().toLocaleLowerCase();
+    const existing = await this.listStored<Budget>("budgets", budget.workspaceId, true);
+    const duplicateName = existing.some(
+      (candidate) =>
+        candidate.id !== budget.id &&
+        candidate.active &&
+        candidate.archivedAt === undefined &&
+        candidate.name.trim().toLocaleLowerCase() === nextName,
+    );
+    if (duplicateName) {
+      throw new ConflictError("Budget name must be unique");
+    }
+  }
+
   private async insertPaymentMode(paymentMode: PaymentMode): Promise<void> {
     assertDurableRecord(paymentMode);
     if (paymentMode.name.trim().length === 0) throw new ConflictError("Payment mode name is required");
@@ -714,6 +736,7 @@ export class SqliteExpenseRepository implements ExpenseRepository {
     if (category !== undefined && category.workspaceId !== budget.workspaceId) {
       throw new ConflictError("Budget category must belong to the selected workspace");
     }
+    await this.assertUniqueBudgetName(budget);
     const schemaVersion = await this.getSchemaVersion();
     const normalized: Budget = { ...budget, schemaVersion };
     await this.database.withTransactionAsync(async () => {
@@ -767,6 +790,7 @@ export class SqliteExpenseRepository implements ExpenseRepository {
     ) {
       throw new ConflictError("Budget workspace, category, period type, and creation timestamp are immutable");
     }
+    await this.assertUniqueBudgetName(budget);
     await this.database.withTransactionAsync(async () => {
       await this.updateStored("budgets", current, budget);
       await this.database.runAsync(

@@ -253,6 +253,22 @@ const snapshot = {
 
 let renderer: TestRenderer.ReactTestRenderer | undefined;
 
+function headerTextChildren(instance: TestRenderer.ReactTestRenderer): string[] {
+  return instance.root
+    .findAll((node) => typeof node.type === "string")
+    .flatMap((node) => node.children)
+    .filter((child): child is string => typeof child === "string");
+}
+
+describe("Settings header", () => {
+  it("renders no in-body title; the native header is the only title", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<SettingsScreen />);
+    });
+    expect(headerTextChildren(renderer!)).not.toContain("Settings");
+  });
+});
+
 function pressByLabel(
   root: TestRenderer.ReactTestRenderer,
   label: string,

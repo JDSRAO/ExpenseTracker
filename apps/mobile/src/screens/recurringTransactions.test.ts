@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   endConfirmationCopy,
@@ -7,6 +8,12 @@ import {
 } from "./recurringTransactions";
 
 describe("recurring mobile helpers", () => {
+  it("renders no in-body title in RecurringTransactionsScreen; the native header is the only title", () => {
+    const source = readFileSync(new URL("./RecurringTransactionsScreen.tsx", import.meta.url), "utf8");
+    expect(source).not.toMatch(/title="Recurring transactions"/);
+    expect(source).not.toMatch(/>Recurring transactions</);
+  });
+
   it("validates local calendar dates and rejects leap-day-style invalid dates", () => {
     expect(validLocalFinancialDate("2024-02-29")).toBe(true);
     expect(validLocalFinancialDate("2025-02-29")).toBe(false);

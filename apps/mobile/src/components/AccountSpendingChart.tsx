@@ -1,0 +1,75 @@
+import { AppText, EmptyState, LedgerRow, ReportBarChart, useTheme, type ReportChartItem } from "@expense/ui";
+import type { ExecutableReportRow } from "@expense/reporting";
+import { useWindowDimensions, View } from "react-native";
+import { formatMoney } from "../data/money";
+
+export type SourceAccountSpendingItem = ReportChartItem & {
+  readonly key: string;
+};
+
+/**
+ * Presentation-only selection for the source-account spending chart.
+ *
+ * Zero and negative rows (for example, a full refund) are excluded because the chart shows
+ * spending only. Rows are sorted by the report's exact minor-unit amount, largest first. Amounts
+ * and bar ratios are taken from the report as-is; nothing here recomputes money.
+ */
+export function sourceAccountSpendingItems(
+  rows: readonly ExecutableReportRow[],
+): readonly SourceAccountSpendingItem[] {
+  return rows
+    .filter((row) => row.amount.converted.amountMinor > 0)
+    .slice()
+    .sort((left, right) => right.amount.converted.amountMinor - left.amount.converted.amountMinor)
+    .map((row) => {
+      const amount = row.amount.converted;
+      return {
+        key: row.key,
+        label: row.label,
+        exactText: formatMoney(amount.amountMinor, amount.currency, amount.scale),
+        ratio: (row.chartRatioBasisPoints ?? 0) / 10_000,
+        cue: "Expense amount",
+      };
+    });
+}
+
+export function AccountSpendingChart({
+  rows,
+}: {
+  readonly rows: readonly ExecutableReportRow[];
+}): React.JSX.Element {
+  const { theme } = useTheme();
+  const { width: windowWidth } = useWindowDimensions();
+  const items = sourceAccountSpendingItems(rows);
+
+  if (items.length === 0) {
+    return (
+      <EmptyState
+        title="No expenses in this period"
+        description="Expenses posted this month appear here by source account."
+      />
+    );
+  }
+
+  const chartWidth = Math.max(160, windowWidth - theme.spacing.lg * 4);
+  const chartHeight = Math.max(180, items.length * 44 + 40);
+
+  return (
+    <View style={{ gap: theme.spacing.sm }}>
+      <View accessibilityRole="list" accessibilityLabel="Expense legend" style={{ gap: theme.spacing.xs }}>
+        {items.map((item) => (
+          <LedgerRow key={item.key} separator={false} accessibilityLabel={`${item.label}: ${item.exactText}`}>
+            <AppText>{item.label}</AppText>
+            <AppText variant="amount">{item.exactText}</AppText>
+          </LedgerRow>
+        ))}
+      </View>
+      <ReportBarChart
+        title="Expenses by source account"
+        items={items}
+        width={chartWidth}
+        height={chartHeight}
+      />
+    </View>
+  );
+}

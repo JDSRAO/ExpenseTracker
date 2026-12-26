@@ -182,7 +182,7 @@ export function PaymentModesScreen(): React.JSX.Element {
         }}
         keyboardShouldPersistTaps="handled"
       >
-        <WorkspaceHeader title="Payment modes" />
+        <WorkspaceHeader />
         <AppText variant="caption">
           Manage payment methods on this device. Modes are descriptive only and
           never affect accounting postings. Existing transaction history is retained.

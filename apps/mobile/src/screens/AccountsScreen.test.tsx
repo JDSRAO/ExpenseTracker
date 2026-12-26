@@ -2,6 +2,7 @@ import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountsScreen } from "./AccountsScreen";
+import { formatMoney } from "../data/money";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -11,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   repository: {
     accounts: vi.fn(),
     accountActivity: vi.fn(),
+    sourceAccountExpenses: vi.fn(),
     setOpeningBalance: vi.fn(),
     createAccount: vi.fn(),
     updateAccount: vi.fn(),
@@ -20,13 +22,28 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("react-native", () => ({
+  AccessibilityInfo: {
+    isReduceMotionEnabled: () => Promise.resolve(false),
+    setAccessibilityFocus: vi.fn(),
+  },
   ActivityIndicator: "ActivityIndicator",
   Alert: { alert: mocks.alert },
+  Modal: "Modal",
   Pressable: "Pressable",
   ScrollView: "ScrollView",
+  StyleSheet: {
+    absoluteFill: {},
+    create: <T,>(styles: T) => styles,
+  },
   Text: "Text",
   TextInput: "TextInput",
   View: "View",
+  findNodeHandle: () => null,
+  useWindowDimensions: () => ({ width: 360, height: 640 }),
+}));
+
+vi.mock("@expo/vector-icons", () => ({
+  MaterialCommunityIcons: "MaterialCommunityIcons",
 }));
 
 vi.mock("@react-navigation/native", () => ({
@@ -80,6 +97,22 @@ vi.mock("@expense/ui", async () => {
     }: {
       children?: React.ReactNode;
     }) => ReactModule.createElement(Native.Text, null, children),
+    ReportBarChart: ({ title, items }: {
+      title: string;
+      items: readonly { key: string; label: string; exactText?: string; ratio: number }[];
+    }) =>
+      ReactModule.createElement(
+        Native.View,
+        { accessibilityLabel: title },
+        ReactModule.createElement(Native.Text, null, title),
+        ...items.map((item) =>
+          ReactModule.createElement(
+            Native.Text,
+            { key: item.key },
+            `${item.label}: ${item.exactText ?? ""}`,
+          ),
+        ),
+      ),
     Button: ({
       label,
       onPress,
@@ -203,12 +236,17 @@ vi.mock("@expense/ui", async () => {
       ReactModule.createElement(Native.View, null, children),
     useTheme: () => ({
       theme: {
-        spacing: { sm: 8, md: 12, lg: 20 },
+        spacing: { xs: 4, sm: 8, md: 12, lg: 20 },
+        radius: { md: 8, lg: 16 },
         colors: {
           primary: "#176B45",
           danger: "#B42318",
           muted: "#667085",
           surfaceStrong: "#F1F4F2",
+          surface: "#FFFFFF",
+          background: "#F7F7F7",
+          border: "#D0D5DD",
+          text: "#101828",
         },
       },
     }),
@@ -297,6 +335,35 @@ const account = {
 
 let renderer: TestRenderer.ReactTestRenderer | undefined;
 
+function findPressable(
+  root: TestRenderer.ReactTestRenderer,
+  label: string,
+): TestRenderer.ReactTestInstance | undefined {
+  return root.root.findAll(
+    (item) => String(item.type) === "Pressable",
+  ).find((item) => item.props.accessibilityLabel === label);
+}
+
+function modalOf(
+  root: TestRenderer.ReactTestRenderer,
+): TestRenderer.ReactTestInstance {
+  const modal = root.root.findAll(
+    (item) => String(item.type) === "Modal",
+  )[0];
+  if (!modal) throw new Error("Account actions modal is not mounted");
+  return modal;
+}
+
+function sheetOf(
+  root: TestRenderer.ReactTestRenderer,
+): TestRenderer.ReactTestInstance {
+  const sheet = root.root.findAll(
+    (item) => typeof item.props.onViewSummary === "function",
+  )[0];
+  if (!sheet) throw new Error("Account actions sheet is not mounted");
+  return sheet;
+}
+
 function pressByLabel(
   root: TestRenderer.ReactTestRenderer,
   label: string,
@@ -314,6 +381,12 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.repository.accounts.mockResolvedValue([account]);
   mocks.repository.accountActivity.mockResolvedValue([]);
+  mocks.repository.sourceAccountExpenses.mockResolvedValue({
+    parameters: {},
+    generatedAt: "2026-01-01T00:00:00.000Z",
+    empty: true,
+    rows: [],
+  });
   mocks.repository.setOpeningBalance.mockResolvedValue(undefined);
   mocks.repository.createAccount.mockResolvedValue(undefined);
   mocks.repository.updateAccount.mockResolvedValue(undefined);
@@ -398,47 +471,54 @@ describe("AccountsScreen lifecycle", () => {
     )).toHaveLength(0);
   });
 
-  it("shows correction and reversal links in posted account history", async () => {
-    mocks.repository.accountActivity.mockResolvedValue([
-      {
-        entryId: "replacement-1",
-        transactionId: "transaction-1",
-        financialDate: "2026-03-01",
-        postedAt: "2026-03-01T10:00:00.000Z",
-        kind: "CORRECTION",
-        amountLabel: "₹125.50",
-        memo: "Opening balance",
-        relationLabel: "Corrects entry original-1",
-      },
-      {
-        entryId: "reversal-1",
-        transactionId: "transaction-1",
-        financialDate: "2026-03-01",
-        postedAt: "2026-03-01T10:00:00.000Z",
-        kind: "REVERSAL",
-        amountLabel: "−₹100.00",
-        memo: "Reversal",
-        relationLabel: "Reverses entry original-1",
-      },
-    ]);
+  it("opens account actions from the ellipsis and exposes its labels", async () => {
     await act(async () => {
       renderer = TestRenderer.create(<AccountsScreen />);
       await Promise.resolve();
     });
     const root = renderer!;
-    act(() => pressByLabel(root, "View account summary"));
+    expect(sheetOf(root).props.visible).toBe(false);
+    expect(findPressable(root, "Reconcile Everyday account")).toBeUndefined();
+
+    act(() => pressByLabel(root, "Account actions"));
+    expect(sheetOf(root).props.visible).toBe(true);
+    expect(findPressable(root, "View account summary")).toBeDefined();
+    expect(findPressable(root, "Reconcile account")).toBeDefined();
+    expect(findPressable(root, "Cancel")).toBeDefined();
+  });
+
+  it("navigates to the account summary with the account id from the sheet", async () => {
     await act(async () => {
-      pressByLabel(root, "View account history");
+      renderer = TestRenderer.create(<AccountsScreen />);
       await Promise.resolve();
     });
-    const renderedText = root.root
-      .findAll((node) => String(node.type) === "Text")
-      .flatMap((node) => node.children)
-      .filter((child): child is string => typeof child === "string")
-      .join(" ");
-    expect(renderedText).toContain("Corrected opening balance");
-    expect(renderedText).toContain("Corrects entry original-1");
-    expect(renderedText).toContain("Reverses entry original-1");
+    const root = renderer!;
+    act(() => pressByLabel(root, "Account actions"));
+    act(() => pressByLabel(root, "View account summary"));
+    expect(mocks.navigate).toHaveBeenCalledWith("AccountSummary", {
+      accountId: "account-1",
+    });
+    expect(sheetOf(root).props.visible).toBe(false);
+  });
+
+  it("closes the sheet on Cancel and on Android back without navigating", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<AccountsScreen />);
+      await Promise.resolve();
+    });
+    const root = renderer!;
+
+    act(() => pressByLabel(root, "Account actions"));
+    expect(sheetOf(root).props.visible).toBe(true);
+    act(() => pressByLabel(root, "Cancel"));
+    expect(sheetOf(root).props.visible).toBe(false);
+
+    act(() => pressByLabel(root, "Account actions"));
+    expect(sheetOf(root).props.visible).toBe(true);
+    act(() => modalOf(root).props.onRequestClose());
+    expect(sheetOf(root).props.visible).toBe(false);
+    expect(mocks.navigate).not.toHaveBeenCalledWith("AccountSummary", expect.anything());
+    expect(mocks.navigate).not.toHaveBeenCalledWith("Reconciliation", expect.anything());
   });
 
   it("shows unsupported category accounts accurately without lifecycle controls", async () => {
@@ -484,18 +564,19 @@ describe("AccountsScreen lifecycle", () => {
     ).toBe(true);
   });
 
-  it("navigates to reconciliation from an active account", async () => {
+  it("navigates to reconciliation from the account actions sheet", async () => {
     await act(async () => {
       renderer = TestRenderer.create(<AccountsScreen />);
       await Promise.resolve();
     });
+    const root = renderer!;
 
-    act(() =>
-      pressByLabel(renderer!, "Reconcile Everyday account"),
-    );
+    act(() => pressByLabel(root, "Account actions"));
+    act(() => pressByLabel(root, "Reconcile account"));
     expect(mocks.navigate).toHaveBeenCalledWith("Reconciliation", {
       accountId: "account-1",
     });
+    expect(sheetOf(root).props.visible).toBe(false);
   });
 
   it("navigates to card statements for a credit-card liability account", async () => {
@@ -522,5 +603,86 @@ describe("AccountsScreen lifecycle", () => {
     expect(mocks.navigate).toHaveBeenCalledWith("CreditCardStatements", {
       accountId: "card-1",
     });
+  });
+});
+
+describe("AccountsScreen spending chart", () => {
+  function spendingRow(key: string, label: string, amountMinor: number, ratio: number) {
+    return {
+      key,
+      label,
+      amount: {
+        originals: [],
+        converted: { amountMinor, currency: "INR", scale: 2 },
+      },
+      sourceEntryIds: [],
+      chartRatioBasisPoints: ratio,
+    };
+  }
+
+  function textsOf(root: TestRenderer.ReactTestRenderer): string[] {
+    return root.root
+      .findAll((node) => String(node.type) === "Text")
+      .flatMap((node) => node.children)
+      .filter((child): child is string => typeof child === "string");
+  }
+
+  it("renders the chart and legend for loaded spending, excluding zero and negative rows, largest first", async () => {
+    mocks.repository.sourceAccountExpenses.mockResolvedValue({
+      parameters: {},
+      generatedAt: "2026-01-01T00:00:00.000Z",
+      empty: false,
+      rows: [
+        spendingRow("account-small", "Small card", 2_500, 1_000),
+        spendingRow("account-refund", "Refund card", -4_000, -5_000),
+        spendingRow("account-zero", "Idle account", 0, 0),
+        spendingRow("account-big", "Everyday account", 12_345, 10_000),
+      ],
+    });
+
+    await act(async () => {
+      renderer = TestRenderer.create(<AccountsScreen />);
+      await Promise.resolve();
+    });
+    const root = renderer!;
+    const texts = textsOf(root);
+    const bigLabel = `Everyday account: ${formatMoney(12_345, "INR", 2)}`;
+    const smallLabel = `Small card: ${formatMoney(2_500, "INR", 2)}`;
+
+    expect(texts).toContain("Spending this month");
+    expect(texts).toContain("Expenses by source account");
+    expect(texts).toContain(bigLabel);
+    expect(texts).toContain(smallLabel);
+    expect(texts.join(" ")).not.toContain("Refund card");
+    expect(texts.join(" ")).not.toContain("Idle account");
+    expect(texts).not.toContain("No expenses in this period");
+
+    const chartLabels = texts.filter((text) => text.includes(": "));
+    expect(chartLabels.indexOf(bigLabel)).toBeLessThan(chartLabels.indexOf(smallLabel));
+    expect(
+      root.root.findAll((node) => node.props.accessibilityLabel === "Expense legend"),
+    ).toHaveLength(1);
+  });
+
+  it("shows the empty state when no account has positive spending", async () => {
+    mocks.repository.sourceAccountExpenses.mockResolvedValue({
+      parameters: {},
+      generatedAt: "2026-01-01T00:00:00.000Z",
+      empty: true,
+      rows: [spendingRow("account-zero", "Idle account", 0, 0)],
+    });
+
+    await act(async () => {
+      renderer = TestRenderer.create(<AccountsScreen />);
+      await Promise.resolve();
+    });
+    const root = renderer!;
+    const texts = textsOf(root);
+
+    expect(texts).toContain("No expenses in this period");
+    expect(texts).not.toContain("Expenses by source account");
+    expect(
+      root.root.findAll((node) => node.props.accessibilityLabel === "Expense legend"),
+    ).toHaveLength(0);
   });
 });

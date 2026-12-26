@@ -25,6 +25,7 @@ export type RootStackParamList = {
   PaymentModes: undefined;
   GuidedCsvImport: undefined;
   Reconciliation: { accountId: string };
+  AccountSummary: { accountId: string };
   CreditCardStatements: { accountId: string };
   Goals: undefined;
   RecurringTransactions: { repeatDraft: RepeatDraft } | undefined;

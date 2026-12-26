@@ -206,7 +206,7 @@ vi.mock("@expense/ui", async () => {
       ),
     ReportDonut: ({ title, items, accessibilityLabel }: {
       title?: string;
-      items: readonly { key?: string; label: string; exactText: string; ratio: number }[];
+      items: readonly { key?: string; label: string; exactText: string; ratio: number; percentText?: string }[];
       accessibilityLabel?: string;
     }) =>
       ReactModule.createElement(
@@ -216,7 +216,7 @@ vi.mock("@expense/ui", async () => {
           ReactModule.createElement(
             Native.Text,
             { key: `${item.key ?? item.label}-${item.exactText}` },
-            `${item.label}: ${item.exactText}`,
+            `${item.label}: ${item.exactText}${item.percentText ? `, ${item.percentText}` : ""}`,
           ),
         ),
       ),
@@ -894,6 +894,46 @@ describe("ReportsScreen", () => {
     expect(text).toContain("Food: $12.50");
     expect(text).toContain("Travel: $7.50");
     expect(text).toContain("Mixed original currencies");
+    expect(text).toContain("Food: $12.50, 62.5%");
+    expect(text).toContain("Travel: $7.50, 37.5%");
+    expect((renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Category spending donut")).toHaveLength(1);
+  });
+
+  it("shows the category donut once and hides it for an empty category report", async () => {
+    mocks.reports.mockResolvedValue([{
+      id: "category",
+      kind: "CATEGORY",
+      name: "Category spending",
+      description: "Ledger-derived category spending.",
+      status: "available",
+      highlights: [],
+      parameters: {
+        workspaceId: "workspace-1",
+        kind: "CATEGORY",
+        dateRange: { preset: "ALL_TIME" },
+        reportingCurrency: "USD",
+        refundPolicy: "ORIGINAL_DATE",
+      },
+      generatedAt: "2026-12-23T10:00:00.000Z",
+      filterSummary: "all dates · USD",
+      summary: {},
+      rows: [],
+      empty: true,
+      schemaVersion: 1,
+    }]);
+    await act(async () => {
+      renderer = TestRenderer.create(<ReportsScreen />);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const control = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Category spending")
+      .find((item) => String(item.type) === "Pressable");
+    await act(async () => { control?.props.onPress(); });
+    const text = renderedText(renderer as TestRenderer.ReactTestRenderer);
+    expect(text).toContain("No posted data matches these report filters.");
+    expect((renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Category spending donut")).toHaveLength(0);
   });
 
   it("renders reporting-owned budget progress and exact status values", async () => {

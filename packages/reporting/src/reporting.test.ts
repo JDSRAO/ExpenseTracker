@@ -31,6 +31,7 @@ import {
   generateNetWorthReport,
   generatePaymentModeReport,
   generateReport,
+  generateSourceAccountExpenseReport,
   generateYearlyComparison,
   type ReportingInput,
 } from "./index.js";
@@ -243,6 +244,87 @@ describe("ledger-derived reporting", () => {
     expect(budgetReport.rows[0]?.amount.converted).toEqual(usd(500));
     expect(budgetReport.rows[0]?.status).toBe("ON_TRACK");
     expect(budgetReport.rows[0]?.chartRatioBasisPoints).toBeGreaterThanOrEqual(0);
+  });
+
+  it("aggregates expense outflow per source account and excludes income, transfers, and repayments", () => {
+    const savingsAccount: Account = {
+      ...record(), name: "Savings", type: "SAVINGS", classification: "ASSET", currency: "USD", scale: 2, active: true,
+    };
+    const bank = accounts[0]!;
+    const food = accounts[1]!;
+    const card = accounts[3]!;
+    const travel = accounts[4]!;
+    const cardPurchase = entry("CARD_PURCHASE", "2026-01-20", "20000000-0000-4000-8000-000000000011", [
+      posting(food, "DEBIT", 300),
+      posting(card, "CREDIT", 300),
+    ]);
+    const transferFee = entry("TRANSFER_FEE", "2026-02-04", "20000000-0000-4000-8000-000000000012", [
+      posting(travel, "DEBIT", 25),
+      posting(bank, "CREDIT", 25),
+    ]);
+    const refund = entry("REFUND", "2026-02-10", "20000000-0000-4000-8000-000000000013", [
+      posting(bank, "DEBIT", 100),
+      posting(food, "CREDIT", 100),
+    ]);
+    const cardRepayment = entry("CARD_REPAYMENT", "2026-02-02", "20000000-0000-4000-8000-000000000014", [
+      posting(card, "DEBIT", 400),
+      posting(bank, "CREDIT", 400),
+    ]);
+    const savingsTransfer = entry("TRANSFER", "2026-02-03", "20000000-0000-4000-8000-000000000015", [
+      posting(savingsAccount, "DEBIT", 700),
+      posting(bank, "CREDIT", 700),
+    ]);
+    const sourceInput: ReportingInput = {
+      ...input,
+      accounts: [...accounts, savingsAccount],
+      entries: [...input.entries, cardPurchase, transferFee, refund, cardRepayment, savingsTransfer],
+    };
+    const byLabel = (rows: readonly { label: string; amount: { converted: { amountMinor: number } } }[]) =>
+      Object.fromEntries(rows.map((row) => [row.label, row.amount.converted.amountMinor]));
+
+    const allTime = generateSourceAccountExpenseReport(parameters, sourceInput);
+    expect(allTime.parameters.kind).toBe("EXPENSES");
+    expect(JSON.parse(JSON.stringify(allTime.parameters))).toEqual(allTime.parameters);
+    // Bank: 1250 expense - 100 refund + 25 fee = 1175; Card: 300 purchase. Income (5000 Bank
+    // debit), repayment (400), and the Savings transfer (700) are excluded.
+    expect(byLabel(allTime.rows)).toEqual({ Bank: 1175, Card: 300 });
+    expect(allTime.summary["expenses"]).toEqual(usd(1475));
+    expect(allTime.rows.every((row) => Number.isSafeInteger(row.amount.converted.amountMinor))).toBe(true);
+    expect(allTime.rows.find((row) => row.label === "Bank")?.sourceEntryIds).toEqual(
+      expect.arrayContaining([expense.id, transferFee.id, refund.id]),
+    );
+    expect(allTime.rows.some((row) => row.label === "Salary" || row.label === "Savings")).toBe(false);
+    // Totals reconcile with the category-level expense report for the same parameters.
+    expect(allTime.summary["expenses"]).toEqual(
+      generateExpenseReport(parameters, sourceInput).summary["expenses"],
+    );
+
+    const january = generateSourceAccountExpenseReport({
+      ...parameters,
+      dateRange: { preset: "CUSTOM", from: "2026-01-01", through: "2026-01-31" },
+    }, sourceInput);
+    expect(byLabel(january.rows)).toEqual({ Bank: 1250, Card: 300 });
+    expect(january.summary["expenses"]).toEqual(usd(1550));
+    // Chart ratios are scaled against the largest row: Bank 1250 → 10000, Card 300 → 2400.
+    expect(january.rows.map((row) => [row.label, row.chartRatioBasisPoints])).toEqual([
+      ["Bank", 10_000],
+      ["Card", 2_400],
+    ]);
+
+    const february = generateSourceAccountExpenseReport({
+      ...parameters,
+      dateRange: { preset: "CUSTOM", from: "2026-02-01", through: "2026-02-28" },
+    }, sourceInput);
+    expect(byLabel(february.rows)).toEqual({ Bank: -75 });
+    expect(february.summary["expenses"]).toEqual(usd(-75));
+
+    const march = generateSourceAccountExpenseReport({
+      ...parameters,
+      dateRange: { preset: "CUSTOM", from: "2026-03-01", through: "2026-03-31" },
+    }, sourceInput);
+    expect(march.rows).toEqual([]);
+    expect(march.empty).toBe(true);
+    expect(march.summary["expenses"]).toEqual(usd(0));
   });
 
   it("matches split transaction facts with posted category postings", () => {

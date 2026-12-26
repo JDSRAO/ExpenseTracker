@@ -228,7 +228,7 @@ export function GoalsScreen(): React.JSX.Element {
   return (
     <Screen padded={false}>
       <ScrollView contentContainerStyle={{ padding: theme.spacing.lg, paddingBottom: theme.spacing.xl }}>
-        <WorkspaceHeader title="Savings and debt goals" />
+        <WorkspaceHeader />
         {loading && !data ? <ActivityIndicator style={{ margin: 24 }} /> : null}
         {error ? (
           <EmptyState

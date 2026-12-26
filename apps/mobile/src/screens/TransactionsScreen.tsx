@@ -206,7 +206,8 @@ export function TransactionsScreen(): React.JSX.Element {
   };
 
   return (
-    <Screen>
+    <Screen padded={false}>
+      <View style={{ flex: 1, paddingHorizontal: theme.spacing.lg, paddingTop: theme.spacing.lg }}>
       <WorkspaceHeader title="Transactions" />
       <View style={{ marginBottom: theme.spacing.sm }}>
         <Field
@@ -342,6 +343,7 @@ export function TransactionsScreen(): React.JSX.Element {
           )}
         />
       ) : null}
+      </View>
 
       <FloatingActionButton
         onPress={() => navigation.navigate("FastEntry")}

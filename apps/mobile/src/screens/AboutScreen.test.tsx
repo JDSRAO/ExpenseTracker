@@ -53,6 +53,22 @@ vi.mock("../components/WorkspaceHeader", async () => {
 
 let renderer: TestRenderer.ReactTestRenderer | undefined;
 
+function renderedText(instance: TestRenderer.ReactTestRenderer): string[] {
+  return instance.root
+    .findAll((node) => typeof node.type === "string")
+    .flatMap((node) => node.children)
+    .filter((child): child is string => typeof child === "string");
+}
+
+describe("About header", () => {
+  it("renders no in-body title; the native header is the only title", () => {
+    act(() => {
+      renderer = TestRenderer.create(<AboutScreen />);
+    });
+    expect(renderedText(renderer!)).not.toContain("About");
+  });
+});
+
 afterEach(() => {
   if (renderer) {
     act(() => renderer?.unmount());

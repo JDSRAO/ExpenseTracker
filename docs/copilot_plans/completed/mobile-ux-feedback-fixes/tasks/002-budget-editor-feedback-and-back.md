@@ -1,6 +1,6 @@
 # 002 - Budget Editor Feedback and Back Arrow
 
-**Status:** pending
+**Status:** done
 
 Back to [plan](../plan.md). Prerequisites: [001 - Enforce budget name uniqueness](001-enforce-budget-name-uniqueness.md),
 which defines the `ConflictError` contract used for the inline error.

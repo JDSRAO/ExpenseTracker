@@ -58,6 +58,7 @@ export type ReportDonutItem = {
   readonly label: string;
   readonly exactText: string;
   readonly ratio: number;
+  readonly percentText?: string;
   readonly color?: string;
 };
 
@@ -251,7 +252,7 @@ export function ReportDonut({
         {positiveItems.map((item) => (
           <View
             key={`legend-${item.key ?? item.label}-${item.exactText}`}
-            accessibilityLabel={`${item.label}: ${item.exactText}`}
+            accessibilityLabel={`${item.label}: ${item.exactText}${item.percentText ? `, ${item.percentText}` : ""}`}
             style={{
               flexDirection: "row",
               justifyContent: "space-between",
@@ -259,9 +260,16 @@ export function ReportDonut({
             }}
           >
             <AppText>{item.label}</AppText>
-            <AppText variant="amount">
-              {item.exactText}
-            </AppText>
+            <View style={{ alignItems: "flex-end" }}>
+              <AppText variant="amount">
+                {item.exactText}
+              </AppText>
+              {item.percentText ? (
+                <AppText variant="caption" color={theme.colors.muted}>
+                  {item.percentText}
+                </AppText>
+              ) : null}
+            </View>
           </View>
         ))}
       </View>

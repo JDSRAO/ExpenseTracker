@@ -7,6 +7,8 @@ import {
   isCurrencyCode,
 } from "@expense/validation";
 import type {
+  AccountActivityView,
+  AccountView,
   ManagedAccountClassification,
   ManagedAccountType,
 } from "./types";
@@ -73,6 +75,71 @@ export function accountTypeLabel(type: UserAccountType): string {
     ACCOUNT_TYPE_OPTIONS.find((option) => option.id === type)?.name ??
     type.toLowerCase().replaceAll("_", " ")
   );
+}
+
+export function accountClassificationLabel(
+  classification: AccountView["classification"],
+): string {
+  switch (classification) {
+    case "ASSET":
+      return "Asset";
+    case "LIABILITY":
+      return "Liability";
+    case "INCOME":
+      return "Income";
+    case "EXPENSE":
+      return "Expense";
+    case "EQUITY":
+      return "Equity";
+  }
+}
+
+export function accountBalanceKindLabel(
+  classification: AccountView["classification"],
+): string {
+  switch (classification) {
+    case "ASSET":
+      return "Owned asset";
+    case "LIABILITY":
+      return "Amount owed";
+    case "INCOME":
+      return "Income category";
+    case "EXPENSE":
+      return "Expense category";
+    case "EQUITY":
+      return "Equity balance";
+  }
+}
+
+export function journalKindLabel(kind: AccountActivityView["kind"]): string {
+  switch (kind) {
+    case "OPENING_BALANCE":
+      return "Opening balance";
+    case "ADJUSTMENT":
+      return "Reconciliation adjustment";
+    case "REVERSAL":
+      return "Reversal";
+    case "CORRECTION":
+      return "Corrected opening balance";
+    case "CARD_REPAYMENT":
+      return "Card repayment";
+    case "CARD_PURCHASE":
+      return "Card purchase";
+    case "CARD_INTEREST":
+      return "Card interest";
+    case "CARD_FEE":
+      return "Card fee";
+    case "TRANSFER_FEE":
+      return "Transfer fee";
+    case "TRANSFER":
+      return "Transfer";
+    case "REFUND":
+      return "Refund";
+    case "INCOME":
+      return "Income";
+    case "EXPENSE":
+      return "Expense";
+  }
 }
 
 export function classificationForAccountType(

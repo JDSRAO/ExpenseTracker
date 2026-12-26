@@ -1,3 +1,4 @@
+import { ConflictError } from "@expense/database";
 import {
   AppText,
   Button,
@@ -7,12 +8,13 @@ import {
   Field,
   Screen,
   useTheme,
+  useToast,
 } from "@expense/ui";
 import { usePreventRemove } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { currencyScale } from "@expense/validation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Alert, Pressable, ScrollView, Text, View } from "react-native";
+import { Alert, ScrollView, View } from "react-native";
 import { formatMoneyInput, parseExactMoney } from "../data/money";
 import type { BudgetView, EntryOption } from "../data/types";
 import { useRepositoryData } from "../hooks/useRepositoryData";
@@ -21,6 +23,8 @@ import { useFinance } from "../state/FinanceProvider";
 
 type Props = NativeStackScreenProps<RootStackParamList, "BudgetEditor">;
 type PeriodType = "MONTHLY" | "WEEKLY" | "YEARLY" | "CUSTOM";
+
+const DUPLICATE_BUDGET_NAME_MESSAGE = "Budget name must be unique";
 
 type BudgetDraft = {
   name: string;
@@ -148,10 +152,14 @@ export function BudgetEditorScreen({
   const [existingId, setExistingId] = useState<string | null>(null);
   const [existingBudget, setExistingBudget] = useState<BudgetView | null>(null);
   const [formError, setFormError] = useState("");
+  const [nameError, setNameError] = useState("");
   const [saving, setSaving] = useState(false);
   const [archiving, setArchiving] = useState(false);
   const [discarded, setDiscarded] = useState(false);
+  const savingRef = useRef(false);
+  const savedRef = useRef(false);
   const initialized = useRef(false);
+  const { showToast } = useToast();
 
   const budgetLoad = useCallback(
     () => repository.budgets(workspaceId),
@@ -193,6 +201,10 @@ export function BudgetEditorScreen({
   };
 
   usePreventRemove(dirty || saving, ({ data: removeData }) => {
+    if (savedRef.current) {
+      navigation.dispatch(removeData.action);
+      return;
+    }
     if (saving) return;
     confirmDiscard(() => {
       setDiscarded(true);
@@ -215,28 +227,8 @@ export function BudgetEditorScreen({
   useLayoutEffect(() => {
     navigation.setOptions({
       title: budgetId ? "Edit budget" : "New budget",
-      headerBackVisible: false,
-      headerLeft: () => (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Cancel budget changes"
-          disabled={saving}
-          onPress={requestClose}
-          style={{ paddingHorizontal: 8, paddingVertical: 10 }}
-        >
-          <Text
-            style={{
-              color: saving ? theme.colors.muted : theme.colors.primary,
-              fontSize: 16,
-              fontWeight: "700",
-            }}
-          >
-            Cancel
-          </Text>
-        </Pressable>
-      ),
     });
-  }, [budgetId, navigation, saving, dirty, theme]);
+  }, [budgetId, navigation]);
 
   const updateDraft = (
     key:
@@ -250,11 +242,14 @@ export function BudgetEditorScreen({
   ): void => {
     setDraft((current) => ({ ...current, [key]: value }));
     setFormError("");
+    if (key === "name") setNameError("");
   };
 
   const saveBudget = async (): Promise<void> => {
+    if (savingRef.current) return;
+    setNameError("");
     if (!draft.name.trim()) {
-      setFormError("Enter a budget name.");
+      setNameError("Enter a budget name.");
       return;
     }
     const today = new Date().toISOString().slice(0, 10);
@@ -284,6 +279,7 @@ export function BudgetEditorScreen({
       return;
     }
 
+    savingRef.current = true;
     setSaving(true);
     setFormError("");
     try {
@@ -309,16 +305,28 @@ export function BudgetEditorScreen({
       } else {
         await repository.createBudget(input);
       }
+      savedRef.current = true;
       setDiscarded(true);
       setInitialDraft(draft);
       refresh();
+      showToast(existingId ? "Budget updated" : "Budget created");
       navigation.goBack();
     } catch (cause) {
-      setFormError(
-        cause instanceof Error
-          ? `${cause.message} You can review the details and retry.`
-          : "The budget could not be saved. Check the details and retry.",
-      );
+      savingRef.current = false;
+      if (
+        cause instanceof ConflictError &&
+        cause.message === DUPLICATE_BUDGET_NAME_MESSAGE
+      ) {
+        setNameError(
+          "This name is already used by another budget. Choose a different name to save.",
+        );
+      } else {
+        setFormError(
+          cause instanceof Error
+            ? `${cause.message} You can review the details and retry.`
+            : "The budget could not be saved. Check the details and retry.",
+        );
+      }
     } finally {
       setSaving(false);
     }
@@ -421,6 +429,7 @@ export function BudgetEditorScreen({
             onChangeText={(value) => updateDraft("name", value)}
             placeholder="For example, Groceries"
             returnKeyType="next"
+            error={nameError}
           />
           {existingId ? (
             <View>

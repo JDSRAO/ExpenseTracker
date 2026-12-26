@@ -1,6 +1,6 @@
 # 001 - Enforce Budget Name Uniqueness
 
-**Status:** pending
+**Status:** done
 
 Back to [plan](../plan.md). Prerequisites: none.
 

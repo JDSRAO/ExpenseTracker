@@ -1,6 +1,6 @@
 # 003 - Restore Account Editor Back Arrow
 
-**Status:** pending
+**Status:** done
 
 Back to [plan](../plan.md). Prerequisites: none.
 

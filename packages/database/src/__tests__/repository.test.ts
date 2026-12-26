@@ -2589,6 +2589,83 @@ describe("SqliteExpenseRepository", () => {
     await data.repository.restoreBackup(backup);
     expect(await data.repository.getBudget(budget.id)).toBeTruthy();
   });
+
+  describe("budget name uniqueness", () => {
+    function budgetRecord(workspaceId: string, n: string, name: string): Budget {
+      return {
+        id: `90000000-0000-4000-8000-0000000001${n}`,
+        workspaceId,
+        name,
+        amount: { amountMinor: 10000, currency: "INR", scale: 2 },
+        periodType: "MONTHLY",
+        startsOn: "2026-01-01",
+        endsOn: "2026-01-31",
+        rollover: false,
+        warningBasisPoints: 8000,
+        active: true,
+        refundPolicy: "ORIGINAL_DATE",
+        createdAt: NOW,
+        updatedAt: NOW,
+        schemaVersion: 13,
+        source: "budget-name-test",
+        sync: {
+          revision: 0,
+          originClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          updatedByClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          changeId: `90000000-0000-4000-8000-0000000002${n}`,
+          status: "local-only",
+          dependsOnChangeIds: [],
+        },
+      };
+    }
+
+    it("rejects a duplicate active budget name on create", async () => {
+      const data = await fixture();
+      await data.repository.createBudget(budgetRecord(data.workspace.id, "01", "Rent"));
+      await expect(
+        data.repository.createBudget(budgetRecord(data.workspace.id, "02", "Rent")),
+      ).rejects.toThrow("Budget name must be unique");
+    });
+
+    it("rejects case and whitespace variants of an active budget name", async () => {
+      const data = await fixture();
+      await data.repository.createBudget(budgetRecord(data.workspace.id, "03", "Groceries"));
+      await expect(
+        data.repository.createBudget(budgetRecord(data.workspace.id, "04", "  gROCERIES ")),
+      ).rejects.toThrow("Budget name must be unique");
+    });
+
+    it("allows reusing the name of an archived budget", async () => {
+      const data = await fixture();
+      const travel = await data.repository.createBudget(budgetRecord(data.workspace.id, "05", "Travel"));
+      await data.repository.archiveBudget(travel.id, "2026-01-15T03:04:05.000Z");
+      await expect(
+        data.repository.createBudget(budgetRecord(data.workspace.id, "06", "Travel")),
+      ).resolves.toMatchObject({ name: "Travel" });
+    });
+
+    it("allows editing a budget to its own name", async () => {
+      const data = await fixture();
+      const created = await data.repository.createBudget(budgetRecord(data.workspace.id, "07", "Utilities"));
+      await expect(
+        data.repository.updateBudget({
+          ...created,
+          name: " utilities ",
+          updatedAt: NOW,
+          sync: { ...created.sync, revision: created.sync.revision + 1, changeId: "90000000-0000-4000-8000-000000000307" },
+        }),
+      ).resolves.toMatchObject({ name: " utilities " });
+    });
+
+    it("rejects editing a budget to another active budget's name", async () => {
+      const data = await fixture();
+      await data.repository.createBudget(budgetRecord(data.workspace.id, "08", "Insurance"));
+      const other = await data.repository.createBudget(budgetRecord(data.workspace.id, "09", "Savings top-up"));
+      await expect(
+        data.repository.updateBudget({ ...other, name: "INSURANCE", updatedAt: NOW }),
+      ).rejects.toThrow("Budget name must be unique");
+    });
+  });
 });
 
 afterEach(() => {

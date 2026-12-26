@@ -1,6 +1,7 @@
 import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ConflictError } from "@expense/database";
 import { BudgetEditorScreen } from "./BudgetEditorScreen";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -10,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   goBack: vi.fn(),
   dispatch: vi.fn(),
   setOptions: vi.fn(),
+  showToast: vi.fn(),
   preventRemove: null as null | {
     preventRemove: boolean;
     onConfirm: (options: { data: { action: unknown } }) => void;
@@ -146,6 +148,7 @@ vi.mock("@expense/ui", async () => {
       ),
     Screen: ({ children }: { children?: React.ReactNode }) =>
       ReactModule.createElement(Native.View, null, children),
+    useToast: () => ({ showToast: mocks.showToast }),
     useTheme: () => ({
       theme: {
         spacing: { sm: 8, md: 12, lg: 20, xl: 24 },
@@ -306,6 +309,72 @@ describe("BudgetEditorScreen", () => {
         .find((input) => input.props.accessibilityLabel === "Budget name")
         ?.props.value,
     ).toBe("Failed rename");
+  });
+});
+
+describe("BudgetEditorScreen save feedback and native back", () => {
+  it("shows an inline duplicate-name error and keeps Save enabled", async () => {
+    mocks.repository.updateBudget.mockRejectedValueOnce(
+      new ConflictError("Budget name must be unique"),
+    );
+    await renderExistingBudget();
+    act(() => findBudgetNameInput()?.props.onChangeText?.("Dining"));
+    await act(async () => {
+      pressByLabel("Save budget changes");
+      await Promise.resolve();
+    });
+
+    expect(
+      renderer!.root
+        .findAll((node) => String(node.type) === "Text")
+        .flatMap((node) => node.children)
+        .some((child) =>
+          String(child).startsWith("This name is already used by another budget"),
+        ),
+    ).toBe(true);
+    expect(findPressable("Save budget changes")?.props.disabled).toBeFalsy();
+    expect(mocks.goBack).not.toHaveBeenCalled();
+    expect(mocks.showToast).not.toHaveBeenCalled();
+  });
+
+  it("ignores a second tap in the same frame so the budget saves once", async () => {
+    mocks.repository.updateBudget.mockReturnValueOnce(new Promise(() => undefined));
+    await renderExistingBudget();
+    act(() => findBudgetNameInput()?.props.onChangeText?.("Saving groceries"));
+    await act(async () => {
+      pressByLabel("Save budget changes");
+      pressByLabel("Save budget changes");
+      await Promise.resolve();
+    });
+
+    expect(mocks.repository.updateBudget).toHaveBeenCalledOnce();
+  });
+
+  it("shows success feedback and goes back after a successful save", async () => {
+    await renderExistingBudget();
+    act(() => findBudgetNameInput()?.props.onChangeText?.("Renamed groceries"));
+    await act(async () => {
+      pressByLabel("Save budget changes");
+      await Promise.resolve();
+    });
+
+    expect(mocks.repository.updateBudget).toHaveBeenCalledOnce();
+    expect(mocks.showToast).toHaveBeenCalledWith("Budget updated");
+    expect(mocks.goBack).toHaveBeenCalledOnce();
+  });
+
+  it("runs the discard guard on native back when the form is dirty", async () => {
+    await renderExistingBudget();
+    act(() => findBudgetNameInput()?.props.onChangeText?.("Renamed groceries"));
+    expect(mocks.preventRemove?.preventRemove).toBe(true);
+
+    const action = { type: "GO_BACK" };
+    act(() => mocks.preventRemove?.onConfirm({ data: { action } }));
+
+    expect(mocks.alert).toHaveBeenCalledOnce();
+    expect(mocks.dispatch).not.toHaveBeenCalled();
+    act(() => alertButtons().find((button) => button.text === "Discard changes")?.onPress?.());
+    expect(mocks.dispatch).toHaveBeenCalledWith(action);
   });
 });
 

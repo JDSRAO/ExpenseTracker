@@ -135,7 +135,7 @@ export function WorkspaceSettingsScreen(): React.JSX.Element {
           rowGap: theme.spacing.md,
         }}
       >
-        <WorkspaceHeader title="Workspace settings" />
+        <WorkspaceHeader />
 
         <View style={{ gap: theme.spacing.xs }}>
           <AppText variant="heading" accessibilityRole="header">

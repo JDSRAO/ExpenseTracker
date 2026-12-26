@@ -44,7 +44,7 @@ export function AboutScreen(): React.JSX.Element {
           paddingBottom: theme.spacing.xl,
         }}
       >
-        <WorkspaceHeader title="About" />
+        <WorkspaceHeader />
         <LedgerGroup title="App version">
           <AppText>Marketing version: {metadata.marketingVersion}</AppText>
           <AppText>Build number: {metadata.buildNumber}</AppText>

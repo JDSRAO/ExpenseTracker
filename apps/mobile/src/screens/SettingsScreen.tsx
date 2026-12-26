@@ -524,7 +524,7 @@ export function SettingsScreen(): React.JSX.Element {
           rowGap: wideLayout ? theme.spacing.md : undefined,
         }}
       >
-        <WorkspaceHeader title="Settings" />
+        <WorkspaceHeader />
         <LedgerGroup
           title="Preferences"
           style={

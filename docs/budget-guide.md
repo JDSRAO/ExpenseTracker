@@ -3,6 +3,12 @@
 Budgets are workspace-currency planning records. A budget may cover the whole workspace or one
 active expense category.
 
+## Names
+
+Budget names must be unique among active budgets in a workspace. Comparison ignores letter case and
+surrounding spaces, so "Groceries" and " groceries " conflict. Archived budgets do not block a name.
+Editing a budget to keep its own name is allowed.
+
 ## Periods
 
 - Monthly budgets use calendar month boundaries.

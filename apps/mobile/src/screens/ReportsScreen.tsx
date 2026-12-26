@@ -732,6 +732,14 @@ const MORE_REPORT_OPTIONS: readonly { kind: ReportKind; label: string }[] = [
 
 const REPORT_OPTIONS = [...QUICK_REPORT_OPTIONS, ...MORE_REPORT_OPTIONS];
 
+/**
+ * Display-only: the share is computed by reporting (`chartRatioBasisPoints`); this only
+ * formats the reporting-provided basis points as a one-decimal percentage.
+ */
+function formatCompositionPercent(basisPoints: number): string {
+  return `${(basisPoints / 100).toFixed(1)}%`;
+}
+
 function statusText(status: ExecutableReportRow["status"]): string {
   if (status === "EXCEEDED") return "Exceeded";
   if (status === "WARNING") return "Warning";
@@ -857,10 +865,12 @@ function selectedReportPresentation(report: ReportView): {
               key: row.key,
               label: row.label,
               exactText: formatMoney(amount.amountMinor, amount.currency, amount.scale),
+              percentText: formatCompositionPercent(row.chartRatioBasisPoints),
               ratio: row.chartRatioBasisPoints / 10_000,
             };
           })}
         />
+
       ),
     };
   }

@@ -1,6 +1,6 @@
 # 008 - Category Spending Pie Chart
 
-**Status:** pending
+**Status:** done
 
 Back to [plan](../plan.md). Prerequisites: none.
 

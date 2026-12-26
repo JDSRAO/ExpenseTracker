@@ -6,7 +6,7 @@ function appSource(): string {
 }
 
 function screenSource(
-  fileName: "DashboardScreen.tsx" | "ReportsScreen.tsx" | "TransactionsScreen.tsx",
+  fileName: "ReportsScreen.tsx" | "TransactionsScreen.tsx",
 ): string {
   return readFileSync(new URL(`./screens/${fileName}`, import.meta.url), "utf8");
 }
@@ -22,11 +22,11 @@ describe("layout and navigation invariants", () => {
   it("keeps exactly the five primary bottom tabs registered", () => {
     const source = appSource();
     const tabNames = [
-      "Dashboard",
+      "Reports",
       "Transactions",
       "Budgets",
       "Accounts",
-      "Reports",
+      "Workspace",
     ];
 
     for (const name of tabNames) {
@@ -218,7 +218,7 @@ describe("layout and navigation invariants", () => {
   });
 
   it("does not introduce financial calculations into Overview or Reports UI", () => {
-    for (const fileName of ["DashboardScreen.tsx", "ReportsScreen.tsx"] as const) {
+    for (const fileName of ["ReportsScreen.tsx"] as const) {
       const source = screenSource(fileName);
       expect(source).not.toMatch(/\b(?:parseFloat|parseInt)\s*\(/);
       expect(source).not.toMatch(/\b(?:amountMinor|netMinor)\b\s*\+/);
@@ -240,6 +240,23 @@ describe("layout and navigation invariants", () => {
     expect(row).toMatch(/flexWrap:\s*"wrap"/);
     expect(row).toMatch(/transaction\.category/);
     expect(row).toMatch(/accountLabel/);
+  });
+
+  it("aligns the Transactions top offset and bottom tab clearance with Reports", () => {
+    const transactions = screenSource("TransactionsScreen.tsx");
+    const reports = screenSource("ReportsScreen.tsx");
+
+    expect(reports).toMatch(/<Screen padded=\{false\}>/);
+    expect(transactions).toMatch(/<Screen padded=\{false\}>/);
+    expect(transactions).not.toMatch(/<Screen>/);
+    expect(transactions).toMatch(/useBottomTabBarHeight\(\)/);
+    expect(transactions).toMatch(
+      /paddingHorizontal:\s*theme\.spacing\.lg,\s*paddingTop:\s*theme\.spacing\.lg/,
+    );
+    expect(transactions).toMatch(
+      /contentContainerStyle=\{\{\s*paddingBottom:\s*Math\.max\(112,\s*tabBarHeight \+ 48\),?\s*\}\}/,
+    );
+    expect(reports).toMatch(/paddingBottom:\s*Math\.max\(112,\s*tabBarHeight \+ 48\)/);
   });
 
   it("records the Android/iOS device verification gap without claiming evidence", () => {

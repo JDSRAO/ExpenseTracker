@@ -18,6 +18,7 @@ empty flag.
 | Net worth | assets minus liabilities |
 | Currency exposure | unconverted asset/liability balances grouped by currency |
 | Account activity | ordered selected-account postings with ledger-derived activity amounts |
+| Source-account expenses | expense outflows per source account in the reporting currency; income and transfers excluded. Shown on the Accounts screen for the current month |
 | Income | posted income-category credits in the selected period |
 | Monthly comparison | ledger-derived income and expense movement grouped by local month |
 | Yearly comparison | ledger-derived income and expense movement grouped by local year |
@@ -49,6 +50,9 @@ Presentation invariants are intentionally non-calculating:
 - Category composition ratios and budget utilization are reporting-owned basis-point values; their
   exact legend values remain reporting-currency minor-unit results. A capped budget bar never
   changes the exact actual, allocated, or remaining amounts.
+- The Accounts spending chart (source-account expenses) shows only accounts with a positive amount,
+  largest first. Zero and negative rows, such as a full refund, are omitted from the chart and
+  legend; the rows remain in the report envelope.
 - Reporting owns category composition, account sections, and budget bars; the SQLite repository
   hands those presentation contracts to the mobile report view without recalculating them.
 - Chart accessibility summaries include the chart title, currency, effective filters, exact values,
@@ -59,6 +63,10 @@ Presentation invariants are intentionally non-calculating:
   unavailable, and error states remain text-only and do not render invented zero values.
 - Category composition is rendered only when at least two positive category rows exist. Negative
   and zero values are excluded from slices, and exact report values remain visible.
+- The Category spending chart is a donut rendered at the top of the section. Each legend row shows
+  the reporting-owned exact amount and the reporting-owned basis-point percentage formatted to one
+  decimal place; the percentage is display formatting only, and rounded percentages may not sum to
+  exactly 100.0%.
 
 The Reports screen leads with quick categories for cash flow, category spending, budget vs. actual,
 account balances, and card outstanding. It also keeps less common report kinds in a More reports

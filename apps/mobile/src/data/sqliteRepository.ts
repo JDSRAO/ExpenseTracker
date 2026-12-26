@@ -70,6 +70,7 @@ import {
   generateExpenseReport,
   generateBudgetActualReport,
   generateReport,
+  generateSourceAccountExpenseReport,
   generateMonthlyComparison,
   generateNetWorthReport,
   type ExecutableReportEnvelope,
@@ -120,6 +121,7 @@ import type {
   PostRefundInput,
   ReportView,
   ReportRequest,
+  SourceAccountExpenseReport,
   RefundDestinationView,
   RefundPolicy,
   ReconciliationAdjustmentInput,
@@ -3464,6 +3466,21 @@ export class SqliteFinanceRepository implements FinanceRepository {
         ...(report.presentation ? { presentation: report.presentation } : {}),
       };
     });
+  }
+
+  async sourceAccountExpenses(
+    workspaceId: string,
+    dateRange: ReportParameters["dateRange"],
+  ): Promise<SourceAccountExpenseReport> {
+    const { workspace, input } = await this.reportInput(workspaceId);
+    const parameters = reportParameters(workspace, "EXPENSES", dateRange);
+    const report = generateSourceAccountExpenseReport(parameters, input);
+    return {
+      parameters,
+      generatedAt: report.generatedAt,
+      empty: report.empty,
+      rows: report.rows,
+    };
   }
 
   async createCsvImportProfile(profile: CsvImportProfile): Promise<CsvImportProfile> {

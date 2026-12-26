@@ -298,8 +298,7 @@ export function RecurringTransactionsScreen({ route }: Props): React.JSX.Element
   return (
     <Screen padded={false}>
       <ScrollView contentContainerStyle={{ padding: theme.spacing.lg, gap: theme.spacing.md }}>
-        <WorkspaceHeader title="Recurring transactions" />
-        <AppText variant="title">Recurring transactions</AppText>
+        <WorkspaceHeader />
         {formError ? <AppText color={theme.colors.danger} accessibilityRole="alert">{formError}</AppText> : null}
         {successMessage ? <AppText color={theme.colors.primary} accessibilityRole="alert">{successMessage}</AppText> : null}
 

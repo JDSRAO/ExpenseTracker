@@ -13,85 +13,22 @@ import type { CompositeNavigationProp } from "@react-navigation/native";
 import { useBottomTabBarHeight, type BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useCallback, useState } from "react";
-import { ActivityIndicator, ScrollView, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { AccountActionsSheet } from "../components/AccountActionsSheet";
+import { AccountSpendingChart } from "../components/AccountSpendingChart";
 import { WorkspaceHeader } from "../components/WorkspaceHeader";
 import {
   ACCOUNT_TYPE_OPTIONS,
+  accountClassificationLabel,
   accountTypeLabel,
 } from "../data/accounts";
-import type {
-  AccountActivityView,
-  AccountView,
-} from "../data/types";
+import { resolveMobilePeriod } from "../data/period";
+import type { AccountView } from "../data/types";
 import type { RootStackParamList, TabsParamList } from "../navigation/types";
 import { useRepositoryData } from "../hooks/useRepositoryData";
 import { useFinance } from "../state/FinanceProvider";
-
-function accountClassificationLabel(
-  classification: AccountView["classification"],
-): string {
-  switch (classification) {
-    case "ASSET":
-      return "Asset";
-    case "LIABILITY":
-      return "Liability";
-    case "INCOME":
-      return "Income";
-    case "EXPENSE":
-      return "Expense";
-    case "EQUITY":
-      return "Equity";
-  }
-}
-
-function accountBalanceKindLabel(
-  classification: AccountView["classification"],
-): string {
-  switch (classification) {
-    case "ASSET":
-      return "Owned asset";
-    case "LIABILITY":
-      return "Amount owed";
-    case "INCOME":
-      return "Income category";
-    case "EXPENSE":
-      return "Expense category";
-    case "EQUITY":
-      return "Equity balance";
-  }
-}
-
-function journalKindLabel(kind: AccountActivityView["kind"]): string {
-  switch (kind) {
-    case "OPENING_BALANCE":
-      return "Opening balance";
-    case "ADJUSTMENT":
-      return "Reconciliation adjustment";
-    case "REVERSAL":
-      return "Reversal";
-    case "CORRECTION":
-      return "Corrected opening balance";
-    case "CARD_REPAYMENT":
-      return "Card repayment";
-    case "CARD_PURCHASE":
-      return "Card purchase";
-    case "CARD_INTEREST":
-      return "Card interest";
-    case "CARD_FEE":
-      return "Card fee";
-    case "TRANSFER_FEE":
-      return "Transfer fee";
-    case "TRANSFER":
-      return "Transfer";
-    case "REFUND":
-      return "Refund";
-    case "INCOME":
-      return "Income";
-    case "EXPENSE":
-      return "Expense";
-  }
-}
 
 function isManageableAccount(account: AccountView): boolean {
   return (
@@ -114,39 +51,31 @@ export function AccountsScreen(): React.JSX.Element {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const tabBarHeight = useBottomTabBarHeight();
-  const [selected, setSelected] = useState<string | null>(null);
-  const [activityAccountId, setActivityAccountId] = useState<string | null>(null);
-  const [activity, setActivity] = useState<readonly AccountActivityView[]>([]);
-  const [activityLoading, setActivityLoading] = useState(false);
-  const [activityError, setActivityError] = useState("");
+  const [actionAccount, setActionAccount] = useState<AccountView | null>(null);
+  const [actionSheetOpen, setActionSheetOpen] = useState(false);
 
   const load = useCallback(
     () => repository.accounts(workspaceId),
     [repository, workspaceId],
   );
   const { data, loading, error, recovery, retry } = useRepositoryData(load, refreshToken);
+  // Spending uses the current month, matching the Reports screen default period.
+  const loadSpending = useCallback(
+    () => repository.sourceAccountExpenses(
+      workspaceId,
+      resolveMobilePeriod({ kind: "CURRENT_MONTH" }),
+    ),
+    [repository, workspaceId],
+  );
+  const spending = useRepositoryData(loadSpending, refreshToken);
 
-  const toggleActivity = async (account: AccountView): Promise<void> => {
-    if (activityAccountId === account.id) {
-      setActivityAccountId(null);
-      return;
-    }
-    setActivityAccountId(account.id);
-    setActivity([]);
-    setActivityError("");
-    setActivityLoading(true);
-    try {
-      const rows = await repository.accountActivity(account.id);
-      setActivity(rows);
-    } catch (cause) {
-      setActivityError(
-        cause instanceof Error
-          ? cause.message
-          : "Account history could not be loaded.",
-      );
-    } finally {
-      setActivityLoading(false);
-    }
+  const openActions = (account: AccountView): void => {
+    setActionAccount(account);
+    setActionSheetOpen(true);
+  };
+
+  const closeActions = (): void => {
+    setActionSheetOpen(false);
   };
 
   return (
@@ -164,6 +93,22 @@ export function AccountsScreen(): React.JSX.Element {
           Balances are derived from posted ledger activity. Creating, editing,
           or archiving an account never changes posted history.
         </AppText>
+
+        <LedgerGroup
+          title="Spending this month"
+          description="Expense postings by source account for the current month."
+        >
+          {spending.loading ? (
+            <ActivityIndicator
+              accessibilityLabel="Loading spending by account"
+              style={{ margin: 24 }}
+            />
+          ) : spending.error ? (
+            <AppText variant="caption">Spending by account is unavailable right now.</AppText>
+          ) : spending.data ? (
+            <AccountSpendingChart rows={spending.data.rows} />
+          ) : null}
+        </LedgerGroup>
 
         {error ? (
           <EmptyState
@@ -210,7 +155,22 @@ export function AccountsScreen(): React.JSX.Element {
             title={account.name}
             description={`${accountTypeLabel(account.type)} · ${accountClassificationLabel(account.classification)} · ${account.currency}`}
             action={
-              <AppText>{account.balanceLabel}</AppText>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: theme.spacing.xs }}>
+                <AppText>{account.balanceLabel}</AppText>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Account actions"
+                  accessibilityHint={`Opens actions for ${account.name}`}
+                  onPress={() => openActions(account)}
+                  style={styles.actionsButton}
+                >
+                  <MaterialCommunityIcons
+                    name="dots-vertical"
+                    size={24}
+                    color={theme.colors.text}
+                  />
+                </Pressable>
+              </View>
             }
           >
             {account.availableCreditLabel ? (
@@ -226,119 +186,46 @@ export function AccountsScreen(): React.JSX.Element {
                 </View>
               </LedgerRow>
             ) : null}
-            <LedgerRow
-              onPress={() => setSelected(selected === account.id ? null : account.id)}
-              accessibilityLabel={
-                selected === account.id
-                  ? "Hide activity summary"
-                  : "View account summary"
-              }
-            >
-              <AppText>
-                {selected === account.id ? "Hide activity summary" : "View account summary"}
-              </AppText>
-            </LedgerRow>
-            {selected === account.id ? (
-              <View>
-                <LedgerRow>
-                  <AppText>
-                  {accountBalanceKindLabel(account.classification)}
-                  : {account.balanceLabel}
-                  </AppText>
-                  <AppText variant="caption">
-                  Activity is derived from immutable journal postings for this
-                  account.
-                  </AppText>
-                  <AppText variant="caption">
-                  Historical corrections remain traceable; posted balances are
-                  never directly editable.
-                  </AppText>
-                </LedgerRow>
-                <LedgerRow
-                  onPress={() => void toggleActivity(account)}
-                  accessibilityLabel={
-                    activityAccountId === account.id
-                      ? "Hide account history"
-                      : "View account history"
-                  }
-                >
-                  <AppText>
-                    {activityAccountId === account.id
-                      ? "Hide account history"
-                      : "View account history"}
-                  </AppText>
-                </LedgerRow>
-                {activityAccountId === account.id ? (
-                  <View style={{ gap: theme.spacing.sm }}>
-                    {activityLoading ? (
-                      <ActivityIndicator accessibilityLabel="Loading account history" />
-                    ) : null}
-                    {activityError ? (
-                      <AppText accessibilityRole="alert" color={theme.colors.danger}>
-                        {activityError}
-                      </AppText>
-                    ) : null}
-                    {!activityLoading && !activityError && activity.length === 0 ? (
-                      <AppText variant="caption">
-                        No posted account activity yet.
-                      </AppText>
-                    ) : null}
-                    {activity.map((item) => (
-                      <LedgerRow key={item.entryId}>
-                        <AppText>
-                          {journalKindLabel(item.kind)} · {item.amountLabel}
-                        </AppText>
-                        <AppText variant="caption">
-                          {item.financialDate}
-                          {item.memo ? ` · ${item.memo}` : ""}
-                        </AppText>
-                        {item.relationLabel ? (
-                          <AppText variant="caption">
-                            {item.relationLabel}
-                          </AppText>
-                        ) : null}
-                      </LedgerRow>
-                    ))}
-                  </View>
-                ) : null}
-              </View>
+            {isManageableAccount(account) &&
+            account.type === "CREDIT_CARD" &&
+            account.classification === "LIABILITY" ? (
+              <LedgerRow
+                onPress={() =>
+                  navigation.navigate("CreditCardStatements", {
+                    accountId: account.id,
+                  })
+                }
+                accessibilityLabel={`View statements and reminders for ${account.name}`}
+              >
+                <AppText>View statements and reminders</AppText>
+              </LedgerRow>
             ) : null}
-            {isManageableAccount(account) ? (
-              <View>
-                <LedgerRow
-                  onPress={() =>
-                    navigation.navigate("Reconciliation", {
-                      accountId: account.id,
-                    })
-                  }
-                  accessibilityLabel={`Reconcile ${account.name}`}
-                >
-                  <AppText>Reconcile account</AppText>
-                </LedgerRow>
-                {account.type === "CREDIT_CARD" &&
-                account.classification === "LIABILITY" ? (
-                  <LedgerRow
-                    onPress={() =>
-                      navigation.navigate("CreditCardStatements", {
-                        accountId: account.id,
-                      })
-                    }
-                    accessibilityLabel={`View statements and reminders for ${account.name}`}
-                  >
-                    <AppText>View statements and reminders</AppText>
-                  </LedgerRow>
-                ) : null}
-              </View>
-            ) : (
+            {!isManageableAccount(account) ? (
               <LedgerRow separator={false}>
                 <AppText>{accountClassificationLabel(account.classification)}</AppText>
                 <AppText variant="caption">
                   This account type is not directly editable or archivable here.
                 </AppText>
               </LedgerRow>
-            )}
+            ) : null}
           </LedgerGroup>
         ))}
+        <AccountActionsSheet
+          visible={actionSheetOpen}
+          accountName={actionAccount?.name ?? ""}
+          showReconcile={actionAccount !== null && isManageableAccount(actionAccount)}
+          onClose={closeActions}
+          onViewSummary={() => {
+            if (actionAccount) {
+              navigation.navigate("AccountSummary", { accountId: actionAccount.id });
+            }
+          }}
+          onReconcile={() => {
+            if (actionAccount) {
+              navigation.navigate("Reconciliation", { accountId: actionAccount.id });
+            }
+          }}
+        />
       </ScrollView>
       <FloatingActionButton
         onPress={() => navigation.navigate("FastEntry")}
@@ -350,3 +237,12 @@ export function AccountsScreen(): React.JSX.Element {
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  actionsButton: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+});

@@ -1,6 +1,6 @@
 # 009 - Verify and Archive Plan
 
-**Status:** pending
+**Status:** done
 
 Back to [plan](../plan.md). Prerequisites: [001](001-enforce-budget-name-uniqueness.md),
 [002](002-budget-editor-feedback-and-back.md), [003](003-restore-account-editor-back.md),

@@ -1,4 +1,4 @@
-import { ThemeProvider, useTheme } from "@expense/ui";
+import { ThemeProvider, ToastProvider, useTheme } from "@expense/ui";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import {
   DarkTheme,
@@ -26,6 +26,7 @@ import { TransactionDetailScreen } from "./screens/TransactionDetailScreen";
 import { TransactionsScreen } from "./screens/TransactionsScreen";
 import { GuidedCsvImportScreen } from "./screens/GuidedCsvImportScreen";
 import { ReconciliationScreen } from "./screens/ReconciliationScreen";
+import { AccountSummaryScreen } from "./screens/AccountSummary";
 import { CreditCardStatementsScreen } from "./screens/CreditCardStatementsScreen";
 import { GoalsScreen } from "./screens/GoalsScreen";
 import { RecurringTransactionsScreen } from "./screens/RecurringTransactionsScreen";
@@ -372,6 +373,11 @@ export function AppNavigation(): React.JSX.Element {
           options={{ title: "Account reconciliation" }}
         />
         <Stack.Screen
+          name="AccountSummary"
+          component={AccountSummaryScreen}
+          options={{ title: "Account summary" }}
+        />
+        <Stack.Screen
           name="CreditCardStatements"
           component={CreditCardStatementsScreen}
           options={{ title: "Card statements and reminders" }}
@@ -413,7 +419,9 @@ function AppContent(): React.JSX.Element {
   return (
     <ThemeProvider>
       <FinanceProvider>
-        <AppNavigation />
+        <ToastProvider>
+          <AppNavigation />
+        </ToastProvider>
       </FinanceProvider>
     </ThemeProvider>
   );

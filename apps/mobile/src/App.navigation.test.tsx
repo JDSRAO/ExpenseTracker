@@ -55,6 +55,7 @@ vi.mock("react-native-safe-area-context", () => ({
 vi.mock("@expense/ui", () => {
   return {
     ThemeProvider: ({ children }: { children?: React.ReactNode }) => children,
+    ToastProvider: ({ children }: { children?: React.ReactNode }) => children,
     useTheme: () => ({
       theme: {
         dark: false,
@@ -235,6 +236,7 @@ vi.mock("./screens/TransactionDetailScreen", mockScreenModule("TransactionDetail
 vi.mock("./screens/TransactionsScreen", mockScreenModule("TransactionsScreen"));
 vi.mock("./screens/GuidedCsvImportScreen", mockScreenModule("GuidedCsvImportScreen"));
 vi.mock("./screens/ReconciliationScreen", mockScreenModule("ReconciliationScreen"));
+vi.mock("./screens/AccountSummary", mockScreenModule("AccountSummaryScreen"));
 vi.mock("./screens/CreditCardStatementsScreen", mockScreenModule("CreditCardStatementsScreen"));
 vi.mock("./screens/GoalsScreen", mockScreenModule("GoalsScreen"));
 vi.mock("./screens/RecurringTransactionsScreen", mockScreenModule("RecurringTransactionsScreen"));

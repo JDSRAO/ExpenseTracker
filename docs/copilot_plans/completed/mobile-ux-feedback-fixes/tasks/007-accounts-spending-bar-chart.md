@@ -1,6 +1,6 @@
 # 007 - Accounts Spending Bar Chart
 
-**Status:** pending
+**Status:** done
 
 Back to [plan](../plan.md). Prerequisites: none for the data step. The UI step waits for
 [006](006-account-actions-menu.md), because both edit `AccountsScreen.tsx`.

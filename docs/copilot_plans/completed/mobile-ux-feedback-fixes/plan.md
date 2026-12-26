@@ -1,6 +1,6 @@
 # Mobile UX Feedback Fixes
 
-**Status:** planned
+**Status:** completed
 
 Status lifecycle: `planned` → `in_progress` (first task started) → `completed` (task 009 audit
 passed and folder archived). Task statuses: `pending` → `in_progress` → `done`, or `blocked` with a

@@ -180,10 +180,38 @@ const account = {
 
 let renderer: TestRenderer.ReactTestRenderer | undefined;
 
+const GO_BACK_ACTION = { type: "GO_BACK" } as const;
+
+// Models the removal pipeline: a removal goes through the last-rendered
+// usePreventRemove guard, as react-navigation's beforeRemove listener does.
+// A dispatch issued from inside the guard callback is let through, matching
+// the screen's "leaving" path.
+let insideGuard = false;
+function leave(action: unknown): void {
+  const guard = mocks.preventRemove;
+  if (guard?.preventRemove && !insideGuard) {
+    insideGuard = true;
+    try {
+      guard.onConfirm({ data: { action } });
+    } finally {
+      insideGuard = false;
+    }
+    return;
+  }
+  mocks.goBack(action);
+}
+
+function pressNativeBack(): void {
+  leave(GO_BACK_ACTION);
+}
+
 function navigation() {
   return {
-    goBack: mocks.goBack,
-    dispatch: mocks.dispatch,
+    goBack: () => leave(GO_BACK_ACTION),
+    dispatch: (action: unknown) => {
+      mocks.dispatch(action);
+      leave(action);
+    },
     setOptions: mocks.setOptions,
   } as never;
 }
@@ -258,6 +286,72 @@ async function renderAndSettle(): Promise<void> {
     await Promise.resolve();
   });
 }
+
+describe("AccountEditorScreen leaving the screen", () => {
+  function discardButton(): (() => void) | undefined {
+    const buttons = mocks.alert.mock.calls[0]?.[2] as
+      | readonly { text?: string; onPress?: () => void }[]
+      | undefined;
+    return buttons?.find((button) => button.text === "Discard changes")?.onPress;
+  }
+
+  it("keeps the native back control visible", async () => {
+    await renderAndSettle();
+    const lastOptions = mocks.setOptions.mock.calls.at(-1)?.[0] as
+      | Record<string, unknown>
+      | undefined;
+
+    expect(lastOptions).toBeDefined();
+    expect(lastOptions).not.toHaveProperty("headerBackVisible", false);
+    expect(lastOptions).not.toHaveProperty("headerLeft");
+  });
+
+  it("asks before discarding when native back is used with unsaved changes", async () => {
+    await renderAndSettle();
+    act(() => findInput("Account name")?.props.onChangeText?.("Renamed draft"));
+
+    act(() => pressNativeBack());
+    expect(mocks.alert).toHaveBeenCalledOnce();
+    expect(mocks.alert.mock.calls[0]?.[0]).toBe("Discard unsaved changes?");
+    expect(mocks.goBack).not.toHaveBeenCalled();
+
+    act(() => discardButton()?.());
+    expect(mocks.goBack).toHaveBeenCalledOnce();
+    expect(mocks.repository.updateAccount).not.toHaveBeenCalled();
+  });
+
+  it("does not guard native back when the draft is clean", async () => {
+    await renderAndSettle();
+
+    act(() => pressNativeBack());
+    expect(mocks.alert).not.toHaveBeenCalled();
+    expect(mocks.goBack).toHaveBeenCalledOnce();
+  });
+
+  it("Cancel exits immediately when the draft is clean", async () => {
+    await renderAndSettle();
+
+    act(() => pressByLabel("Cancel"));
+    expect(mocks.alert).not.toHaveBeenCalled();
+    expect(mocks.goBack).toHaveBeenCalledOnce();
+    expect(mocks.repository.updateAccount).not.toHaveBeenCalled();
+  });
+
+  it("exits without the discard prompt after a successful save", async () => {
+    await renderAndSettle();
+    act(() => findInput("Account name")?.props.onChangeText?.("Renamed draft"));
+
+    await act(async () => {
+      pressByLabel("Save account changes");
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(mocks.repository.updateAccount).toHaveBeenCalledOnce();
+    expect(mocks.alert).not.toHaveBeenCalled();
+    expect(mocks.goBack).toHaveBeenCalledOnce();
+  });
+});
 
 describe("AccountEditorScreen opening balance", () => {
   it("disables posting and explains when there is no single opening-equity account", async () => {

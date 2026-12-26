@@ -11,7 +11,8 @@ manual account statement comparisons and their matched-entry reviews.
 
 ## Review a statement
 
-1. Open **Accounts**, choose **Reconcile account**, and enter the statement date
+1. Open **Accounts**, tap the **Account actions** button (•••) on the account row,
+   choose **Reconcile account**, and enter the statement date
    and signed balance in the account's currency.
 2. Review the statement and ledger balances. The ledger balance is derived from
    immutable journal postings through the selected date.

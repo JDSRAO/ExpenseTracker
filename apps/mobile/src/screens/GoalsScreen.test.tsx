@@ -205,6 +205,26 @@ function goalsView() {
   };
 }
 
+function renderedText(instance: TestRenderer.ReactTestRenderer): string[] {
+  return instance.root
+    .findAll((node) => typeof node.type === "string")
+    .flatMap((node) => node.children)
+    .filter((child): child is string => typeof child === "string");
+}
+
+describe("GoalsScreen header", () => {
+  it("renders no in-body title; the native header is the only title", async () => {
+    let instance: TestRenderer.ReactTestRenderer | undefined;
+    mocks.repository.goals.mockResolvedValue(goalsView());
+    await act(async () => {
+      instance = TestRenderer.create(<GoalsScreen />);
+    });
+    const texts = renderedText(instance!);
+    act(() => instance?.unmount());
+    expect(texts).not.toContain("Savings and debt goals");
+  });
+});
+
 describe("GoalsScreen", () => {
   beforeEach(() => {
     mocks.repository.goals.mockReset();

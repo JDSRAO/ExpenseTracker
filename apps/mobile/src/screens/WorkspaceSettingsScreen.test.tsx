@@ -124,6 +124,24 @@ vi.mock("../state/FinanceProvider", () => ({
 
 let renderer: TestRenderer.ReactTestRenderer | undefined;
 
+function headerTextChildren(instance: TestRenderer.ReactTestRenderer): string[] {
+  return instance.root
+    .findAll((node) => typeof node.type === "string")
+    .flatMap((node) => node.children)
+    .filter((child): child is string => typeof child === "string");
+}
+
+describe("WorkspaceSettingsScreen header", () => {
+  it("renders no in-body title; the native header is the only title", async () => {
+    mocks.repository.accounts.mockResolvedValue([]);
+    mocks.repository.budgets.mockResolvedValue([]);
+    await act(async () => {
+      renderer = TestRenderer.create(<WorkspaceSettingsScreen />);
+    });
+    expect(headerTextChildren(renderer!)).not.toContain("Workspace settings");
+  });
+});
+
 type Node = TestRenderer.ReactTestInstance;
 
 function renderedText(root: TestRenderer.ReactTestRenderer): string {

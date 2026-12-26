@@ -1,6 +1,6 @@
 # 005 - Align Transactions Offset
 
-**Status:** pending
+**Status:** done
 
 Back to [plan](../plan.md). Prerequisites: none.
 

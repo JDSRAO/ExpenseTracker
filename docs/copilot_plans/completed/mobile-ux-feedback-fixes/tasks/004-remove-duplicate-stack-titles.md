@@ -1,6 +1,6 @@
 # 004 - Remove Duplicate Stack Titles
 
-**Status:** pending
+**Status:** done
 
 Back to [plan](../plan.md). Prerequisites: none.
 
