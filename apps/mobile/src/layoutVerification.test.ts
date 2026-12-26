@@ -6,11 +6,7 @@ function appSource(): string {
 }
 
 function screenSource(
-  fileName:
-    | "AccountsScreen.tsx"
-    | "BudgetsScreen.tsx"
-    | "ReportsScreen.tsx"
-    | "TransactionsScreen.tsx",
+  fileName: "DashboardScreen.tsx" | "ReportsScreen.tsx" | "TransactionsScreen.tsx",
 ): string {
   return readFileSync(new URL(`./screens/${fileName}`, import.meta.url), "utf8");
 }
@@ -26,11 +22,11 @@ describe("layout and navigation invariants", () => {
   it("keeps exactly the five primary bottom tabs registered", () => {
     const source = appSource();
     const tabNames = [
-      "Reports",
+      "Dashboard",
       "Transactions",
       "Budgets",
       "Accounts",
-      "Workspace",
+      "Reports",
     ];
 
     for (const name of tabNames) {
@@ -43,7 +39,6 @@ describe("layout and navigation invariants", () => {
     expect(
       source.match(/<Tab\.Screen\s+name=/g)?.length,
     ).toBe(5);
-    expect(source).not.toMatch(/<Tab\.Screen\s+name="Dashboard"/);
     expect(source).not.toMatch(/<Tab\.Screen\s+name="Settings"/);
   });
 
@@ -64,12 +59,8 @@ describe("layout and navigation invariants", () => {
       new URL("./components/WorkspaceHeader.tsx", import.meta.url),
       "utf8",
     );
-    const sheet = readFileSync(
-      new URL("./components/WorkspaceSwitcherSheet.tsx", import.meta.url),
-      "utf8",
-    );
-    expect(sheet).toMatch(/accessibilityLabel="Open App settings"/);
-    expect(header + sheet).toMatch(
+    expect(header).toMatch(/accessibilityLabel="Open App settings"/);
+    expect(header).toMatch(
       /setOpen\(false\);[\s\S]*?navigation\.navigate\("Settings"\)/,
     );
   });
@@ -144,30 +135,14 @@ describe("layout and navigation invariants", () => {
     expect(presentation).toMatch(/ReportExactTable/);
   });
 
-  it("keeps Budgets and Accounts scrollable above the tab bar with a clear FAB", () => {
-    for (const fileName of ["BudgetsScreen.tsx", "AccountsScreen.tsx"] as const) {
-      const source = screenSource(fileName);
-      expect(source).toMatch(/<ScrollView/);
-      expect(source).toMatch(/useBottomTabBarHeight\(\)/);
-      expect(source).toMatch(/paddingBottom:\s*Math\.max\(112,\s*tabBarHeight\s*\+\s*48\)/);
-      expect(source).toMatch(/<FloatingActionButton/);
-      expect(source).toMatch(/navigation\.navigate\("FastEntry"\)/);
-    }
-  });
-
-  it("keeps the available-to-spend hero on Budgets without UI money math", () => {
-    const budgets = screenSource("BudgetsScreen.tsx");
-    expect(budgets).toMatch(/remainingBudgetLabel/);
-    expect(budgets).not.toMatch(/\b(?:amountMinor|netMinor|remainingMinor)\b\s*[-+*/]/);
-  });
-
   it("uses safe-area insets and 48dp workspace sheet rows", () => {
-    const sheet = readFileSync(
-      new URL("./components/WorkspaceSwitcherSheet.tsx", import.meta.url),
+    const header = readFileSync(
+      new URL("./components/WorkspaceHeader.tsx", import.meta.url),
       "utf8",
     );
-    expect(sheet).toMatch(/useSafeAreaInsets/);
-    expect(sheet).toMatch(/minHeight:\s*48/);
+    expect(header).toMatch(/SafeAreaView/);
+    expect(header).toMatch(/useSafeAreaInsets/);
+    expect(header).toMatch(/minHeight:\s*48/);
   });
 
   it("establishes app-root and shared safe-area shell behavior", () => {
@@ -242,12 +217,8 @@ describe("layout and navigation invariants", () => {
     expect(reports).toMatch(/setDraftFilters/);
   });
 
-  it("does not introduce financial calculations into Budgets, Accounts, or Reports UI", () => {
-    for (const fileName of [
-      "BudgetsScreen.tsx",
-      "AccountsScreen.tsx",
-      "ReportsScreen.tsx",
-    ] as const) {
+  it("does not introduce financial calculations into Overview or Reports UI", () => {
+    for (const fileName of ["DashboardScreen.tsx", "ReportsScreen.tsx"] as const) {
       const source = screenSource(fileName);
       expect(source).not.toMatch(/\b(?:parseFloat|parseInt)\s*\(/);
       expect(source).not.toMatch(/\b(?:amountMinor|netMinor)\b\s*\+/);

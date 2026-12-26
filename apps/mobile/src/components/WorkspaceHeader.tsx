@@ -1,25 +1,12 @@
-import { AppText, Row, useTheme } from "@expense/ui";
+import { AppText, Button, Field, Row, useTheme } from "@expense/ui";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { useEffect, useRef, useState } from "react";
-import {
-  AccessibilityInfo,
-  findNodeHandle,
-  PixelRatio,
-  Pressable,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { useNavigation } from "@react-navigation/native";
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import { useState } from "react";
+import { Modal, PixelRatio, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import type { RootStackParamList } from "../navigation/types";
 import { useFinance } from "../state/FinanceProvider";
-import { WorkspaceSwitcherSheet } from "./WorkspaceSwitcherSheet";
-
-type NativeViewRef = React.ComponentRef<typeof View>;
-
-function focusNode(view: NativeViewRef | null): void {
-  const handle = view ? findNodeHandle(view) : null;
-  if (handle) {
-    AccessibilityInfo.setAccessibilityFocus(handle);
-  }
-}
 
 export function WorkspaceHeader({
   title,
@@ -29,23 +16,29 @@ export function WorkspaceHeader({
   const { theme } = useTheme();
   const { width } = useWindowDimensions();
   const fontScale = PixelRatio.getFontScale();
+  const insets = useSafeAreaInsets();
   const compactHeader = width < 390 || fontScale >= 1.3;
-  const { workspace } = useFinance();
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const { workspace, workspaces, selectWorkspace, createWorkspace } =
+    useFinance();
   const [open, setOpen] = useState(false);
-  const pillRef = useRef<NativeViewRef>(null);
-  const wasOpen = useRef(false);
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState("");
+  const [error, setError] = useState("");
 
-  useEffect(() => {
-    if (open) {
-      wasOpen.current = true;
-    } else if (wasOpen.current) {
-      wasOpen.current = false;
-      focusNode(pillRef.current);
+  const addWorkspace = async (): Promise<void> => {
+    try {
+      await createWorkspace(name);
+      setName("");
+      setAdding(false);
+      setError("");
+      setOpen(false);
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "Could not create workspace.",
+      );
     }
-  }, [open]);
-
-  const closePanel = (): void => {
-    setOpen(false);
   };
 
   return (
@@ -60,15 +53,12 @@ export function WorkspaceHeader({
           gap: compactHeader ? theme.spacing.sm : theme.spacing.md,
         }}
       >
-        <View
-          style={{ minHeight: 44, justifyContent: "center", flexShrink: 1 }}
-        >
+        <View style={{ minHeight: 44, justifyContent: "center", flexShrink: 1 }}>
           <AppText variant="title" accessibilityRole="header">
             {title}
           </AppText>
         </View>
         <Pressable
-          ref={pillRef}
           accessibilityRole="button"
           accessibilityLabel={`Switch workspace. Current workspace: ${workspace.name}`}
           onPress={() => setOpen(true)}
@@ -119,7 +109,134 @@ export function WorkspaceHeader({
           </Row>
         </Pressable>
       </Row>
-      <WorkspaceSwitcherSheet visible={open} onClose={closePanel} />
+      <Modal
+        animationType="slide"
+        presentationStyle="pageSheet"
+        visible={open}
+        onRequestClose={() => setOpen(false)}
+      >
+        <SafeAreaView
+          style={{
+            flex: 1,
+            backgroundColor: theme.colors.background,
+            paddingTop: Math.max(insets.top, theme.spacing.lg),
+            paddingBottom: Math.max(insets.bottom, theme.spacing.lg),
+            paddingHorizontal: theme.spacing.lg,
+          }}
+        >
+          <Row>
+            <AppText variant="heading">Choose workspace</AppText>
+            <Row style={{ gap: theme.spacing.sm }}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Open App settings"
+                onPress={() => {
+                  setOpen(false);
+                  navigation.navigate("Settings");
+                }}
+                style={{
+                  minWidth: 44,
+                  minHeight: 44,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <MaterialCommunityIcons
+                  name="cog"
+                  size={24}
+                  color={theme.colors.text}
+                />
+              </Pressable>
+              <Button
+                label="Close"
+                variant="secondary"
+                onPress={() => setOpen(false)}
+              />
+            </Row>
+          </Row>
+          <Button
+            label="Workspace settings"
+            accessibilityLabel="Open Workspace settings"
+            variant="secondary"
+            onPress={() => {
+              setOpen(false);
+              navigation.navigate("WorkspaceSettings");
+            }}
+          />
+          <ScrollView
+            contentContainerStyle={{
+              gap: theme.spacing.sm,
+              paddingTop: theme.spacing.lg,
+            }}
+          >
+            {workspaces.length > 0 ? (
+              <View
+                style={{
+                  borderWidth: 1,
+                  borderColor: theme.colors.border,
+                  borderRadius: theme.radius.md,
+                  overflow: "hidden",
+                }}
+              >
+                {workspaces.map((item, index) => {
+                  const selected = item.id === workspace.id;
+                  return (
+                    <Pressable
+                      key={item.id}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected }}
+                      accessibilityLabel={`Select ${item.name} workspace`}
+                      style={{
+                        minHeight: 48,
+                        width: "100%",
+                        justifyContent: "center",
+                        paddingHorizontal: theme.spacing.md,
+                        paddingVertical: theme.spacing.sm,
+                        backgroundColor: selected
+                          ? theme.colors.surfaceStrong
+                          : theme.colors.surface,
+                        borderTopWidth: index === 0 ? 0 : StyleSheet.hairlineWidth,
+                        borderTopColor: theme.colors.border,
+                      }}
+                      onPress={() => {
+                        void selectWorkspace(item.id);
+                        setOpen(false);
+                      }}
+                    >
+                      <Row>
+                        <AppText>{item.name}</AppText>
+                        <AppText variant="caption">
+                          {selected ? "Selected" : item.currency}
+                        </AppText>
+                      </Row>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : null}
+            {!adding ? (
+              <Button
+                label="Create workspace"
+                variant="secondary"
+                onPress={() => setAdding(true)}
+              />
+            ) : (
+              <View>
+                <Field
+                  label="Workspace name"
+                  value={name}
+                  onChangeText={setName}
+                  error={error}
+                />
+                <Button
+                  label="Save workspace"
+                  onPress={() => void addWorkspace()}
+                />
+              </View>
+            )}
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
     </>
   );
 }
