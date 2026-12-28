@@ -130,6 +130,10 @@ Each task file is independently actionable and includes:
   explicitly when it has no prerequisites.
 - Concrete outcomes and invariants, focused tests and exact repository commands, relevant docs
   updates, and checkable completion criteria.
+- For implementation tasks that change behavior, a test-first step before the implementation:
+  the test file to add or update, the invariant it proves, and the exact command expected to fail
+  for the stated reason before the change. Omit it for documentation-only, decision, and
+  archive tasks.
 - For implementation tasks, name the exact focused test command for each affected package using
   its verified package name (for example, `pnpm --filter @expense/database test`). Use `pnpm test`
   for the workspace suite when needed, and `pnpm test:accounting` for accounting behavior changes.
