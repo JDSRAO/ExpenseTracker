@@ -54,6 +54,21 @@ offline behavior, accessibility, migration or schema impact, and future-sync imp
 Recommend one direction unless the open decision materially changes the architecture or behavior.
 When uncertainty exists, identify the exact decision needed instead of guessing.
 
+## Resolve decision gaps
+
+When an open decision materially changes user behavior, accounting treatment, or architecture,
+resolve it through questions instead of only listing it:
+
+- Explore the repository and docs first. Ask only what they cannot answer.
+- Ask one question at a time with the harness question tool (`ask_user` in Copilot, `question` in
+  OpenCode), and wait for each answer before asking the next.
+- Offer 2–4 concrete options grounded in the app, mark the recommended option as the default, and
+  rely on the tool's free-text answer for anything else.
+- Never decide accounting treatment, currency mapping, exchange rates, or user consent on the
+  user's behalf; ask.
+- Stop once the consequential decisions are resolved or the user declines to answer. Then report the
+  decisions made and any remaining gaps in the response shape below.
+
 ## Response shape
 
 Use a concise advisory structure:
