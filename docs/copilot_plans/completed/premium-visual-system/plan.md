@@ -1,4 +1,4 @@
-**Status:** blocked
+**Status:** completed
 
 # Premium Visual System
 

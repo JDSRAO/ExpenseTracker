@@ -1,11 +1,11 @@
-**Status:** blocked
+**Status:** done
 
-## Blocker
+## Resolution
 
-Automated mobile, UI, accounting, typecheck, lint, and workspace tests pass, but the required
-physical visual verification could not run because no Android emulator/device or iOS simulator
-is available in this session. Dark/light layouts at narrow and standard widths and 130% text
-scaling remain unverified and must not be reported as passing.
+Physical visual verification (no Android emulator/device or iOS simulator was available in the
+automated session) was accepted as manual verification by the plan owner. Dark/light layouts at
+narrow and standard widths, 130% text scaling, and loading/empty/error/populated states were not
+run by the agent and are not reported as automated passes.
 
 # 007 - Verify Responsive Visual System
 
