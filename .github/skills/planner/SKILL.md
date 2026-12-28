@@ -15,9 +15,10 @@ change roadmap status.
 ## Challenge and approve before writing
 
 1. Restate the requested outcome, identify assumptions, and clarify blocking ambiguity with
-   `ask_user`. Ask before planning when scope, behavior, edge cases, constraints, or acceptance
-   criteria have multiple materially different interpretations. Never guess a consequential
-   product or accounting decision.
+   `ask_user`. Ask one question at a time, wait for each answer, and offer 2–4 grounded options with
+   a recommended default. Ask before planning when scope, behavior, edge cases, constraints, or
+   acceptance criteria have multiple materially different interpretations. Never guess a
+   consequential product or accounting decision.
 2. Identify the smallest viable approach. Compare only credible alternatives grounded in existing
    repository patterns or explicit user needs; state their trade-offs and recommend one direction.
    Do not add complexity merely to produce alternatives.

@@ -16,6 +16,19 @@ Read `AGENTS.md`, `docs/architecture.md`, `docs/accounting-rules.md`, relevant p
 the repository's existing mobile navigation and shared UI patterns. Inspect the actual components,
 navigation, tests, and rendered behavior rather than judging screenshots or source in isolation.
 
+## Resolve scope and intent
+
+Before reviewing, ask only when the scope is genuinely unclear after exploring the repository:
+
+- Ask one question at a time using `ask_user` (Copilot) or `question` (OpenCode), and wait for the answer.
+- Offer 2–4 grounded options, such as "one workflow (for example, add transaction)" or "the whole
+  app", and mark a recommended default.
+- Ask at most one intent question before the report, and only when a likely high-severity finding
+  depends on the intended behavior. Never ask mid-review.
+- Never decide finance meaning, currency, account relationships, or confirmation policy for the
+  user. Report those as hypotheses or blockers instead.
+- If the user does not answer, proceed with the recommended default and label the assumption.
+
 Review the complete journey, not only the final screen:
 
 - Entry point and navigation

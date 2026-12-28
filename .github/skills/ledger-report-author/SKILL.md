@@ -27,6 +27,20 @@ existing export adapters.
 - Include workspace, reporting period/currency, generated-at timestamp, and policy parameters where
   the established report contracts require them.
 
+## Resolve open report semantics
+
+When a report parameter changes reported numbers (period basis, currency, refund-date policy, sign
+convention, or inclusion of transfers, card repayments, or budgets):
+
+- Explore the report definitions, ledger services, and existing exports first. Ask only what they
+  cannot answer.
+- Ask one question at a time with the harness question tool (`ask_user` in Copilot, `question` in
+  OpenCode), and wait for each answer before asking the next.
+- Offer 2–4 concrete options grounded in the documented policies, mark the documented default as
+  recommended, and rely on the tool's free-text answer for anything else.
+- Stop once the parameters that change results are resolved or the user declines to answer, then
+  record the chosen semantics in `docs/report-definitions.md`.
+
 ## Verify
 
 Use deterministic ledger fixtures that exercise relevant edge cases: refunds, transfers, card

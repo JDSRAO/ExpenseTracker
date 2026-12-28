@@ -11,7 +11,7 @@ declare the matching skill ID to load when selected.
 
 | Skill / agent                    | Use for                                                                                                     |
 | -------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `planner`                         | Challenge and plan a feature, then write approved plans and actionable task files.                           |
+| `planner`                        | Challenge and plan a feature, then write approved plans and actionable task files.                           |
 | `implement-plan`                 | Implement one feature plan sequentially, delegate to repository specialists, and validate/report each task. |
 | `accounting-feature-engineer`    | Implement or change ledger-affecting behavior safely.                                                       |
 | `sqlite-migration-restore`       | Design or review SQLite migrations, backups, and restores.                                                  |
@@ -23,6 +23,26 @@ declare the matching skill ID to load when selected.
 | `mobile-accessibility-reviewer`  | Review mobile screen accessibility and interaction behavior.                                                |
 | `app-strategy-reviewer`          | Challenge product requirements, identify gaps, and propose grounded app alternatives.                         |
 | `ui-ux-reviewer`                 | Review complete mobile workflows for usability, visual clarity, resilience, accessibility, and financial trust. |
+
+## Interview behavior
+
+Some agents ask the user before proceeding when a consequential decision is unresolved. Their
+skills follow the same rules: explore the repository and docs first, ask one question at a time,
+offer 2–4 grounded options with a recommended default, wait for each answer, and stop once the
+decisions are resolved or the user declines. Copilot uses `ask_user`; OpenCode uses `question`.
+
+| Skill                            | When it asks                                                                                       |
+| -------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `planner`                        | Blocking scope or behavior ambiguity, and approval of the draft before any plan files are written. |
+| `app-strategy-reviewer`          | Product decisions that change user behavior, accounting treatment, or architecture.                |
+| `finance-ux-planner`             | Flow decisions that change money presentation, confirmation, or recovery.                          |
+| `offline-sync-contract-reviewer` | Retry, ordering, bootstrap, rejection, or conflict rules that change financial outcomes.           |
+| `ledger-report-author`           | Report parameters that change reported numbers, such as basis, currency, or sign convention.       |
+| `accounting-feature-engineer`    | Missing or ambiguous accounting rules needed before implementing a change.                         |
+| `ui-ux-reviewer`                 | Review scope before starting, and at most one intent question before the report. Never mid-review. |
+
+Agents never decide accounting treatment, currency mapping, exchange rates, or user consent on the
+user's behalf.
 
 ## Feature planning output
 

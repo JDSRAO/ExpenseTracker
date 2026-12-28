@@ -30,6 +30,21 @@ domain, validation, ledger, and local persistence packages.
 - Do not expose UI controls that imply a live sync service exists when only a disabled adapter is
   available.
 
+## Resolve open contract decisions
+
+When a retry, ordering, bootstrap, rejection, or conflict rule is unspecified and changes financial
+outcomes:
+
+- Explore the sync contracts, tests, and docs first. Ask only what they cannot answer.
+- Ask one question at a time with the harness question tool (`ask_user` in Copilot, `question` in
+  OpenCode), and wait for each answer before asking the next.
+- Offer 2–4 concrete options grounded in the current contract, mark the safest option as the
+  default, and rely on the tool's free-text answer for anything else.
+- Never choose last-write-wins, timestamp overwrite, or silent discard for posted finance data on
+  the user's behalf; ask.
+- Stop once the consequential rules are resolved or the user declines to answer, then record any
+  remaining gaps in the contract documentation.
+
 ## Verify
 
 Add deterministic tests for idempotent retries, conflict outcomes, ordering/dependency behavior,

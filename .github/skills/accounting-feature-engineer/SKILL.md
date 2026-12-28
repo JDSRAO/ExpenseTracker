@@ -18,6 +18,11 @@ ledger-affecting behavior.
    journal creation, database responsible for atomic persistence, and mobile responsible for
    composing services and rendering results.
 3. Inspect existing builders, repository APIs, tests, and package exports before adding new logic.
+4. If an accounting rule needed for the change is missing or ambiguous after step 1, stop and ask
+   before implementing. Ask one question at a time with the harness question tool (`ask_user` in
+   Copilot, `question` in OpenCode), offering 2–4 options grounded in `docs/accounting-rules.md`
+   with a recommended default. Never choose currency, rate, account, or categorization treatment on
+   the user's behalf. Proceed once the rule is confirmed in the docs or by the user.
 
 ## Invariants
 

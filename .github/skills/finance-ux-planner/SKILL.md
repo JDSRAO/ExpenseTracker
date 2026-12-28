@@ -28,6 +28,19 @@ Read `AGENTS.md`, `docs/architecture.md`, `docs/accounting-rules.md`, relevant p
 - Include accessibility notes: labels, reading order, dynamic text, contrast, focus/keyboard
   behavior, touch targets, and non-color status communication.
 
+## Resolve open flow decisions
+
+When an unresolved choice materially changes user behavior, money presentation, or confirmation:
+
+- Explore the repository and docs first. Ask only what they cannot answer.
+- Ask one question at a time with the harness question tool (`ask_user` in Copilot, `question` in
+  OpenCode), and wait for each answer before asking the next.
+- Offer 2–4 concrete options grounded in the app, mark the recommended option as the default, and
+  rely on the tool's free-text answer for anything else.
+- Never decide currency, account, or consent behavior on the user's behalf; ask.
+- Stop once the consequential flow decisions are resolved or the user declines to answer, then
+  record any remaining gaps in the deliverable.
+
 ## Deliverable
 
 When part of feature planning, add screen flow, states, copy guidance, and UX acceptance criteria to
