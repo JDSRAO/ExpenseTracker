@@ -47,9 +47,11 @@ contain no accounting formulas.
 App Settings contains Preferences, Import and backup, privacy/sync status,
 and About. The workspace header's gear icon (labelled "Open App settings") opens
 App Settings. The workspace switcher provides a separate Workspace settings route
-for the active workspace. Workspace settings is grouped into Money (Accounts,
-Budgets, Goals), Setup (Categories, Payment modes, Recurring transactions), and
-Planning (Reconciliation). It has no App scope group. The About screen shows
+for the active workspace. Workspace settings is grouped into Currency (reporting
+currency, changeable only before financial records exist), Formats (date format,
+number preset, and first day of week, saved immediately with a live preview),
+Money (Accounts, Budgets, Goals), Setup (Categories, Payment modes, Recurring
+transactions), and Planning (Reconciliation). It has no App scope group. The About screen shows
 available Expo/native build metadata, local-data disclosure, and an offline
 direct-dependency and font license inventory.
 

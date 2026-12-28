@@ -22,7 +22,7 @@ describe("exact mobile money", () => {
   });
 
   it("formats using integer division and grouping", () => {
-    expect(formatMoney(12432000, "INR", 2)).toBe("₹1,24,320.00");
-    expect(formatMoney(-1, "INR", 2)).toBe("−₹0.01");
+    expect(formatMoney(12432000, "INR", 2, "indian")).toBe("₹1,24,320.00");
+    expect(formatMoney(-1, "INR", 2, "indian")).toBe("−₹0.01");
   });
 });

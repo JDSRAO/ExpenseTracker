@@ -25,7 +25,7 @@ Removes the contradiction between a per-account currency and a workspace reporti
 - Automatic retagging of existing non-INR workspaces. This is out of scope. The go/no-go check only counts them.
 - Multi-currency workspaces and FX conversion inside a workspace. The FX code is kept but is unreachable within one workspace. It is marked dormant, not deleted.
 - Import-time currency inference. Imports keep requiring explicit currency and never infer it (AGENTS.md).
-- Display formats (date, number grouping, first day of week). These are in [workspace-display-formats](../../new/workspace-display-formats/plan.md).
+- Display formats (date, number grouping, first day of week). These are in [workspace-display-formats](../workspace-display-formats/plan.md).
 
 ## Assumptions and open items
 

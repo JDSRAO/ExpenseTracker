@@ -27,10 +27,12 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { isReceiptAttachmentSizeAllowed, isSupportedReceiptAttachmentMimeType } from "@expense/import-export";
 import { currencyScale } from "@expense/validation";
+import type { DateFormat } from "@expense/domain";
 import { classifyRecoveryError, type RecoveryInfo } from "@expense/database";
 import type { EntryOption, FastEntryStage } from "../data/types";
 import type { AllocationFormRow } from "./entryFormValidation";
 import { formatMoney, formatMoneyInput, parseExactMoney } from "../data/money";
+import { displayCalendarDate } from "../data/displayFormat";
 import { ExpoReceiptAttachmentStore } from "../data/receiptAttachmentStore";
 import type { RootStackParamList } from "../navigation/types";
 import { useFinance } from "../state/FinanceProvider";
@@ -1204,6 +1206,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
         >
           <ViewDateControl
             date={date}
+            dateFormat={workspace.dateFormat}
             onOpen={openDatePicker}
             expanded={showDatePicker}
             error={fieldErrors.date}
@@ -1486,11 +1489,13 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                           splitPreview.remainingMinor,
                           workspace.currency,
                           currencyScale(workspace.currency),
+                          workspace.numberFormat,
                         )}`
                       : `Over allocated: ${formatMoney(
                           splitPreview.remainingMinor,
                           workspace.currency,
                           currencyScale(workspace.currency),
+                          workspace.numberFormat,
                         )}`}
                 </Text>
               ) : (
@@ -1918,6 +1923,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                 type === "transfer"
                   ? transferSource?.scale ?? currencyScale(workspace.currency)
                   : currencyScale(workspace.currency),
+                workspace.numberFormat,
               )}
             />
             <CardPreview
@@ -1960,6 +1966,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                     ).amountMinor,
                     transferSource?.currency ?? workspace.currency,
                     transferSource?.scale ?? currencyScale(workspace.currency),
+                    workspace.numberFormat,
                   )} leaves ${transferSource?.name ?? "the source account"}${
                     transfer.feeAmount.trim()
                       ? `; the fee leaves ${transferSource?.name ?? "the source account"}`
@@ -1974,6 +1981,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                         ).amountMinor,
                         transferDestination?.currency ?? transferSource?.currency ?? workspace.currency,
                         transferDestination?.scale ?? transferSource?.scale ?? currencyScale(workspace.currency),
+                        workspace.numberFormat,
                       )
                   } arrives in ${transferDestination?.name ?? "the destination account"}.`}
                 />
@@ -2022,6 +2030,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                     ).amountMinor,
                     workspace.currency,
                     currencyScale(workspace.currency),
+                    workspace.numberFormat,
                   )} is charged to ${accounts.find((item) => item.id === cardAccountId)?.name ?? "the card"}; ${expenseCategories.find((item) => item.id === categoryId)?.name ?? "the expense category"} records the expense.`}
                 />
               </>
@@ -2045,6 +2054,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                     ).amountMinor,
                     accounts.find((item) => item.id === accountId)?.currency ?? workspace.currency,
                     accounts.find((item) => item.id === accountId)?.scale ?? currencyScale(workspace.currency),
+                    workspace.numberFormat,
                   )} leaves ${accounts.find((item) => item.id === accountId)?.name ?? "the payment account"} and reduces the ${accounts.find((item) => item.id === cardAccountId)?.name ?? "card"} liability.`}
                 />
               </>
@@ -2058,6 +2068,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                           split.amountMinor,
                           workspace.currency,
                           currencyScale(workspace.currency),
+                          workspace.numberFormat,
                         )}`,
                       ).join("; ") ?? "Allocations"
                     : activeCategories.find((item) => item.id === categoryId)?.name ?? "Category"}
@@ -2077,6 +2088,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                         ).amountMinor,
                         workspace.currency,
                         currencyScale(workspace.currency),
+                        workspace.numberFormat,
                       )} enters ${accounts.find((item) => item.id === accountId)?.name ?? "the account"} and increases income in ${splitEnabled ? "the listed categories" : activeCategories.find((item) => item.id === categoryId)?.name ?? "the income category"}.`
                     : `${formatMoney(
                         parseExactMoney(
@@ -2086,6 +2098,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                         ).amountMinor,
                         workspace.currency,
                         currencyScale(workspace.currency),
+                        workspace.numberFormat,
                       )} leaves ${accounts.find((item) => item.id === accountId)?.name ?? "the account"} and is recorded as an expense against ${splitEnabled ? "the listed categories" : activeCategories.find((item) => item.id === categoryId)?.name ?? "the expense category"}.`}
                 />
                 {paymentModeId ? (
@@ -2096,7 +2109,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                 ) : null}
               </>
             )}
-            <CardPreview label="Date" value={date} />
+            <CardPreview label="Date" value={displayCalendarDate(date, workspace.dateFormat)} />
             {note.trim() ? (
               <CardPreview label="Note" value={note.trim()} />
             ) : null}
@@ -2164,11 +2177,13 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
 
 function ViewDateControl({
   date,
+  dateFormat,
   onOpen,
   expanded,
   error,
 }: {
   date: string;
+  dateFormat: DateFormat;
   onOpen: () => void;
   expanded: boolean;
   error: string | undefined;
@@ -2177,7 +2192,7 @@ function ViewDateControl({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Financial date: ${date}. Choose date${
+      accessibilityLabel={`Financial date: ${displayCalendarDate(date, dateFormat)}. Choose date${
         error ? `. Error: ${error}` : ""
       }`}
       accessibilityHint={error}
@@ -2217,7 +2232,7 @@ function ViewDateControl({
         <AppText variant="caption" color={theme.colors.muted}>
           Financial date
         </AppText>
-        <AppText>{date}</AppText>
+        <AppText>{displayCalendarDate(date, dateFormat)}</AppText>
       </View>
     </Pressable>
   );

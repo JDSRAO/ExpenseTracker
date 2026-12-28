@@ -10,13 +10,21 @@ const mocks = vi.hoisted(() => ({
   reload: vi.fn(),
   financeState: {
     workspaceId: "personal",
-    workspace: { id: "personal", name: "Personal", currency: "INR" },
+    workspace: {
+      id: "personal",
+      name: "Personal",
+      currency: "INR",
+      dateFormat: "DD/MM/YYYY",
+      numberFormat: "indian",
+      firstDayOfWeek: "monday",
+    },
   },
   repository: {
     accounts: vi.fn(),
     budgets: vi.fn(),
     getCurrencyChangeStatus: vi.fn(),
     changeWorkspaceCurrency: vi.fn(),
+    updateWorkspaceDisplayFormats: vi.fn(),
   },
   windowWidth: 390,
   fontScale: 1,
@@ -102,7 +110,15 @@ vi.mock("@expense/ui", async () => {
     useTheme: () => ({
       theme: {
         spacing: { xs: 4, sm: 8, md: 12, lg: 20, xl: 32 },
-        colors: { text: "#111111", muted: "#666666", primary: "#00AA00", onPrimary: "#FFFFFF" },
+        radius: { sm: 10, md: 18, lg: 24, pill: 999 },
+        colors: {
+          text: "#111111",
+          muted: "#666666",
+          primary: "#00AA00",
+          onPrimary: "#FFFFFF",
+          surface: "#FFFFFF",
+          danger: "#B3261E",
+        },
       },
     }),
   };
@@ -220,7 +236,14 @@ afterEach(() => {
   }
   vi.clearAllMocks();
   mocks.financeState.workspaceId = "personal";
-  mocks.financeState.workspace = { id: "personal", name: "Personal", currency: "INR" };
+  mocks.financeState.workspace = {
+    id: "personal",
+    name: "Personal",
+    currency: "INR",
+    dateFormat: "DD/MM/YYYY",
+    numberFormat: "indian",
+    firstDayOfWeek: "monday",
+  };
   mocks.windowWidth = 390;
   mocks.fontScale = 1;
 });
@@ -425,6 +448,131 @@ describe("WorkspaceSettingsScreen per-row errors", () => {
     expect(mocks.repository.budgets).toHaveBeenCalledTimes(2);
     expect(mocks.repository.accounts).toHaveBeenCalledTimes(1);
     expect(pressableByLabel(root, "Budgets, 1 budget")).toBeTruthy();
+  });
+});
+
+describe("WorkspaceSettingsScreen formats", () => {
+  beforeEach(() => {
+    mocks.repository.getCurrencyChangeStatus.mockResolvedValue({
+      locked: false,
+      financialRecordCount: 0,
+      accountCount: 0,
+      blockingItems: [],
+    });
+    mocks.repository.accounts.mockResolvedValue([]);
+    mocks.repository.budgets.mockResolvedValue([]);
+    mocks.reload.mockResolvedValue(undefined);
+    mocks.repository.updateWorkspaceDisplayFormats.mockResolvedValue({
+      id: "personal",
+      name: "Personal",
+      currency: "INR",
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function radioChecked(root: TestRenderer.ReactTestRenderer, label: string): boolean {
+    const radio = findByLabel(root, label).find(
+      (item) => (item.type as unknown) === "Pressable",
+    );
+    if (!radio) throw new Error(`No radio labelled "${label}"`);
+    return radio.props.accessibilityState?.checked === true;
+  }
+
+  function previewText(root: TestRenderer.ReactTestRenderer): string {
+    const preview = root.root.findAll(
+      (item) => item.props.accessibilityLiveRegion === "polite",
+    )[0];
+    if (!preview) throw new Error("No polite live region");
+    return preview
+      .findAll((item) => typeof item.props.children === "string")
+      .map((item) => item.props.children as string)
+      .join(" ");
+  }
+
+  it("shows the three format groups with the current values selected", async () => {
+    const root = await renderScreen();
+
+    expect(findByLabel(root, "Date format")).not.toHaveLength(0);
+    expect(findByLabel(root, "Number preset")).not.toHaveLength(0);
+    expect(findByLabel(root, "First day of week")).not.toHaveLength(0);
+
+    expect(radioChecked(root, "Date format: DD/MM/YYYY")).toBe(true);
+    expect(radioChecked(root, "Date format: MM/DD/YYYY")).toBe(false);
+    expect(radioChecked(root, "Number preset: Indian")).toBe(true);
+    expect(radioChecked(root, "Number preset: European")).toBe(false);
+    expect(radioChecked(root, "First day of week: Monday")).toBe(true);
+    expect(radioChecked(root, "First day of week: Sunday")).toBe(false);
+  });
+
+  it("updates the preview when a number preset changes", async () => {
+    const root = await renderScreen();
+
+    expect(previewText(root)).toContain("12,34,567.89");
+
+    await act(async () => pressableByLabel(root, "Number preset: International").props.onPress());
+
+    expect(radioChecked(root, "Number preset: International")).toBe(true);
+    expect(radioChecked(root, "Number preset: Indian")).toBe(false);
+    expect(previewText(root)).toContain("1,234,567.89");
+    expect(previewText(root)).not.toContain("12,34,567.89");
+    expect(mocks.repository.updateWorkspaceDisplayFormats).toHaveBeenCalledWith("personal", {
+      dateFormat: "DD/MM/YYYY",
+      numberFormat: "international",
+      firstDayOfWeek: "monday",
+    });
+    expect(mocks.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows an error and keeps the previously saved format when save fails", async () => {
+    mocks.repository.updateWorkspaceDisplayFormats.mockRejectedValue(
+      new Error("Database is busy"),
+    );
+    const root = await renderScreen();
+
+    await act(async () => pressableByLabel(root, "Date format: MM/DD/YYYY").props.onPress());
+
+    expect(renderedText(root)).toContain("Formats were not changed. Database is busy");
+    expect(radioChecked(root, "Date format: DD/MM/YYYY")).toBe(true);
+    expect(radioChecked(root, "Date format: MM/DD/YYYY")).toBe(false);
+    expect(previewText(root)).toContain("07/03/2025");
+    expect(mocks.reload).not.toHaveBeenCalled();
+  });
+
+  it("shows the Monday to Sunday weekly note with the actual range when weeks start on Sunday", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2025-01-15T12:00:00Z"));
+    mocks.financeState.workspace = {
+      ...mocks.financeState.workspace,
+      firstDayOfWeek: "sunday",
+    };
+
+    const root = await renderScreen();
+
+    expect(radioChecked(root, "First day of week: Sunday")).toBe(true);
+    expect(renderedText(root)).toContain("Weekly budgets run Monday to Sunday");
+    expect(renderedText(root)).toContain("13/01/2025 to 19/01/2025");
+  });
+
+  it("previews amounts with the workspace currency scale, so JPY shows no decimals", async () => {
+    mocks.financeState.workspace = {
+      ...mocks.financeState.workspace,
+      currency: "JPY",
+    };
+
+    const root = await renderScreen();
+
+    const text = previewText(root);
+    expect(text).toContain("Preview: 07/03/2025 · 12,34,56,789 ");
+    expect(text).not.toContain("12,34,56,789.");
+  });
+
+  it("omits the weekly note when weeks start on Monday", async () => {
+    const root = await renderScreen();
+
+    expect(renderedText(root)).not.toContain("Weekly budgets run Monday to Sunday");
   });
 });
 

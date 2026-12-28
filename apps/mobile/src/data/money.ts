@@ -1,4 +1,5 @@
-import type { Money } from "@expense/domain";
+import type { Money, NumberFormatPreset } from "@expense/domain";
+import { formatMinorAmount } from "./displayFormat";
 
 export function parseExactMoney(
   input: string,
@@ -49,27 +50,17 @@ export function formatMoney(
   amountMinor: number,
   currency: string,
   scale: number,
+  numberFormat: NumberFormatPreset,
 ): string {
-  if (!Number.isSafeInteger(amountMinor)) {
-    throw new Error("Amount must be a safe integer.");
-  }
-  const negative = amountMinor < 0;
-  const digits = BigInt(Math.abs(amountMinor))
-    .toString()
-    .padStart(scale + 1, "0");
-  const whole = scale === 0 ? digits : digits.slice(0, -scale);
-  const fraction = scale === 0 ? "" : digits.slice(-scale);
-  const grouped =
-    currency === "INR"
-      ? BigInt(whole).toLocaleString("en-IN")
-      : BigInt(whole).toLocaleString("en-US");
-  const rendered = fraction ? `${grouped}.${fraction}` : grouped;
+  const rendered = formatMinorAmount(amountMinor, scale, numberFormat);
+  const negative = rendered.startsWith("−");
+  const magnitude = negative ? rendered.slice(1) : rendered;
   const symbols: Readonly<Record<string, string>> = {
     INR: "₹",
     USD: "$",
     EUR: "€",
   };
-  return `${negative ? "−" : ""}${symbols[currency] ?? `${currency} `}${rendered}`;
+  return `${negative ? "−" : ""}${symbols[currency] ?? `${currency} `}${magnitude}`;
 }
 
 export function formatMoneyInput(amountMinor: number, scale: number): string {

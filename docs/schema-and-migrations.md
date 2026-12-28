@@ -100,6 +100,13 @@ included/late journal-entry IDs used for reconciliation. Card/date uniqueness pr
 snapshots; update/delete triggers enforce immutability. Late-posted entries are captured in a later
 statement without mutating earlier snapshots.
 
+Schema version 14 replaces the workspace `locale` payload field with `dateFormat`
+(`DD/MM/YYYY`, `MM/DD/YYYY`, `YYYY-MM-DD`), `numberFormat` (`indian`, `international`,
+`european`), and `firstDayOfWeek` (`sunday`, `monday`). The migration rewrites workspace JSON
+payloads only: `en-IN` maps to indian/DD/MM/YYYY/monday, `en-US` maps to international/MM/DD/YYYY/sunday,
+and any other value maps to international/YYYY-MM-DD/monday. It does not change amounts, transactions,
+journal entries, or postings. Existing payloads that no longer contain `locale` are not rewritten.
+
 Financial operations insert a transaction and all its journals/postings inside one
 `withTransactionAsync` scope. Triggers reject posting updates/deletes after insertion. Corrections
 use additional rows. The database contains the complete migration history and never auto-resets.

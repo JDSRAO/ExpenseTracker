@@ -3,8 +3,11 @@ import type {
   Account,
   Budget,
   Category,
+  DateFormat,
   DebtGoal,
+  FirstDayOfWeek,
   Money,
+  NumberFormatPreset,
   PaymentMode,
   Reconciliation,
   RefundRelation,
@@ -15,6 +18,7 @@ import type {
   TransactionAttachment,
   Workspace,
 } from "@expense/domain";
+import { defaultWorkspaceDisplayFormats } from "@expense/domain";
 import {
   DatabaseError,
   StorageError,
@@ -281,7 +285,18 @@ function workspaceView(workspace: Workspace): WorkspaceView {
     id: workspace.id,
     name: workspace.name,
     currency: workspace.reportingCurrency,
+    dateFormat: workspace.dateFormat,
+    numberFormat: workspace.numberFormat,
+    firstDayOfWeek: workspace.firstDayOfWeek,
   };
+}
+
+async function workspaceNumberFormat(
+  repository: ExpenseRepository,
+  workspaceId: string,
+): Promise<NumberFormatPreset> {
+  const workspace = await repository.getWorkspace(workspaceId);
+  return workspace?.numberFormat ?? "international";
 }
 
 function transactionType(type: Transaction["type"]): TransactionView["type"] {
@@ -339,10 +354,11 @@ function validAccountDetails(
 
 function highlights(
   report: ExecutableReportEnvelope<ReportSummary>,
+  numberFormat: NumberFormatPreset,
 ): readonly string[] {
   return Object.entries(report.summary).map(
     ([label, amount]) =>
-      `${label.replace(/([a-z])([A-Z])/g, "$1 $2")}: ${formatMoney(amount.amountMinor, amount.currency, amount.scale)}`,
+      `${label.replace(/([a-z])([A-Z])/g, "$1 $2")}: ${formatMoney(amount.amountMinor, amount.currency, amount.scale, numberFormat)}`,
   );
 }
 
@@ -439,7 +455,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
         const seeded = await this.repository.createWorkspace({
           name: "Personal",
           reportingCurrency: "INR",
-          locale: "en-IN",
+          ...defaultWorkspaceDisplayFormats("INR"),
           timeZone: "UTC",
         });
         workspaces = [seeded.workspace];
@@ -523,7 +539,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
     const seeded = await repository.createWorkspace({
       name: trimmed,
       reportingCurrency,
-      locale: "en-IN",
+      ...defaultWorkspaceDisplayFormats(reportingCurrency),
       timeZone: "UTC",
     });
     await this.selectWorkspace(seeded.workspace.id);
@@ -545,8 +561,23 @@ export class SqliteFinanceRepository implements FinanceRepository {
     );
   }
 
+  async updateWorkspaceDisplayFormats(
+    workspaceId: string,
+    formats: {
+      dateFormat: DateFormat;
+      numberFormat: NumberFormatPreset;
+      firstDayOfWeek: FirstDayOfWeek;
+    },
+  ): Promise<WorkspaceView> {
+    const repository = await this.expenseRepository();
+    return workspaceView(
+      await repository.updateWorkspaceDisplayFormats(workspaceId, formats),
+    );
+  }
+
   async entryOptions(workspaceId: string): Promise<EntryOptions> {
     const repository = await this.expenseRepository();
+    const numberFormat = await workspaceNumberFormat(repository, workspaceId);
     const [accounts, categories, paymentModes] = await Promise.all([
       repository.listAccounts(workspaceId),
       repository.listCategories(workspaceId),
@@ -583,6 +614,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
               balance.amountMinor,
               balance.currency,
               currencyScale(balance.currency),
+              numberFormat,
             ),
           };
         }),
@@ -627,16 +659,18 @@ export class SqliteFinanceRepository implements FinanceRepository {
     entries: Awaited<ReturnType<ExpenseRepository["getJournalEntries"]>>;
     categories: readonly Category[];
     paymentModes: readonly PaymentMode[];
+    numberFormat: NumberFormatPreset;
   }> {
     const repository = await this.expenseRepository();
-    const [entries, accounts, categories, paymentModes] = await Promise.all([
+    const [entries, accounts, categories, paymentModes, numberFormat] = await Promise.all([
       repository.getJournalEntries(workspaceId),
       repository.listAccounts(workspaceId, true),
       repository.listCategories(workspaceId, true),
       repository.listPaymentModes(workspaceId, true),
+      workspaceNumberFormat(repository, workspaceId),
     ]);
     const transactions = await repository.listTransactions(workspaceId);
-    return { transactions, accounts, entries, categories, paymentModes };
+    return { transactions, accounts, entries, categories, paymentModes, numberFormat };
   }
 
   private transactionView(
@@ -645,6 +679,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
     entries: Awaited<ReturnType<ExpenseRepository["getJournalEntries"]>>,
     categories: readonly Category[],
     paymentModes: readonly PaymentMode[],
+    numberFormat: NumberFormatPreset,
   ): TransactionView {
     const account = accounts.find((item) => item.id === transaction.accountId);
     const destinationAccount = accounts.find(
@@ -666,6 +701,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
               destinationPosting.accountAmount.amountMinor,
               destinationPosting.accountAmount.currency,
               destinationPosting.accountAmount.scale,
+              numberFormat,
             );
           }
         }
@@ -678,6 +714,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
               feePosting.accountAmount.amountMinor,
               feePosting.accountAmount.currency,
               feePosting.accountAmount.scale,
+              numberFormat,
             );
           }
         }
@@ -716,6 +753,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
         transaction.amount.amountMinor,
         transaction.amount.currency,
         transaction.amount.scale,
+        numberFormat,
       ),
       direction: direction(transaction.type),
       status: "posted",
@@ -738,6 +776,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
           data.entries,
           data.categories,
           data.paymentModes,
+          data.numberFormat,
         ),
       ),
       workspaceId,
@@ -778,6 +817,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
       persisted.entries,
       persisted.categories,
       persisted.paymentModes,
+      persisted.numberFormat,
     );
     const originalRelations = allRefundRelations.filter(
       (relation) => relation.originalTransactionId === transaction.id,
@@ -811,18 +851,21 @@ export class SqliteFinanceRepository implements FinanceRepository {
                 split.amount.amountMinor,
                 split.amount.currency,
                 split.amount.scale,
+                persisted.numberFormat,
               ),
               refundedToDateMinor: Number(alreadyRefunded),
               refundedToDateLabel: formatMoney(
                 Number(alreadyRefunded),
                 split.amount.currency,
                 split.amount.scale,
+                persisted.numberFormat,
               ),
               remainingMinor: Number(remaining),
               remainingLabel: formatMoney(
                 Number(remaining),
                 split.amount.currency,
                 split.amount.scale,
+                persisted.numberFormat,
               ),
             };
           })
@@ -895,6 +938,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
             Number(amount),
             refund.amount.currency,
             refund.amount.scale,
+            persisted.numberFormat,
           ),
           destinationLabel: destination?.name ?? "Unavailable destination",
           policyLabel:
@@ -939,6 +983,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
             posting.accountAmount.amountMinor,
             posting.accountAmount.currency,
             posting.accountAmount.scale,
+            persisted.numberFormat,
           )}`;
         })
         .join(" · ");
@@ -1023,6 +1068,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
               originalTransaction.amount.amountMinor,
               originalTransaction.amount.currency,
               originalTransaction.amount.scale,
+              persisted.numberFormat,
             ),
           };
     const refundedMinor = Number(refundedTotal);
@@ -1068,12 +1114,14 @@ export class SqliteFinanceRepository implements FinanceRepository {
         refundedMinor,
         transaction.amount.currency,
         transaction.amount.scale,
+        persisted.numberFormat,
       ),
       remainingRefundableMinor,
       remainingRefundableLabel: formatMoney(
         remainingRefundableMinor,
         transaction.amount.currency,
         transaction.amount.scale,
+        persisted.numberFormat,
       ),
       refundAllocations,
       refundDestinations,
@@ -1130,11 +1178,12 @@ export class SqliteFinanceRepository implements FinanceRepository {
       original.amount.currency,
       original.amount.scale,
     );
-    const [accounts, categories, entries, relations] = await Promise.all([
+    const [accounts, categories, entries, relations, numberFormat] = await Promise.all([
       repository.listAccounts(original.workspaceId),
       repository.listCategories(original.workspaceId, true),
       repository.getJournalEntries(original.workspaceId),
       repository.listRefundRelations(original.id),
+      workspaceNumberFormat(repository, original.workspaceId),
     ]);
     const idempotencyKey = [
       "refund",
@@ -1192,6 +1241,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
         Number(remainingForSplit),
         split.amount.currency,
         split.amount.scale,
+        numberFormat,
       );
       throw new Error(
         `Refund exceeds the remaining amount for ${category?.name ?? "this category"} (${remainingLabel}). Reduce the amount or choose another eligible split.`,
@@ -1635,6 +1685,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
         [...batch.entries],
         categories,
         paymentModes,
+        workspace.numberFormat,
       );
     }
 
@@ -1746,7 +1797,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
           idempotencyKey,
         };
         await repository.postJournalBatch(batch, transaction);
-        return this.transactionView(transaction, accounts, [entry], categories, paymentModes);
+        return this.transactionView(transaction, accounts, [entry], categories, paymentModes, workspace.numberFormat);
       }
 
       const paying = accounts.find(
@@ -1796,7 +1847,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
         idempotencyKey,
       };
       await repository.postJournalBatch(batch, transaction);
-      return this.transactionView(transaction, accounts, [entry], categories, paymentModes);
+      return this.transactionView(transaction, accounts, [entry], categories, paymentModes, workspace.numberFormat);
     }
 
     const payingAccount = accounts.find(
@@ -1970,6 +2021,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
       [entry],
       categories,
       paymentModes,
+      workspace.numberFormat,
     );
   }
 
@@ -2023,11 +2075,12 @@ export class SqliteFinanceRepository implements FinanceRepository {
   async goals(workspaceId: string): Promise<GoalsView> {
     const repository = await this.expenseRepository();
     const asOf = new Date().toISOString().slice(0, 10);
-    const [accounts, savingsGoals, debtGoals, entries] = await Promise.all([
+    const [accounts, savingsGoals, debtGoals, entries, numberFormat] = await Promise.all([
       repository.listAccounts(workspaceId, true),
       repository.listSavingsGoals(workspaceId, true),
       repository.listDebtGoals(workspaceId, true),
       repository.getJournalEntries(workspaceId),
+      workspaceNumberFormat(repository, workspaceId),
     ]);
     const accountById = new Map(accounts.map((account) => [account.id, account]));
     const savings = savingsGoals.map((goal): SavingsGoalView => {
@@ -2047,17 +2100,17 @@ export class SqliteFinanceRepository implements FinanceRepository {
         accountId: account.id,
         accountName: account.name,
         accountCurrency: account.currency,
-        targetAmountLabel: formatMoney(goal.targetAmount.amountMinor, goal.targetAmount.currency, goal.targetAmount.scale),
-        allocationLabel: formatMoney(goal.allocation.amountMinor, goal.allocation.currency, goal.allocation.scale),
+        targetAmountLabel: formatMoney(goal.targetAmount.amountMinor, goal.targetAmount.currency, goal.targetAmount.scale, numberFormat),
+        allocationLabel: formatMoney(goal.allocation.amountMinor, goal.allocation.currency, goal.allocation.scale, numberFormat),
         targetAmountMinor: goal.targetAmount.amountMinor,
         allocationMinor: goal.allocation.amountMinor,
         targetDate: goal.targetDate ?? null,
         archived: goal.archivedAt !== undefined,
-        ledgerBalanceLabel: formatMoney(coverage.ledgerBalanceMinor, coverage.currency, coverage.scale),
-        allocatedTotalLabel: formatMoney(coverage.allocatedMinor, coverage.currency, coverage.scale),
-        availableForIncreaseLabel: formatMoney(coverage.availableForIncreaseMinor, coverage.currency, coverage.scale),
+        ledgerBalanceLabel: formatMoney(coverage.ledgerBalanceMinor, coverage.currency, coverage.scale, numberFormat),
+        allocatedTotalLabel: formatMoney(coverage.allocatedMinor, coverage.currency, coverage.scale, numberFormat),
+        availableForIncreaseLabel: formatMoney(coverage.availableForIncreaseMinor, coverage.currency, coverage.scale, numberFormat),
         shortfallLabel: coverage.shortfallMinor > 0
-          ? formatMoney(coverage.shortfallMinor, coverage.currency, coverage.scale)
+          ? formatMoney(coverage.shortfallMinor, coverage.currency, coverage.scale, numberFormat)
           : null,
         accountArchived: !account.active,
       };
@@ -2074,12 +2127,12 @@ export class SqliteFinanceRepository implements FinanceRepository {
         accountId: account.id,
         accountName: account.name,
         accountCurrency: account.currency,
-        startingBalanceLabel: formatMoney(progress.startingBalanceMinor, progress.currency, progress.scale),
-        targetBalanceLabel: formatMoney(progress.targetBalanceMinor, progress.currency, progress.scale),
+        startingBalanceLabel: formatMoney(progress.startingBalanceMinor, progress.currency, progress.scale, numberFormat),
+        targetBalanceLabel: formatMoney(progress.targetBalanceMinor, progress.currency, progress.scale, numberFormat),
         targetBalanceMinor: progress.targetBalanceMinor,
-        currentBalanceLabel: formatMoney(progress.currentBalanceMinor, progress.currency, progress.scale),
-        remainingLabel: formatMoney(progress.remainingMinor, progress.currency, progress.scale),
-        netLiabilityChangeLabel: formatMoney(progress.netLiabilityChangeMinor, progress.currency, progress.scale),
+        currentBalanceLabel: formatMoney(progress.currentBalanceMinor, progress.currency, progress.scale, numberFormat),
+        remainingLabel: formatMoney(progress.remainingMinor, progress.currency, progress.scale, numberFormat),
+        netLiabilityChangeLabel: formatMoney(progress.netLiabilityChangeMinor, progress.currency, progress.scale, numberFormat),
         netLiabilityChangeMinor: progress.netLiabilityChangeMinor,
         targetReached: progress.targetReached,
         balanceState: progress.balanceState,
@@ -2105,7 +2158,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
               classification: account.classification,
               accountType: account.type as "CASH" | "SAVINGS" | "CURRENT" | "DIGITAL_WALLET" | "CREDIT_CARD" | "CUSTOM",
               outstandingMinor: balance.amountMinor,
-              outstandingLabel: formatMoney(balance.amountMinor, balance.currency, account.scale),
+              outstandingLabel: formatMoney(balance.amountMinor, balance.currency, account.scale, numberFormat),
             };
           }),
       ),
@@ -2123,7 +2176,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
               classification: account.classification,
               accountType: account.type as "CASH" | "SAVINGS" | "CURRENT" | "DIGITAL_WALLET" | "CREDIT_CARD" | "CUSTOM",
               outstandingMinor: balance.amountMinor,
-              outstandingLabel: formatMoney(balance.amountMinor, balance.currency, account.scale),
+              outstandingLabel: formatMoney(balance.amountMinor, balance.currency, account.scale, numberFormat),
             };
           }),
       ),
@@ -2294,41 +2347,49 @@ export class SqliteFinanceRepository implements FinanceRepository {
         cashFlow.summary.income?.amountMinor ?? 0,
         workspace.reportingCurrency,
         currencyScale(workspace.reportingCurrency),
+        workspace.numberFormat,
       ),
       expensesLabel: formatMoney(
         cashFlow.summary.expenses?.amountMinor ?? 0,
         workspace.reportingCurrency,
         currencyScale(workspace.reportingCurrency),
+        workspace.numberFormat,
       ),
       netCashFlowLabel: formatMoney(
         cashFlow.summary.netCashFlow?.amountMinor ?? 0,
         workspace.reportingCurrency,
         currencyScale(workspace.reportingCurrency),
+        workspace.numberFormat,
       ),
       netWorthLabel: formatMoney(
         netWorth.summary.netWorth?.amountMinor ?? 0,
         workspace.reportingCurrency,
         currencyScale(workspace.reportingCurrency),
+        workspace.numberFormat,
       ),
       assetLabel: formatMoney(
         netWorth.summary.assets?.amountMinor ?? 0,
         workspace.reportingCurrency,
         currencyScale(workspace.reportingCurrency),
+        workspace.numberFormat,
       ),
       liabilityLabel: formatMoney(
         netWorth.summary.liabilities?.amountMinor ?? 0,
         workspace.reportingCurrency,
         currencyScale(workspace.reportingCurrency),
+        workspace.numberFormat,
       ),
       cardOutstandingLabel: formatMoney(
         cards.summary.total?.amountMinor ?? 0,
         workspace.reportingCurrency,
         currencyScale(workspace.reportingCurrency),
+        workspace.numberFormat,
       ),
       remainingBudgetLabel: formatMoney(
         budget.summary.remaining?.amountMinor ?? 0,
         budget.summary.remaining?.currency ?? workspace.reportingCurrency,
         budget.summary.remaining?.scale ?? currencyScale(workspace.reportingCurrency),
+        workspace.numberFormat,
       ),
       categorySpending: categories.rows.map((row) => ({
         name: row.label,
@@ -2336,6 +2397,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
           row.amount.converted.amountMinor,
           row.amount.converted.currency,
           row.amount.converted.scale,
+          workspace.numberFormat,
         ),
       })),
       trend: monthly.rows.map((row) => ({
@@ -2345,6 +2407,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
           row.amount.converted.amountMinor,
           row.amount.converted.currency,
           row.amount.converted.scale,
+          workspace.numberFormat,
         ),
         netMinor: row.amount.converted.amountMinor,
       })),
@@ -2354,9 +2417,10 @@ export class SqliteFinanceRepository implements FinanceRepository {
 
   async accounts(workspaceId: string): Promise<readonly AccountView[]> {
     const repository = await this.expenseRepository();
-    const [accounts, cards] = await Promise.all([
+    const [accounts, cards, numberFormat] = await Promise.all([
       repository.listAccounts(workspaceId),
       repository.listCreditCards(workspaceId),
+      workspaceNumberFormat(repository, workspaceId),
     ]);
     const cardByAccountId = new Map(
       cards.map((card) => [card.linkedLiabilityAccountId, card]),
@@ -2390,6 +2454,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
               balance.amountMinor,
               balance.currency,
               currencyScale(balance.currency),
+              numberFormat,
             ),
             availableCreditLabel:
               card === undefined || availableMinor === null
@@ -2398,6 +2463,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
                     availableMinor,
                     card.currency,
                     currencyScale(card.currency),
+                    numberFormat,
                   )}`,
             archived: account.active === false,
           };
@@ -2432,6 +2498,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
     }
 
     const asOfDate = financialDateToday();
+    const numberFormat = await workspaceNumberFormat(repository, account.workspaceId);
     const [statements, balance, repaymentTransactions] = await Promise.all([
       repository.listCreditCardStatements(card.id),
       repository.getAccountBalance(account.id, asOfDate),
@@ -2463,6 +2530,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
             shortfallMinor,
             chargeResult.minimumPaymentShortfall.currency,
             chargeResult.minimumPaymentShortfall.scale,
+            numberFormat,
           );
           return {
             id: statement.id,
@@ -2472,36 +2540,43 @@ export class SqliteFinanceRepository implements FinanceRepository {
               statement.closingBalance.amountMinor,
               statement.closingBalance.currency,
               statement.closingBalance.scale,
+              numberFormat,
             ),
             minimumPaymentLabel: formatMoney(
               statement.minimumPaymentDue.amountMinor,
               statement.minimumPaymentDue.currency,
               statement.minimumPaymentDue.scale,
+              numberFormat,
             ),
             openingBalanceLabel: formatMoney(
               statement.openingBalance.amountMinor,
               statement.openingBalance.currency,
               statement.openingBalance.scale,
+              numberFormat,
             ),
             cycleDebitTotalLabel: formatMoney(
               statement.cycleDebitTotal.amountMinor,
               statement.cycleDebitTotal.currency,
               statement.cycleDebitTotal.scale,
+              numberFormat,
             ),
             cycleCreditTotalLabel: formatMoney(
               statement.cycleCreditTotal.amountMinor,
               statement.cycleCreditTotal.currency,
               statement.cycleCreditTotal.scale,
+              numberFormat,
             ),
             cycleNetChangeLabel: formatMoney(
               statement.cycleNetChange.amountMinor,
               statement.cycleNetChange.currency,
               statement.cycleNetChange.scale,
+              numberFormat,
             ),
             paidByDueDateLabel: formatMoney(
               chargeResult.paidByDueDate.amountMinor,
               chargeResult.paidByDueDate.currency,
               chargeResult.paidByDueDate.scale,
+              numberFormat,
             ),
             minimumPaymentShortfallLabel: shortfallLabel,
             minimumPaymentStatus: minimumPaymentStatusLabel(
@@ -2546,6 +2621,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
         balance.amountMinor,
         balance.currency,
         currencyScale(balance.currency),
+        numberFormat,
       ),
       asOfDate,
       statements: statementViews,
@@ -2571,6 +2647,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
     const account = await repository.getAccount(accountId);
     if (account === null) throw new Error("This account is no longer available.");
     const entries = await repository.getJournalEntries(account.workspaceId);
+    const numberFormat = await workspaceNumberFormat(repository, account.workspaceId);
     return entries
       .flatMap((entry) => {
         if (!entry.postings.some((posting) => posting.accountId === account.id)) {
@@ -2597,6 +2674,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
             balance.amountMinor,
             balance.currency,
             account.scale,
+            numberFormat,
           ),
           memo:
             entry.postings.find((posting) => posting.accountId === account.id)
@@ -2612,11 +2690,13 @@ export class SqliteFinanceRepository implements FinanceRepository {
 
   private reconciliationSessionView(
     reconciliation: Reconciliation,
+    numberFormat: NumberFormatPreset,
   ): ReconciliationSessionView {
     const differenceLabel = formatMoney(
       reconciliation.difference.amountMinor,
       reconciliation.difference.currency,
       reconciliation.difference.scale,
+      numberFormat,
     );
     return {
       id: reconciliation.id,
@@ -2625,11 +2705,13 @@ export class SqliteFinanceRepository implements FinanceRepository {
         reconciliation.statementBalance.amountMinor,
         reconciliation.statementBalance.currency,
         reconciliation.statementBalance.scale,
+        numberFormat,
       ),
       ledgerBalanceLabel: formatMoney(
         reconciliation.ledgerBalance.amountMinor,
         reconciliation.ledgerBalance.currency,
         reconciliation.ledgerBalance.scale,
+        numberFormat,
       ),
       differenceLabel,
       differenceMinor: reconciliation.difference.amountMinor,
@@ -2639,6 +2721,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
           Math.abs(reconciliation.difference.amountMinor),
           reconciliation.difference.currency,
           reconciliation.difference.scale,
+          numberFormat,
         ),
       ),
       isMatched: reconciliation.difference.amountMinor === 0,
@@ -2666,6 +2749,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
       undefined,
       input.statementDate,
     );
+    const numberFormat = await workspaceNumberFormat(repository, account.workspaceId);
     const result = calculateReconciliation(
       account,
       entries,
@@ -2676,6 +2760,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
       result.difference.amountMinor,
       result.difference.currency,
       result.difference.scale,
+      numberFormat,
     );
     return {
       statementDate: input.statementDate,
@@ -2683,11 +2768,13 @@ export class SqliteFinanceRepository implements FinanceRepository {
         input.statementBalance.amountMinor,
         input.statementBalance.currency,
         input.statementBalance.scale,
+        numberFormat,
       ),
       ledgerBalanceLabel: formatMoney(
         result.ledgerBalance.amountMinor,
         result.ledgerBalance.currency,
         result.ledgerBalance.scale,
+        numberFormat,
       ),
       differenceLabel,
       differenceMinor: result.difference.amountMinor,
@@ -2697,6 +2784,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
           Math.abs(result.difference.amountMinor),
           result.difference.currency,
           result.difference.scale,
+          numberFormat,
         ),
       ),
       isMatched: result.difference.amountMinor === 0,
@@ -2708,9 +2796,11 @@ export class SqliteFinanceRepository implements FinanceRepository {
     accountId: string,
   ): Promise<readonly ReconciliationSessionView[]> {
     const repository = await this.expenseRepository();
-    return (await repository.listReconciliations(workspaceId, accountId)).map(
-      (item) => this.reconciliationSessionView(item),
-    );
+    const [items, numberFormat] = await Promise.all([
+      repository.listReconciliations(workspaceId, accountId),
+      workspaceNumberFormat(repository, workspaceId),
+    ]);
+    return items.map((item) => this.reconciliationSessionView(item, numberFormat));
   }
 
   async createReconciliation(
@@ -2724,8 +2814,10 @@ export class SqliteFinanceRepository implements FinanceRepository {
       statementBalance: input.statementBalance,
       includedJournalEntryIds: input.includedJournalEntryIds,
     };
+    const created = await repository.createReconciliation(record);
     return this.reconciliationSessionView(
-      await repository.createReconciliation(record),
+      created,
+      await workspaceNumberFormat(repository, input.workspaceId),
     );
   }
 
@@ -2733,8 +2825,10 @@ export class SqliteFinanceRepository implements FinanceRepository {
     id: string,
   ): Promise<ReconciliationSessionView> {
     const repository = await this.expenseRepository();
+    const completed = await repository.completeReconciliation(id);
     return this.reconciliationSessionView(
-      await repository.completeReconciliation(id),
+      completed,
+      await workspaceNumberFormat(repository, completed.workspaceId),
     );
   }
 
@@ -2742,8 +2836,10 @@ export class SqliteFinanceRepository implements FinanceRepository {
     id: string,
   ): Promise<ReconciliationSessionView> {
     const repository = await this.expenseRepository();
+    const reopened = await repository.reopenReconciliation(id);
     return this.reconciliationSessionView(
-      await repository.reopenReconciliation(id),
+      reopened,
+      await workspaceNumberFormat(repository, reopened.workspaceId),
     );
   }
 
@@ -3349,9 +3445,9 @@ export class SqliteFinanceRepository implements FinanceRepository {
           rollover: budget.rollover,
           refundPolicy: budget.refundPolicy,
           warningBasisPoints: budget.warningBasisPoints,
-          spentLabel: formatMoney(calculation.actualMinor, budget.amount.currency, scale),
-          limitLabel: formatMoney(calculation.allocatedMinor, budget.amount.currency, scale),
-          remainingLabel: formatMoney(calculation.remainingMinor, budget.amount.currency, scale),
+          spentLabel: formatMoney(calculation.actualMinor, budget.amount.currency, scale, workspace.numberFormat),
+          limitLabel: formatMoney(calculation.allocatedMinor, budget.amount.currency, scale, workspace.numberFormat),
+          remainingLabel: formatMoney(calculation.remainingMinor, budget.amount.currency, scale, workspace.numberFormat),
           utilization,
           state: calculation.exceeded ? "exceeded" : calculation.warning ? "warning" : "on-track",
         };
@@ -3473,7 +3569,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
         status: report.empty
           ? ("requires-data" as const)
           : ("available" as const),
-        highlights: highlights(report),
+        highlights: highlights(report, workspace.numberFormat),
         parameters,
         generatedAt: report.generatedAt,
         filterSummary: report.filterSummary,

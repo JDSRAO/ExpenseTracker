@@ -15,7 +15,7 @@ import type {
   TransactionAttachment,
   Workspace,
 } from "@expense/domain";
-import { ACCOUNT_CLASSIFICATIONS } from "@expense/domain";
+import { ACCOUNT_CLASSIFICATIONS, DATE_FORMATS, FIRST_DAY_OF_WEEK_VALUES, NUMBER_FORMAT_PRESETS } from "@expense/domain";
 import { assertCurrencyCode, assertMoney } from "./currency.js";
 import { fail } from "./errors.js";
 
@@ -74,7 +74,14 @@ export function assertWorkspace(workspace: Workspace): void {
   assertDurableRecord(workspace);
   assertCurrencyCode(workspace.reportingCurrency, "reportingCurrency");
   if (!workspace.name.trim()) fail("workspace name is required");
-  if (!workspace.locale.trim() || !workspace.timeZone.trim()) fail("locale and timeZone are required");
+  if (!workspace.timeZone.trim()) fail("timeZone is required");
+  if (!DATE_FORMATS.includes(workspace.dateFormat)) fail(`dateFormat must be one of ${DATE_FORMATS.join(", ")}`);
+  if (!NUMBER_FORMAT_PRESETS.includes(workspace.numberFormat)) {
+    fail(`numberFormat must be one of ${NUMBER_FORMAT_PRESETS.join(", ")}`);
+  }
+  if (!FIRST_DAY_OF_WEEK_VALUES.includes(workspace.firstDayOfWeek)) {
+    fail(`firstDayOfWeek must be one of ${FIRST_DAY_OF_WEEK_VALUES.join(", ")}`);
+  }
 }
 
 export function assertAccount(account: Account): void {

@@ -26,6 +26,7 @@ import type {
 import type { RootStackParamList } from "../navigation/types";
 import { useRepositoryData } from "../hooks/useRepositoryData";
 import { useFinance } from "../state/FinanceProvider";
+import { displayCalendarDate } from "../data/displayFormat";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Reconciliation">;
 
@@ -49,8 +50,9 @@ export function ReconciliationScreen({
   route,
   navigation,
 }: Props): React.JSX.Element {
-  const { repository, workspaceId, refreshToken, refresh } = useFinance();
+  const { repository, workspace, workspaceId, refreshToken, refresh } = useFinance();
   const { theme } = useTheme();
+  const dateFormat = workspace.dateFormat;
   const accountId = route.params.accountId;
   const [statementDate, setStatementDate] = useState(currentFinancialDate);
   const [statementBalanceInput, setStatementBalanceInput] = useState("");
@@ -234,7 +236,7 @@ export function ReconciliationScreen({
     }
     Alert.alert(
       "Post a separate adjustment?",
-      `This will post a separate balanced journal dated ${statementDate} for ${preview.differenceLabel} using ${data?.offsets.find((item) => item.id === selectedOffsetId)?.name ?? "the selected offset account"}. It will not edit posted entries or change this saved snapshot.`,
+      `This will post a separate balanced journal dated ${displayCalendarDate(statementDate, dateFormat)} for ${preview.differenceLabel} using ${data?.offsets.find((item) => item.id === selectedOffsetId)?.name ?? "the selected offset account"}. It will not edit posted entries or change this saved snapshot.`,
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -403,7 +405,7 @@ export function ReconciliationScreen({
               <>
                 <Card accessibilityLabel="Reconciliation balance comparison">
                   <AppText variant="heading" accessibilityRole="header">
-                    Balance comparison · {preview.statementDate}
+                    Balance comparison · {displayCalendarDate(preview.statementDate, dateFormat)}
                   </AppText>
                   <AppText>
                     Statement balance: {preview.statementBalanceLabel}
@@ -422,7 +424,7 @@ export function ReconciliationScreen({
                 </Card>
                 <Card accessibilityLabel="Review account activity">
                   <AppText variant="heading" accessibilityRole="header">
-                    Activity through {statementDate}
+                    Activity through {displayCalendarDate(statementDate, dateFormat)}
                   </AppText>
                   <AppText variant="caption">
                     Mark only statement lines you have checked as matched.
@@ -447,7 +449,7 @@ export function ReconciliationScreen({
                           }}
                         >
                           <AppText>
-                            {item.financialDate} · {item.memo || "Account activity"}
+                            {displayCalendarDate(item.financialDate, dateFormat)} · {item.memo || "Account activity"}
                           </AppText>
                           <AppText>
                             {item.amountLabel}
@@ -461,7 +463,7 @@ export function ReconciliationScreen({
                           <Button
                             label={matched ? "Mark as unmatched" : "Mark as matched"}
                             variant="secondary"
-                            accessibilityLabel={`${matched ? "Mark as unmatched" : "Mark as matched"} activity ${item.financialDate} ${item.amountLabel}`}
+                            accessibilityLabel={`${matched ? "Mark as unmatched" : "Mark as matched"} activity ${displayCalendarDate(item.financialDate, dateFormat)} ${item.amountLabel}`}
                             onPress={() => toggleMatched(item.entryId)}
                           />
                         </View>
@@ -572,7 +574,7 @@ export function ReconciliationScreen({
                 sessions.map((session) => (
                   <View key={session.id} style={{ gap: theme.spacing.sm }}>
                     <AppText>
-                      {session.statementDate} · {session.status === "RECONCILED" ? "Complete" : "Open"}
+                      {displayCalendarDate(session.statementDate, dateFormat)} · {session.status === "RECONCILED" ? "Complete" : "Open"}
                     </AppText>
                     <AppText variant="caption">
                       Statement {session.statementBalanceLabel} · Ledger {session.ledgerBalanceLabel}
@@ -583,7 +585,7 @@ export function ReconciliationScreen({
                     <Button
                       label={reviewedSession?.id === session.id ? "Hide saved review" : "Review saved reconciliation"}
                       variant="secondary"
-                      accessibilityLabel={`Review reconciliation from ${session.statementDate}`}
+                      accessibilityLabel={`Review reconciliation from ${displayCalendarDate(session.statementDate, dateFormat)}`}
                       onPress={() => viewSession(session)}
                     />
                     {reviewedSession?.id === session.id ? (
@@ -600,7 +602,7 @@ export function ReconciliationScreen({
                             .filter((item) => item.financialDate <= session.statementDate)
                             .map((item) => (
                               <AppText key={item.entryId} variant="caption">
-                                {item.financialDate} · {item.amountLabel} · {session.includedJournalEntryIds.includes(item.entryId) ? "Matched" : "Unmatched"}
+                                {displayCalendarDate(item.financialDate, dateFormat)} · {item.amountLabel} · {session.includedJournalEntryIds.includes(item.entryId) ? "Matched" : "Unmatched"}
                               </AppText>
                             ))
                         )}

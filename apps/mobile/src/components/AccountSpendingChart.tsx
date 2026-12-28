@@ -2,6 +2,7 @@ import { AppText, EmptyState, LedgerRow, ReportBarChart, useTheme, type ReportCh
 import type { ExecutableReportRow } from "@expense/reporting";
 import { useWindowDimensions, View } from "react-native";
 import { formatMoney } from "../data/money";
+import type { NumberFormatPreset } from "@expense/domain";
 
 export type SourceAccountSpendingItem = ReportChartItem & {
   readonly key: string;
@@ -16,6 +17,7 @@ export type SourceAccountSpendingItem = ReportChartItem & {
  */
 export function sourceAccountSpendingItems(
   rows: readonly ExecutableReportRow[],
+  numberFormat: NumberFormatPreset,
 ): readonly SourceAccountSpendingItem[] {
   return rows
     .filter((row) => row.amount.converted.amountMinor > 0)
@@ -26,7 +28,7 @@ export function sourceAccountSpendingItems(
       return {
         key: row.key,
         label: row.label,
-        exactText: formatMoney(amount.amountMinor, amount.currency, amount.scale),
+        exactText: formatMoney(amount.amountMinor, amount.currency, amount.scale, numberFormat),
         ratio: (row.chartRatioBasisPoints ?? 0) / 10_000,
         cue: "Expense amount",
       };
@@ -35,12 +37,14 @@ export function sourceAccountSpendingItems(
 
 export function AccountSpendingChart({
   rows,
+  numberFormat,
 }: {
   readonly rows: readonly ExecutableReportRow[];
+  readonly numberFormat: NumberFormatPreset;
 }): React.JSX.Element {
   const { theme } = useTheme();
   const { width: windowWidth } = useWindowDimensions();
-  const items = sourceAccountSpendingItems(rows);
+  const items = sourceAccountSpendingItems(rows, numberFormat);
 
   if (items.length === 0) {
     return (

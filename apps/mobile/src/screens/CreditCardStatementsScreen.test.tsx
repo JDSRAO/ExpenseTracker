@@ -92,6 +92,7 @@ vi.mock("@expense/ui", async () => {
 vi.mock("../state/FinanceProvider", () => ({
   useFinance: () => ({
     repository: mocks.repository,
+    workspace: { dateFormat: "DD/MM/YYYY", numberFormat: "indian" },
     refreshToken: 0,
   }),
 }));
@@ -253,13 +254,13 @@ describe("CreditCardStatementsScreen", () => {
     const root = await renderScreen();
     const text = renderedText(root);
     expect(text).toContain("Statement snapshots are immutable");
-    expect(text).toContain("2026-02-25");
+    expect(text).toContain("25/02/2026");
     expect(text).toContain("Statement amount:");
     expect(text).toContain("Minimum payment:");
     expect(text).toContain("Remaining liability:");
     expect(text).toContain("₹8,000.00");
     expect(text).toContain("₹800.00");
-    expect(text).toContain("2026-02-28");
+    expect(text).toContain("28/02/2026");
     expect(text).toContain("₹200.00");
     expect(text).toContain("Repayment in cycle");
     expect(text).toContain("Everyday account");
@@ -301,6 +302,6 @@ describe("CreditCardStatementsScreen", () => {
       await Promise.resolve();
     });
     expect(mocks.repository.creditCardStatements).toHaveBeenCalledTimes(2);
-    expect(renderedText(root)).toContain("2026-02-25");
+    expect(renderedText(root)).toContain("25/02/2026");
   });
 });

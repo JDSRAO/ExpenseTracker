@@ -70,7 +70,11 @@ afterEach(() => {
 function render(props: { value?: string; onChange?: (code: string) => void } = {}) {
   act(() => {
     renderer = TestRenderer.create(
-      <CurrencyPicker onChange={props.onChange ?? vi.fn()} value={props.value} />,
+      <CurrencyPicker
+        numberFormat="indian"
+        onChange={props.onChange ?? vi.fn()}
+        value={props.value}
+      />,
     );
   });
   return renderer!.root;

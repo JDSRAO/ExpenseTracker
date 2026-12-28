@@ -24,6 +24,7 @@ import { ALL_TRANSACTIONS_QUERY } from "../data/types";
 import { useRepositoryData } from "../hooks/useRepositoryData";
 import type { RootStackParamList } from "../navigation/types";
 import { useFinance } from "../state/FinanceProvider";
+import { displayCalendarDate } from "../data/displayFormat";
 import { formatLocalFinancialDate } from "./entryForm";
 import {
   endConfirmationCopy,
@@ -42,7 +43,8 @@ const frequencies: readonly { id: RecurrenceFrequency; name: string }[] = [
 
 export function RecurringTransactionsScreen({ route }: Props): React.JSX.Element {
   const { theme } = useTheme();
-  const { repository, workspaceId, refreshToken, refresh } = useFinance();
+  const { repository, workspace, workspaceId, refreshToken, refresh } = useFinance();
+  const dateFormat = workspace.dateFormat;
   const repeatDraft = route.params?.repeatDraft;
   const load = useCallback(async () => ({
     rules: await repository.recurringRules(workspaceId),
@@ -381,8 +383,8 @@ export function RecurringTransactionsScreen({ route }: Props): React.JSX.Element
               <AppText variant="heading">{rule.templateLabel}</AppText>
               <AppText>{rule.frequency} · every {rule.interval} · {rule.state}</AppText>
               <AppText variant="caption">
-                Starts {rule.startsOn}
-                {rule.endsOn ? ` · ends ${rule.endsOn}` : " · no end date"}
+                Starts {displayCalendarDate(rule.startsOn, dateFormat)}
+                {rule.endsOn ? ` · ends ${displayCalendarDate(rule.endsOn, dateFormat)}` : " · no end date"}
                 {rule.occurrenceLimit !== null ? ` · limit ${rule.occurrenceLimit}` : ""}
               </AppText>
               <AppText variant="caption">
@@ -435,7 +437,7 @@ export function RecurringTransactionsScreen({ route }: Props): React.JSX.Element
             {previewDates.length === 0 ? (
               <AppText variant="caption">No preview dates yet. Choose Preview on a rule.</AppText>
             ) : previewDates.map((date) => (
-              <AppText key={date}>{date}</AppText>
+              <AppText key={date}>{displayCalendarDate(date, dateFormat)}</AppText>
             ))}
           </Card>
         ) : null}
@@ -447,7 +449,7 @@ export function RecurringTransactionsScreen({ route }: Props): React.JSX.Element
               <AppText variant="caption">No occurrences have been generated or skipped for this rule.</AppText>
             ) : history.map((item) => (
               <View key={item.id}>
-                <AppText>{item.occurrenceDate} · {item.status}</AppText>
+                <AppText>{displayCalendarDate(item.occurrenceDate, dateFormat)} · {item.status}</AppText>
                 <AppText variant="caption">
                   {item.transactionId ? `Transaction ${item.transactionId}` : "No transaction"} ·
                   {item.journalBatchId ? ` Journal ${item.journalBatchId}` : " No journal"}

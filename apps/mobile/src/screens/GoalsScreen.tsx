@@ -13,6 +13,8 @@ import { useCallback, useState } from "react";
 import { ActivityIndicator, Alert, ScrollView } from "react-native";
 import { WorkspaceHeader } from "../components/WorkspaceHeader";
 import { formatMoneyInput, parseExactMoney, parseExactMoneyAllowZero } from "../data/money";
+import { displayCalendarDate } from "../data/displayFormat";
+import type { DateFormat } from "@expense/domain";
 import type {
   DebtGoalView,
   SavingsGoalView,
@@ -24,7 +26,7 @@ import { useFinance } from "../state/FinanceProvider";
 type GoalKind = "savings" | "debt";
 
 export function GoalsScreen(): React.JSX.Element {
-  const { repository, workspaceId, refreshToken, refresh } = useFinance();
+  const { repository, workspaceId, refreshToken, refresh, workspace } = useFinance();
   const { theme } = useTheme();
   const load = useCallback(
     () => repository.goals(workspaceId),
@@ -281,6 +283,7 @@ export function GoalsScreen(): React.JSX.Element {
                   <SavingsGoalCard
                     key={goal.id}
                     goal={goal}
+                    dateFormat={workspace.dateFormat}
                     archiving={archivingId === goal.id}
                     onEdit={() => openSavingsEdit(goal)}
                     onArchive={() => confirmArchive("savings", goal)}
@@ -312,6 +315,7 @@ export function GoalsScreen(): React.JSX.Element {
                   <DebtGoalCard
                     key={goal.id}
                     goal={goal}
+                    dateFormat={workspace.dateFormat}
                     archiving={archivingId === goal.id}
                     onEdit={() => openDebtEdit(goal)}
                     onArchive={() => confirmArchive("debt", goal)}
@@ -396,11 +400,13 @@ function goalAccountScale(
 
 function SavingsGoalCard({
   goal,
+  dateFormat,
   archiving,
   onEdit,
   onArchive,
 }: {
   goal: SavingsGoalView;
+  dateFormat: DateFormat;
   archiving: boolean;
   onEdit: () => void;
   onArchive: () => void;
@@ -420,7 +426,7 @@ function SavingsGoalCard({
         Savings earmark allocation: {goal.allocationLabel}
       </AppText>
       <AppText>Target: {goal.targetAmountLabel}</AppText>
-      {goal.targetDate ? <AppText variant="caption">Target date: {goal.targetDate}</AppText> : null}
+      {goal.targetDate ? <AppText variant="caption">Target date: {displayCalendarDate(goal.targetDate, dateFormat)}</AppText> : null}
       <Row style={{ marginTop: theme.spacing.sm }}>
         <AppText variant="caption">Ledger asset balance</AppText>
         <AppText>{goal.ledgerBalanceLabel}</AppText>
@@ -452,11 +458,13 @@ function SavingsGoalCard({
 
 function DebtGoalCard({
   goal,
+  dateFormat,
   archiving,
   onEdit,
   onArchive,
 }: {
   goal: DebtGoalView;
+  dateFormat: DateFormat;
   archiving: boolean;
   onEdit: () => void;
   onArchive: () => void;
@@ -497,7 +505,7 @@ function DebtGoalCard({
           Debt regressed by {goal.netLiabilityChangeLabel} since the goal baseline.
         </AppText>
       ) : null}
-      {goal.targetDate ? <AppText variant="caption">Target date: {goal.targetDate}</AppText> : null}
+      {goal.targetDate ? <AppText variant="caption">Target date: {displayCalendarDate(goal.targetDate, dateFormat)}</AppText> : null}
       <Button label="Edit" onPress={onEdit} variant="secondary" />
       <Button
         label={archiving ? "Archiving..." : "Archive"}

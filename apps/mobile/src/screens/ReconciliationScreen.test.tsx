@@ -153,6 +153,7 @@ vi.mock("@expense/ui", async () => {
 vi.mock("../state/FinanceProvider", () => ({
   useFinance: () => ({
     repository: mocks.repository,
+    workspace: { dateFormat: "DD/MM/YYYY", numberFormat: "indian" },
     workspaceId: "workspace-1",
     refreshToken: 0,
     refresh: mocks.refresh,
@@ -380,7 +381,7 @@ describe("ReconciliationScreen", () => {
       act(() =>
         pressByLabel(
           root,
-          "Mark as matched activity 2000-01-01 ₹10.00",
+          "Mark as matched activity 01/01/2000 ₹10.00",
         ),
       );
       await act(async () => {
@@ -480,7 +481,7 @@ describe("ReconciliationScreen", () => {
     act(() =>
       pressByLabel(
         root,
-        "Mark as matched activity 2000-01-01 ₹10.00",
+        "Mark as matched activity 01/01/2000 ₹10.00",
       ),
     );
     await act(async () => {

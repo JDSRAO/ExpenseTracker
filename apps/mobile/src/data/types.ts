@@ -1,7 +1,10 @@
 import type {
   AccountClassification,
   Category,
+  DateFormat,
+  FirstDayOfWeek,
   Money,
+  NumberFormatPreset,
   PaymentMode,
   Reconciliation,
   TransactionAttachment,
@@ -46,6 +49,9 @@ export type WorkspaceView = {
   id: string;
   name: string;
   currency: string;
+  dateFormat: DateFormat;
+  numberFormat: NumberFormatPreset;
+  firstDayOfWeek: FirstDayOfWeek;
 };
 
 export type TransactionView = {
@@ -756,6 +762,14 @@ export type FinanceRepository = {
   createWorkspace(name: string, reportingCurrency?: string): Promise<WorkspaceView>;
   getCurrencyChangeStatus(workspaceId: string): Promise<CurrencyChangeStatus>;
   changeWorkspaceCurrency(workspaceId: string, currency: string): Promise<WorkspaceView>;
+  updateWorkspaceDisplayFormats(
+    workspaceId: string,
+    formats: {
+      dateFormat: DateFormat;
+      numberFormat: NumberFormatPreset;
+      firstDayOfWeek: FirstDayOfWeek;
+    },
+  ): Promise<WorkspaceView>;
   entryOptions(workspaceId: string): Promise<EntryOptions>;
   transactionFilterOptions(
     workspaceId: string,

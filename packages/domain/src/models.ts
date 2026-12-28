@@ -6,11 +6,38 @@ import type {
   UserAccountType,
 } from "./primitives.js";
 
+export const DATE_FORMATS = ["DD/MM/YYYY", "MM/DD/YYYY", "YYYY-MM-DD"] as const;
+export type DateFormat = (typeof DATE_FORMATS)[number];
+
+export const NUMBER_FORMAT_PRESETS = ["indian", "international", "european"] as const;
+export type NumberFormatPreset = (typeof NUMBER_FORMAT_PRESETS)[number];
+
+export const FIRST_DAY_OF_WEEK_VALUES = ["sunday", "monday"] as const;
+export type FirstDayOfWeek = (typeof FIRST_DAY_OF_WEEK_VALUES)[number];
+
+export interface WorkspaceDisplayFormats {
+  readonly dateFormat: DateFormat;
+  readonly numberFormat: NumberFormatPreset;
+  readonly firstDayOfWeek: FirstDayOfWeek;
+}
+
+export function defaultWorkspaceDisplayFormats(reportingCurrency: string): WorkspaceDisplayFormats {
+  if (reportingCurrency === "INR") {
+    return { dateFormat: "DD/MM/YYYY", numberFormat: "indian", firstDayOfWeek: "monday" };
+  }
+  if (reportingCurrency === "USD") {
+    return { dateFormat: "MM/DD/YYYY", numberFormat: "international", firstDayOfWeek: "sunday" };
+  }
+  return { dateFormat: "DD/MM/YYYY", numberFormat: "european", firstDayOfWeek: "monday" };
+}
+
 export interface Workspace extends DurableRecord {
   readonly name: string;
   readonly reportingCurrency: string;
-  readonly locale: string;
   readonly timeZone: string;
+  readonly dateFormat: DateFormat;
+  readonly numberFormat: NumberFormatPreset;
+  readonly firstDayOfWeek: FirstDayOfWeek;
 }
 
 export interface Account extends DurableRecord {

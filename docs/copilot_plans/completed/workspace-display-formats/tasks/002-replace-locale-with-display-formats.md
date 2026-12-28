@@ -1,6 +1,6 @@
 # 002 - Replace locale with display formats in the data layer
 
-**Status:** pending
+**Status:** done
 
 Plan: [workspace-display-formats](../plan.md)
 
@@ -56,10 +56,19 @@ pnpm --filter @expense/database test
 
 ## Completion criteria
 
-- [ ] Tests written first and then pass.
-- [ ] Migration maps before it drops and is additive in numbering.
-- [ ] Fixtures updated.
-- [ ] No amounts or transaction dates were modified by the migration.
+- [x] Tests written first and then pass.
+- [x] Migration maps before it drops and is additive in numbering.
+- [x] Fixtures updated.
+- [x] No amounts or transaction dates were modified by the migration.
+
+## Results
+
+- Agent: SQLite Migration and Restore (worker `e27bf8b9-1822-458a-a902-d6c5cc485aac`).
+- Migration 14 (`replace-workspace-locale-with-display-formats`) rewrites the `locale` key inside the workspace JSON `payload` with `json_set`/`json_remove`. It does not add or drop SQL columns, because `locale` was never an SQL column. Mapping: `en-IN` → indian/DD/MM/YYYY/monday; `en-US` → international/MM/DD/YYYY/sunday; other → international/YYYY-MM-DD/monday. The `WHERE` guard makes reruns a no-op.
+- Creation defaults follow the currency: USD → international/MM/DD/YYYY/sunday; INR → indian/DD/MM/YYYY/monday; other → european/DD/MM/YYYY/monday.
+- Docs updated: `docs/schema-and-migrations.md`, `docs/data-dictionary.md`. `docs/adrs/0007-workspace-currency.md` left unchanged as a historical record.
+- Validation (orchestrator rerun): `pnpm --filter @expense/database test` 72/72; `pnpm --filter @expense/validation test` 8/8; `pnpm --filter @expense/database typecheck` pass; `pnpm --filter @expense/mobile typecheck` pass; `pnpm test:accounting` pass (26 ledger, 72 database).
+- Open risks: historical `operation_log` entries and older backups still contain `locale`; restore/sync readers of old backups and of records with `schemaVersion: 14` need review before release. Mobile lint not run. Workspace `schemaVersion` remains `1`.
 
 ## Verification
 

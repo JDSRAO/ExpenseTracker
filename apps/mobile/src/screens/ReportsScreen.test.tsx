@@ -374,6 +374,7 @@ vi.mock("../state/FinanceProvider", () => ({
     };
     return () => ({
       repository,
+      workspace: { id: mocks.financeState.workspaceId, currency: "USD", numberFormat: "international" },
       workspaceId: mocks.financeState.workspaceId,
       refreshToken: mocks.financeState.refreshToken,
     });

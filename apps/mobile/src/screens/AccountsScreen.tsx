@@ -46,7 +46,7 @@ export function AccountsScreen(): React.JSX.Element {
         NativeStackNavigationProp<RootStackParamList>
       >
     >();
-  const { repository, workspaceId, refreshToken } =
+  const { repository, workspaceId, workspace, refreshToken } =
     useFinance();
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
@@ -106,7 +106,7 @@ export function AccountsScreen(): React.JSX.Element {
           ) : spending.error ? (
             <AppText variant="caption">Spending by account is unavailable right now.</AppText>
           ) : spending.data ? (
-            <AccountSpendingChart rows={spending.data.rows} />
+            <AccountSpendingChart rows={spending.data.rows} numberFormat={workspace.numberFormat} />
           ) : null}
         </LedgerGroup>
 

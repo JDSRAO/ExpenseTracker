@@ -1,3 +1,5 @@
+import type { DateFormat } from "@expense/domain";
+import { formatCalendarDate } from "../data/displayFormat";
 import type { TransactionQuery, TransactionType, TransactionView } from "../data/types";
 
 export type TransactionPeriodSection = {
@@ -7,32 +9,19 @@ export type TransactionPeriodSection = {
 };
 
 const weekdayLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
-const monthLabels = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-] as const;
 
-export function transactionPeriodTitle(date: string): string {
+export function transactionPeriodTitle(date: string, dateFormat: DateFormat): string {
   if (!isValidFinancialDate(date)) return date;
   const year = Number(date.slice(0, 4));
   const month = Number(date.slice(5, 7));
   const day = Number(date.slice(8, 10));
   const localNoon = new Date(year, month - 1, day, 12);
-  return `${weekdayLabels[localNoon.getDay()]}, ${day} ${monthLabels[month - 1]} ${year}`;
+  return `${weekdayLabels[localNoon.getDay()]}, ${formatCalendarDate(date, dateFormat)}`;
 }
 
 export function groupTransactionsByPeriod(
   transactions: readonly TransactionView[],
+  dateFormat: DateFormat,
 ): readonly TransactionPeriodSection[] {
   const groups = new Map<string, TransactionView[]>();
   for (const transaction of transactions) {
@@ -45,7 +34,7 @@ export function groupTransactionsByPeriod(
   }
   return Array.from(groups, ([date, data]) => ({
     key: date,
-    title: transactionPeriodTitle(date),
+    title: transactionPeriodTitle(date, dateFormat),
     data,
   }));
 }

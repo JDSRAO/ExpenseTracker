@@ -1,6 +1,6 @@
 # 003 - Build the presets and the shared formatter
 
-**Status:** pending
+**Status:** done
 
 Plan: [workspace-display-formats](../plan.md)
 
@@ -53,9 +53,18 @@ pnpm --filter @expense/import-export test
 
 ## Completion criteria
 
-- [ ] Tests written first and then pass.
-- [ ] No direct locale formatting remains in screens.
-- [ ] Export and import are unchanged.
+- [x] Tests written first and then pass.
+- [x] No direct locale formatting remains in screens.
+- [x] Export and import are unchanged.
+
+## Results
+
+- Agent: Accounting Feature Engineer (worker `c7187896-fe75-48f8-98db-b0472256af49`), with one same-task follow-up for date routing.
+- Added `apps/mobile/src/data/displayFormat.ts`: pure `formatMinorAmount` (indian, international, european; JPY scale 0, KWD scale 3), `formatCalendarDate`, `displayCalendarDate` (returns the raw stored string on malformed input), and `firstDayOfWeekIndex`. Money formatting in `money.ts` delegates to it.
+- Screens route read-only dates through the workspace `dateFormat`. Inputs, pickers, and logic values stay ISO.
+- Export/import unchanged (`packages/import-export/src/import-export.test.ts`).
+- Validation (orchestrator rerun): `pnpm --filter @expense/mobile typecheck` exit 0; `pnpm --filter @expense/mobile test` 37/37 files passed; `pnpm --filter @expense/mobile lint` exit 0; `pnpm --filter @expense/import-export test` exit 0.
+- Open items: transaction section titles now show numeric dates (for example "Wed, 23/12/2026"), a visible change to confirm. `formatCalendarDate` does not check days per month (for example "2026-02-30" formats). The minus sign is U+2212.
 
 ## Verification
 

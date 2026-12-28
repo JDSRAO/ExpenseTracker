@@ -62,7 +62,7 @@ type DatePickerTarget = "startDate" | "endDate";
 export function TransactionsScreen(): React.JSX.Element {
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const { repository, workspaceId, refreshToken } = useFinance();
+  const { repository, workspace, workspaceId, refreshToken } = useFinance();
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const tabBarHeight = useBottomTabBarHeight();
@@ -92,8 +92,8 @@ export function TransactionsScreen(): React.JSX.Element {
     retry: retryTransactions,
   } = useRepositoryData(loadTransactions, refreshToken);
   const transactionSections = useMemo(
-    () => groupTransactionsByPeriod(data ?? []),
-    [data],
+    () => groupTransactionsByPeriod(data ?? [], workspace.dateFormat),
+    [data, workspace.dateFormat],
   );
   const loadOptions = useCallback(
     () => repository.transactionFilterOptions(workspaceId),

@@ -20,6 +20,7 @@ import { useRepositoryData } from "../hooks/useRepositoryData";
 import { ExpoReceiptAttachmentStore } from "../data/receiptAttachmentStore";
 import type { RootStackParamList } from "../navigation/types";
 import { useFinance } from "../state/FinanceProvider";
+import { displayCalendarDate } from "../data/displayFormat";
 import { createRepeatDraft, formatLocalFinancialDate } from "./entryForm";
 
 type Props = NativeStackScreenProps<RootStackParamList, "TransactionDetail">;
@@ -35,7 +36,7 @@ export function TransactionDetailScreen({
   navigation,
 }: Props): React.JSX.Element {
   const { theme } = useTheme();
-  const { repository, workspaceId, refreshToken, refresh } = useFinance();
+  const { repository, workspace, workspaceId, refreshToken, refresh } = useFinance();
   const load = useCallback(
     () => repository.transaction(workspaceId, route.params.transactionId),
     [repository, route.params.transactionId, workspaceId],
@@ -506,7 +507,7 @@ export function TransactionDetailScreen({
             ) : null}
             <Card accessibilityLabel="Transaction details">
               <Detail label="Type" value={data.type} />
-              <Detail label="Financial date" value={data.date} />
+              <Detail label="Financial date" value={displayCalendarDate(data.date, workspace.dateFormat)} />
               <Detail label="Category" value={data.category} />
               <Detail label="Account" value={data.account} />
               {data.destinationAccount ? (
@@ -663,10 +664,10 @@ export function TransactionDetailScreen({
                 {data.relatedRefunds.map((refund) => (
                   <View
                     key={refund.id}
-                    accessibilityLabel={`Refund ${refund.amountLabel} on ${refund.financialDate}`}
+                    accessibilityLabel={`Refund ${refund.amountLabel} on ${displayCalendarDate(refund.financialDate, workspace.dateFormat)}`}
                   >
                     <AppText>
-                      {refund.amountLabel} on {refund.financialDate} · {refund.destinationLabel}
+                      {refund.amountLabel} on {displayCalendarDate(refund.financialDate, workspace.dateFormat)} · {refund.destinationLabel}
                     </AppText>
                     <AppText variant="caption">{refund.policyLabel}</AppText>
                   </View>
@@ -993,7 +994,7 @@ export function TransactionDetailScreen({
               {data.journalHistory.map((entry) => (
                 <View key={entry.id} accessibilityLabel={entry.relationshipLabel}>
                   <AppText>
-                    {entry.relationshipLabel} · {entry.financialDate}
+                    {entry.relationshipLabel} · {displayCalendarDate(entry.financialDate, workspace.dateFormat)}
                   </AppText>
                   <AppText variant="caption">{entry.memo}</AppText>
                 </View>

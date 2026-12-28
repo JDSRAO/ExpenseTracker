@@ -1,4 +1,5 @@
 import { AppText, useTheme } from "@expense/ui";
+import type { NumberFormatPreset } from "@expense/domain";
 import { CURRENCY_SCALES } from "@expense/validation";
 import { useMemo, useState } from "react";
 import { FlatList, Pressable, TextInput, View } from "react-native";
@@ -11,6 +12,7 @@ interface CurrencyOption {
   code: string;
   name: string;
   symbol: string;
+  scale: number;
   sample: string;
 }
 
@@ -35,17 +37,15 @@ function currencySymbol(code: string): string {
 }
 
 // The scale comes from the validation package's ISO 4217 table; names and symbols come from Intl.
-const CURRENCY_OPTIONS: readonly CurrencyOption[] = Object.keys(CURRENCY_SCALES)
+// Sample amounts are formatted with the workspace number preset at render time.
+const CURRENCY_OPTIONS: readonly Omit<CurrencyOption, "sample">[] = Object.keys(CURRENCY_SCALES)
   .sort()
-  .map((code) => {
-    const scale = CURRENCY_SCALES[code] ?? 2;
-    return {
-      code,
-      name: nameFormatter?.of(code) ?? code,
-      symbol: currencySymbol(code),
-      sample: formatMoney(SAMPLE_MINOR_AMOUNT, code, scale),
-    };
-  });
+  .map((code) => ({
+    code,
+    name: nameFormatter?.of(code) ?? code,
+    symbol: currencySymbol(code),
+    scale: CURRENCY_SCALES[code] ?? 2,
+  }));
 
 const OPTIONS_BY_CODE = new Map(
   CURRENCY_OPTIONS.map((option) => [option.code, option]),
@@ -61,23 +61,37 @@ function matchesSearch(option: CurrencyOption, query: string): boolean {
 
 export function CurrencyPicker({
   value = "INR",
+  numberFormat,
   onChange,
 }: {
   value?: string | undefined;
+  numberFormat: NumberFormatPreset;
   onChange: (currency: string) => void;
 }): React.JSX.Element {
   const { theme } = useTheme();
   const [query, setQuery] = useState("");
   const normalizedQuery = query.trim().toLowerCase();
 
+  const options = useMemo<readonly CurrencyOption[]>(
+    () =>
+      CURRENCY_OPTIONS.map((option) => ({
+        ...option,
+        sample: formatMoney(
+          SAMPLE_MINOR_AMOUNT,
+          option.code,
+          option.scale,
+          numberFormat,
+        ),
+      })),
+    [numberFormat],
+  );
+
   const filtered = useMemo(
     () =>
       normalizedQuery === ""
-        ? CURRENCY_OPTIONS
-        : CURRENCY_OPTIONS.filter((option) =>
-            matchesSearch(option, normalizedQuery),
-          ),
-    [normalizedQuery],
+        ? options
+        : options.filter((option) => matchesSearch(option, normalizedQuery)),
+    [normalizedQuery, options],
   );
 
   const renderRow = (option: CurrencyOption) => {

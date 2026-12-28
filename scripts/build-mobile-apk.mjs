@@ -8,6 +8,7 @@ const outputDirectory = resolve(repositoryRoot, ".docker-output");
 const image = "reactnativecommunity/react-native-android:latest";
 const gradleCacheVolume = "expense-tracker-gradle-cache";
 const pnpmStoreVolume = "expense-tracker-pnpm-store";
+const turboCacheVolume = "expense-tracker-turbo-cache";
 const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
 const apkName = `app-release-${timestamp}.apk`;
 const architectures = process.env.ANDROID_ARCHITECTURES?.trim();
@@ -69,7 +70,7 @@ printf 'sdk.dir=/opt/android\n' > apps/mobile/android/local.properties
 corepack enable
 corepack prepare pnpm@10.14.0 --activate
 pnpm install --frozen-lockfile
-pnpm run build:mobile-dependencies
+pnpm run build:mobile-dependencies -- --cache-dir=/turbo-cache
 cd apps/mobile/android
 ./gradlew assembleRelease --console=plain --build-cache${architectures ? ` -PreactNativeArchitectures=${architectures}` : ""}
 apk="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)"
@@ -89,6 +90,8 @@ const status = run("docker", [
   `${gradleCacheVolume}:/root/.gradle`,
   "-v",
   `${pnpmStoreVolume}:/root/.local/share/pnpm/store`,
+  "-v",
+  `${turboCacheVolume}:/turbo-cache`,
   "-v",
   sourceMount,
   "-v",

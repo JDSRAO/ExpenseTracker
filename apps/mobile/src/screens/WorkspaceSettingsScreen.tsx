@@ -1,5 +1,6 @@
 import { AppText, Button, LedgerGroup, LedgerRow, Screen, useTheme } from "@expense/ui";
 import type { CurrencyChangeStatus } from "@expense/database";
+import type { DateFormat, FirstDayOfWeek, NumberFormatPreset } from "@expense/domain";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -11,8 +12,14 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { currencyScale } from "@expense/validation";
 import { CurrencyPicker } from "../components/CurrencyPicker";
 import { WorkspaceHeader } from "../components/WorkspaceHeader";
+import {
+  formatCalendarDate,
+  formatMinorAmount,
+  weeklyBudgetRange,
+} from "../data/displayFormat";
 import type { AccountView, BudgetView } from "../data/types";
 import type { RootStackParamList } from "../navigation/types";
 import { useFinance } from "../state/FinanceProvider";
@@ -97,6 +104,19 @@ export function WorkspaceSettingsScreen(): React.JSX.Element {
   const [changeError, setChangeError] = useState("");
   const [changedTo, setChangedTo] = useState<string | null>(null);
   const [showBlockingItems, setShowBlockingItems] = useState(false);
+  const { dateFormat, numberFormat, firstDayOfWeek } = workspace;
+  const [formats, setFormats] = useState<DisplayFormats>({
+    dateFormat,
+    numberFormat,
+    firstDayOfWeek,
+  });
+  const [savingFormats, setSavingFormats] = useState(false);
+  const [formatError, setFormatError] = useState("");
+
+  // Keep the selection in step with the saved workspace after a reload.
+  useEffect(() => {
+    setFormats({ dateFormat, numberFormat, firstDayOfWeek });
+  }, [dateFormat, numberFormat, firstDayOfWeek]);
 
   useEffect(() => {
     let active = true;
@@ -202,6 +222,36 @@ export function WorkspaceSettingsScreen(): React.JSX.Element {
     setChangeError("");
   };
 
+  // Each choice saves immediately. On failure the previous selection comes back and the error shows.
+  const chooseFormat = async (next: DisplayFormats): Promise<void> => {
+    if (savingFormats) return;
+    if (
+      next.dateFormat === formats.dateFormat &&
+      next.numberFormat === formats.numberFormat &&
+      next.firstDayOfWeek === formats.firstDayOfWeek
+    ) {
+      return;
+    }
+    const previous = formats;
+    setFormats(next);
+    setSavingFormats(true);
+    setFormatError("");
+    try {
+      await repository.updateWorkspaceDisplayFormats(workspaceId, next);
+    } catch (cause) {
+      setFormats(previous);
+      setSavingFormats(false);
+      setFormatError(`Formats were not changed. ${messageFrom(cause, "Could not save formats.")}`);
+      return;
+    }
+    setSavingFormats(false);
+    try {
+      await reload();
+    } catch {
+      setFormatError("Formats saved, but the workspace could not refresh. Reopen this screen.");
+    }
+  };
+
   const accountSummaryText = accountSummary(accountState);
   const budgetSummaryText = budgetSummary(budgetState);
 
@@ -293,6 +343,7 @@ export function WorkspaceSettingsScreen(): React.JSX.Element {
                 {picking ? (
                   <CurrencyPicker
                     value={workspace.currency}
+                    numberFormat={workspace.numberFormat}
                     onChange={(code) => {
                       setPicking(false);
                       setChangedTo(null);
@@ -338,6 +389,68 @@ export function WorkspaceSettingsScreen(): React.JSX.Element {
                   </AppText>
                 ) : null}
               </>
+            ) : null}
+          </View>
+        </LedgerGroup>
+
+        <LedgerGroup
+          title="Formats"
+          style={
+            wideLayout
+              ? { flexGrow: 1, flexBasis: "48%", maxWidth: "48%" }
+              : undefined
+          }
+        >
+          <View style={{ gap: theme.spacing.md, padding: theme.spacing.md }}>
+            <FormatRadioGroup
+              title="Date format"
+              options={DATE_FORMAT_OPTIONS}
+              selected={formats.dateFormat}
+              disabled={savingFormats}
+              onSelect={(value) => void chooseFormat({ ...formats, dateFormat: value })}
+            />
+            <FormatRadioGroup
+              title="Number preset"
+              options={NUMBER_PRESET_OPTIONS}
+              selected={formats.numberFormat}
+              disabled={savingFormats}
+              onSelect={(value) => void chooseFormat({ ...formats, numberFormat: value })}
+            />
+            <FormatRadioGroup
+              title="First day of week"
+              options={FIRST_DAY_OPTIONS}
+              selected={formats.firstDayOfWeek}
+              disabled={savingFormats}
+              onSelect={(value) => void chooseFormat({ ...formats, firstDayOfWeek: value })}
+            />
+
+            <View
+              accessibilityLiveRegion="polite"
+              style={{
+                gap: theme.spacing.xs,
+                padding: theme.spacing.sm,
+                borderRadius: theme.radius.md,
+                backgroundColor: theme.colors.surface,
+              }}
+            >
+              <AppText variant="caption" color={theme.colors.muted}>
+                {`Preview: ${formatCalendarDate(PREVIEW_DATE, formats.dateFormat)} · ${formatMinorAmount(PREVIEW_AMOUNT_MINOR, currencyScale(workspace.currency), formats.numberFormat)}`}
+              </AppText>
+            </View>
+
+            {formats.firstDayOfWeek === "sunday" ? (
+              <AppText variant="caption" color={theme.colors.muted}>
+                {weeklyNote(formats.dateFormat)}
+              </AppText>
+            ) : null}
+
+            {savingFormats ? (
+              <AppText variant="caption" color={theme.colors.muted}>
+                Saving formats…
+              </AppText>
+            ) : null}
+            {formatError !== "" ? (
+              <AppText color={theme.colors.danger}>{formatError}</AppText>
             ) : null}
           </View>
         </LedgerGroup>
@@ -504,6 +617,96 @@ function SettingsRow({
         />
       </View>
     </LedgerRow>
+  );
+}
+
+type DisplayFormats = {
+  dateFormat: DateFormat;
+  numberFormat: NumberFormatPreset;
+  firstDayOfWeek: FirstDayOfWeek;
+};
+
+type FormatOption<T extends string> = { value: T; label: string };
+
+const DATE_FORMAT_OPTIONS: readonly FormatOption<DateFormat>[] = [
+  { value: "DD/MM/YYYY", label: "DD/MM/YYYY" },
+  { value: "MM/DD/YYYY", label: "MM/DD/YYYY" },
+  { value: "YYYY-MM-DD", label: "YYYY-MM-DD" },
+];
+
+const NUMBER_PRESET_OPTIONS: readonly FormatOption<NumberFormatPreset>[] = [
+  { value: "indian", label: "Indian" },
+  { value: "international", label: "International" },
+  { value: "european", label: "European" },
+];
+
+const FIRST_DAY_OPTIONS: readonly FormatOption<FirstDayOfWeek>[] = [
+  { value: "monday", label: "Monday" },
+  { value: "sunday", label: "Sunday" },
+];
+
+// Fixed sample for the live preview; the amount is only a display sample, not a workspace value.
+// Its decimals follow the workspace currency scale (for example JPY has none).
+const PREVIEW_DATE = "2025-03-07";
+const PREVIEW_AMOUNT_MINOR = 123456789;
+
+// Weekly budgets use the ledger's UTC calendar, so "today" is taken in UTC to match.
+function weeklyNote(dateFormat: DateFormat): string {
+  const { start, end } = weeklyBudgetRange(new Date().toISOString().slice(0, 10));
+  return `Weekly budgets run Monday to Sunday. This week: ${formatCalendarDate(start, dateFormat)} to ${formatCalendarDate(end, dateFormat)}.`;
+}
+
+type FormatRadioGroupProps<T extends string> = {
+  title: string;
+  options: readonly FormatOption<T>[];
+  selected: T;
+  disabled: boolean;
+  onSelect: (value: T) => void;
+};
+
+function FormatRadioGroup<T extends string>({
+  title,
+  options,
+  selected,
+  disabled,
+  onSelect,
+}: FormatRadioGroupProps<T>): React.JSX.Element {
+  const { theme } = useTheme();
+  return (
+    <View accessibilityRole="radiogroup" accessibilityLabel={title} style={{ gap: theme.spacing.xs }}>
+      <AppText variant="caption" color={theme.colors.muted}>
+        {title}
+      </AppText>
+      {options.map((option) => {
+        const checked = option.value === selected;
+        return (
+          <Pressable
+            key={option.value}
+            accessibilityRole="radio"
+            accessibilityLabel={`${title}: ${option.label}`}
+            accessibilityState={{ checked, disabled }}
+            disabled={disabled}
+            onPress={() => onSelect(option.value)}
+            style={({ pressed }) => ({
+              flexDirection: "row",
+              alignItems: "center",
+              gap: theme.spacing.sm,
+              minHeight: 44,
+              opacity: pressed ? 0.72 : 1,
+            })}
+          >
+            <MaterialCommunityIcons
+              name={checked ? "radiobox-marked" : "radiobox-blank"}
+              size={22}
+              color={checked ? theme.colors.primary : theme.colors.muted}
+              accessible={false}
+              importantForAccessibility="no"
+            />
+            <AppText>{option.label}</AppText>
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 

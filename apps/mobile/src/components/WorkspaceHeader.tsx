@@ -1,4 +1,5 @@
 import { AppText, Button, Field, Row, useTheme } from "@expense/ui";
+import { defaultWorkspaceDisplayFormats } from "@expense/domain";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -238,7 +239,11 @@ export function WorkspaceHeader({
                 <AppText variant="caption" color={theme.colors.muted}>
                   Reporting currency
                 </AppText>
-                <CurrencyPicker value={currency} onChange={setCurrency} />
+                <CurrencyPicker
+                  value={currency}
+                  numberFormat={defaultWorkspaceDisplayFormats(currency).numberFormat}
+                  onChange={setCurrency}
+                />
                 <Button
                   label="Save workspace"
                   onPress={() => void addWorkspace()}

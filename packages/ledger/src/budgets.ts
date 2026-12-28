@@ -48,7 +48,12 @@ function isoDate(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
-export function resolveBudgetPeriod(budget: Budget, asOf: string): BudgetPeriod {
+// Only the period fields are read, so callers that just need a period boundary (for example
+// display notes) can pass those without building a full budget.
+export function resolveBudgetPeriod(
+  budget: Pick<Budget, "periodType" | "startsOn" | "endsOn">,
+  asOf: string,
+): BudgetPeriod {
   const parts = dateParts(asOf);
   if (budget.periodType === "CUSTOM") {
     if (asOf < budget.startsOn || asOf > budget.endsOn) {

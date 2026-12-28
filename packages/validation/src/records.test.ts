@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { Account, DebtGoal, SavingsGoal } from "@expense/domain";
-import { assertCategory, assertDebtGoal, assertSavingsGoal } from "./records";
+import type { Account, DebtGoal, SavingsGoal, Workspace } from "@expense/domain";
+import { assertCategory, assertDebtGoal, assertSavingsGoal, assertWorkspace } from "./records";
 
 const category = {
   id: "00000000-0000-4000-8000-000000000001",
@@ -36,6 +36,40 @@ describe("assertCategory", () => {
     expect(() => assertCategory({ ...category, color: "green" })).toThrow(
       "category color must be a six-digit hex color",
     );
+  });
+});
+
+describe("assertWorkspace display formats", () => {
+  const workspace: Workspace = {
+    id: "00000000-0000-4000-8000-000000000020",
+    workspaceId: "00000000-0000-4000-8000-000000000020",
+    createdAt: "2026-12-12T00:00:00.000Z",
+    updatedAt: "2026-12-12T00:00:00.000Z",
+    schemaVersion: 14,
+    source: "workspace-test",
+    sync: category.sync,
+    name: "Personal",
+    reportingCurrency: "INR",
+    timeZone: "Asia/Kolkata",
+    dateFormat: "DD/MM/YYYY",
+    numberFormat: "indian",
+    firstDayOfWeek: "monday",
+  };
+
+  it("accepts the three display formats without a locale", () => {
+    expect(() => assertWorkspace(workspace)).not.toThrow();
+  });
+
+  it("rejects unknown display format values", () => {
+    expect(() => assertWorkspace({ ...workspace, dateFormat: "DD.MM.YYYY" } as unknown as Workspace)).toThrow(/dateFormat/);
+    expect(() => assertWorkspace({ ...workspace, numberFormat: "en-IN" } as unknown as Workspace)).toThrow(/numberFormat/);
+    expect(() => assertWorkspace({ ...workspace, firstDayOfWeek: "saturday" } as unknown as Workspace)).toThrow(/firstDayOfWeek/);
+  });
+
+  it("rejects missing display format values", () => {
+    const withoutDate: Partial<Workspace> = { ...workspace };
+    delete withoutDate.dateFormat;
+    expect(() => assertWorkspace(withoutDate as Workspace)).toThrow(/dateFormat/);
   });
 });
 

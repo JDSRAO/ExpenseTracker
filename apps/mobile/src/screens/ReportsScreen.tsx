@@ -32,6 +32,7 @@ import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import type { ExecutableReportRow, ReportKind } from "@expense/reporting";
+import type { NumberFormatPreset } from "@expense/domain";
 import type { EntryOptions, ReportView } from "../data/types";
 import type { RootStackParamList } from "../navigation/types";
 import { formatMoney } from "../data/money";
@@ -42,7 +43,7 @@ import { useFinance } from "../state/FinanceProvider";
 import { mobilePeriodHeading, resolveMobilePeriod, validateCustomRange } from "../data/period";
 
 export function ReportsScreen(): React.JSX.Element {
-  const { repository, workspaceId, refreshToken } = useFinance();
+  const { repository, workspaceId, workspace, refreshToken } = useFinance();
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -482,7 +483,7 @@ export function ReportsScreen(): React.JSX.Element {
                 selectedReport.kind === "ACCOUNT_BALANCE") &&
               !selectedReport.empty &&
               selectedReport.rows.length > 0 ? (() => {
-                const presentation = selectedReportPresentation(selectedReport);
+                const presentation = selectedReportPresentation(selectedReport, workspace.numberFormat);
                 return (
                   <View>
                     <ReportChartFrame
@@ -521,6 +522,7 @@ export function ReportsScreen(): React.JSX.Element {
                         row.amount.converted.amountMinor,
                         row.amount.converted.currency,
                         row.amount.converted.scale,
+                        workspace.numberFormat,
                       );
                       const sign = row.amount.converted.amountMinor < 0
                         ? "Negative"
@@ -763,7 +765,7 @@ function mixedCurrencyLabel(report: ReportView): string {
   return `${reportingCurrency} · Mixed original currencies: ${reportingCurrency}, ${originalCurrencies}`;
 }
 
-function selectedReportPresentation(report: ReportView): {
+function selectedReportPresentation(report: ReportView, numberFormat: NumberFormatPreset): {
   readonly exactRows: readonly {
     readonly label: string;
     readonly exactText: string;
@@ -778,7 +780,7 @@ function selectedReportPresentation(report: ReportView): {
         return amount
           ? [{
               label: key === "netCashFlow" ? "Net" : key === "income" ? "Income" : "Expenses",
-              exactText: formatMoney(amount.amountMinor, amount.currency, amount.scale),
+              exactText: formatMoney(amount.amountMinor, amount.currency, amount.scale, numberFormat),
               cue: amount.amountMinor < 0
                 ? "Negative signed value"
                 : amount.amountMinor > 0
@@ -790,7 +792,7 @@ function selectedReportPresentation(report: ReportView): {
     if (exactRows.length === 0) {
       const fallbackRows = report.rows.map((row) => {
         const amount = row.amount.converted;
-        const exactText = formatMoney(amount.amountMinor, amount.currency, amount.scale);
+        const exactText = formatMoney(amount.amountMinor, amount.currency, amount.scale, numberFormat);
         const cue = amount.amountMinor < 0
           ? "Negative signed value"
           : amount.amountMinor > 0
@@ -835,7 +837,7 @@ function selectedReportPresentation(report: ReportView): {
     if (!presentation || presentation.rows.length < 2) {
       const exactRows = report.rows.map((row) => {
         const amount = row.amount.converted;
-        const exactText = formatMoney(amount.amountMinor, amount.currency, amount.scale);
+        const exactText = formatMoney(amount.amountMinor, amount.currency, amount.scale, numberFormat);
         const cue = amount.amountMinor < 0
           ? "Negative signed value"
           : amount.amountMinor > 0
@@ -847,7 +849,7 @@ function selectedReportPresentation(report: ReportView): {
     }
     const exactRows = presentation.rows.map((row) => {
       const amount = row.amount.converted;
-      const exactText = formatMoney(amount.amountMinor, amount.currency, amount.scale);
+      const exactText = formatMoney(amount.amountMinor, amount.currency, amount.scale, numberFormat);
       return {
         label: row.label,
         exactText,
@@ -864,7 +866,7 @@ function selectedReportPresentation(report: ReportView): {
             return {
               key: row.key,
               label: row.label,
-              exactText: formatMoney(amount.amountMinor, amount.currency, amount.scale),
+              exactText: formatMoney(amount.amountMinor, amount.currency, amount.scale, numberFormat),
               percentText: formatCompositionPercent(row.chartRatioBasisPoints),
               ratio: row.chartRatioBasisPoints / 10_000,
             };
@@ -882,17 +884,17 @@ function selectedReportPresentation(report: ReportView): {
       const exactRows = presentation.bars.flatMap((bar) => [
         {
           label: `${bar.label} · Actual`,
-          exactText: formatMoney(bar.actual.amountMinor, bar.actual.currency, bar.actual.scale),
+          exactText: formatMoney(bar.actual.amountMinor, bar.actual.currency, bar.actual.scale, numberFormat),
           cue: statusText(bar.status),
         },
         {
           label: `${bar.label} · Allocated`,
-          exactText: formatMoney(bar.allocated.amountMinor, bar.allocated.currency, bar.allocated.scale),
+          exactText: formatMoney(bar.allocated.amountMinor, bar.allocated.currency, bar.allocated.scale, numberFormat),
           cue: statusText(bar.status),
         },
         {
           label: `${bar.label} · Remaining`,
-          exactText: formatMoney(bar.remaining.amountMinor, bar.remaining.currency, bar.remaining.scale),
+          exactText: formatMoney(bar.remaining.amountMinor, bar.remaining.currency, bar.remaining.scale, numberFormat),
           cue: statusText(bar.status),
         },
       ]);
@@ -902,9 +904,9 @@ function selectedReportPresentation(report: ReportView): {
           <ReportBudgetProgress
             key={bar.key}
             label={bar.label}
-            actualText={formatMoney(bar.actual.amountMinor, bar.actual.currency, bar.actual.scale)}
-            allocatedText={formatMoney(bar.allocated.amountMinor, bar.allocated.currency, bar.allocated.scale)}
-            remainingText={formatMoney(bar.remaining.amountMinor, bar.remaining.currency, bar.remaining.scale)}
+            actualText={formatMoney(bar.actual.amountMinor, bar.actual.currency, bar.actual.scale, numberFormat)}
+            allocatedText={formatMoney(bar.allocated.amountMinor, bar.allocated.currency, bar.allocated.scale, numberFormat)}
+            remainingText={formatMoney(bar.remaining.amountMinor, bar.remaining.currency, bar.remaining.scale, numberFormat)}
             visualRatioBasisPoints={bar.visualRatioBasisPoints}
             status={bar.status}
           />
@@ -920,12 +922,12 @@ function selectedReportPresentation(report: ReportView): {
       const exactRows = [
         ...presentation.assets.map((row) => ({
           label: `Asset · ${row.label}`,
-          exactText: formatMoney(row.exact.amountMinor, row.exact.currency, row.exact.scale),
+          exactText: formatMoney(row.exact.amountMinor, row.exact.currency, row.exact.scale, numberFormat),
           cue: "Asset",
         })),
         ...presentation.liabilities.map((row) => ({
           label: `Liability · ${row.label}`,
-          exactText: formatMoney(row.outstandingMinor, row.exact.currency, row.exact.scale),
+          exactText: formatMoney(row.outstandingMinor, row.exact.currency, row.exact.scale, numberFormat),
           cue: "Outstanding debt",
         })),
       ];
@@ -937,17 +939,17 @@ function selectedReportPresentation(report: ReportView): {
             assets={presentation.assets.map((row) => ({
               key: row.key,
               label: row.label,
-              exactText: formatMoney(row.exact.amountMinor, row.exact.currency, row.exact.scale),
+              exactText: formatMoney(row.exact.amountMinor, row.exact.currency, row.exact.scale, numberFormat),
               classification: "ASSET",
               chartRatioBasisPoints: row.chartRatioBasisPoints,
             }))}
             liabilities={presentation.liabilities.map((row) => ({
               key: row.key,
               label: row.label,
-              exactText: formatMoney(row.outstandingMinor, row.exact.currency, row.exact.scale),
+              exactText: formatMoney(row.outstandingMinor, row.exact.currency, row.exact.scale, numberFormat),
               classification: "LIABILITY",
               chartRatioBasisPoints: row.chartRatioBasisPoints,
-              accessibilityLabel: `Liability ${row.label}: ${formatMoney(row.outstandingMinor, row.exact.currency, row.exact.scale)}, Outstanding debt`,
+              accessibilityLabel: `Liability ${row.label}: ${formatMoney(row.outstandingMinor, row.exact.currency, row.exact.scale, numberFormat)}, Outstanding debt`,
             }))}
           />
         ),
@@ -956,7 +958,7 @@ function selectedReportPresentation(report: ReportView): {
   }
   const exactRows = report.rows.map((row) => {
     const amount = row.amount.converted;
-    const exactText = formatMoney(amount.amountMinor, amount.currency, amount.scale);
+    const exactText = formatMoney(amount.amountMinor, amount.currency, amount.scale, numberFormat);
     const cue = row.classification === "LIABILITY"
       ? "Outstanding/debt"
       : row.classification === "ASSET"

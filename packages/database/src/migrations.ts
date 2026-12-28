@@ -630,6 +630,36 @@ BEGIN
 END;
 `,
   },
+  {
+    version: 14,
+    name: "replace-workspace-locale-with-display-formats",
+    sql: `
+UPDATE workspaces
+SET payload = json_remove(
+  json_set(
+    payload,
+    '$.dateFormat',
+    CASE json_extract(payload, '$.locale')
+      WHEN 'en-IN' THEN 'DD/MM/YYYY'
+      WHEN 'en-US' THEN 'MM/DD/YYYY'
+      ELSE 'YYYY-MM-DD'
+    END,
+    '$.numberFormat',
+    CASE json_extract(payload, '$.locale')
+      WHEN 'en-IN' THEN 'indian'
+      ELSE 'international'
+    END,
+    '$.firstDayOfWeek',
+    CASE json_extract(payload, '$.locale')
+      WHEN 'en-US' THEN 'sunday'
+      ELSE 'monday'
+    END
+  ),
+  '$.locale'
+)
+WHERE json_valid(payload) AND json_extract(payload, '$.locale') IS NOT NULL;
+`,
+  },
 ] as const;
 export const CURRENT_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]?.version ?? 0;
 

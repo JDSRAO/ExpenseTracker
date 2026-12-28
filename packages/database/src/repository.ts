@@ -17,6 +17,7 @@ import type {
   Workspace,
 } from "@expense/domain";
 import {
+  defaultWorkspaceDisplayFormats,
   previewRecurringDates,
   nextRecurrenceDate,
 } from "@expense/domain";
@@ -196,7 +197,7 @@ export class SqliteExpenseRepository implements ExpenseRepository {
     };
   }
 
-  private durable(workspaceId: string, timestamp: string, id = this.id()): Omit<Workspace, "name" | "reportingCurrency" | "locale" | "timeZone"> {
+  private durable(workspaceId: string, timestamp: string, id = this.id()): Omit<Workspace, "name" | "reportingCurrency" | "timeZone" | "dateFormat" | "numberFormat" | "firstDayOfWeek"> {
     return {
       id,
       workspaceId,
@@ -464,8 +465,11 @@ export class SqliteExpenseRepository implements ExpenseRepository {
           ...this.durable(workspaceId, now, workspaceId),
           name: input.name,
           reportingCurrency: input.reportingCurrency,
-          locale: input.locale ?? "en-US",
           timeZone: input.timeZone ?? "UTC",
+          ...defaultWorkspaceDisplayFormats(input.reportingCurrency),
+          ...(input.dateFormat === undefined ? {} : { dateFormat: input.dateFormat }),
+          ...(input.numberFormat === undefined ? {} : { numberFormat: input.numberFormat }),
+          ...(input.firstDayOfWeek === undefined ? {} : { firstDayOfWeek: input.firstDayOfWeek }),
         };
     assertWorkspace(workspace);
     const childrenTimestamp = workspace.createdAt;
@@ -953,6 +957,41 @@ export class SqliteExpenseRepository implements ExpenseRepository {
       );
     });
     return next;
+  }
+
+  /**
+   * Saves the workspace display formats. Formats are presentation only, so this is allowed at any
+   * time, including after financial records exist. The write goes through updateWorkspace so the
+   * change is logged like other workspace updates.
+   */
+  public async updateWorkspaceDisplayFormats(
+    workspaceId: string,
+    formats: Pick<Workspace, "dateFormat" | "numberFormat" | "firstDayOfWeek">,
+  ): Promise<Workspace> {
+    await this.ready();
+    const current = await this.getWorkspace(workspaceId);
+    if (current === null) throw new NotFoundError("workspace", workspaceId);
+    if (
+      current.dateFormat === formats.dateFormat &&
+      current.numberFormat === formats.numberFormat &&
+      current.firstDayOfWeek === formats.firstDayOfWeek
+    ) {
+      return current;
+    }
+    const next: Workspace = {
+      ...current,
+      dateFormat: formats.dateFormat,
+      numberFormat: formats.numberFormat,
+      firstDayOfWeek: formats.firstDayOfWeek,
+      updatedAt: this.now(),
+      sync: {
+        ...current.sync,
+        revision: current.sync.revision + 1,
+        updatedByClientId: this.clientId,
+        changeId: this.id(),
+      },
+    };
+    return this.updateWorkspace(next);
   }
 
   public async updateAccount(

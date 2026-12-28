@@ -128,13 +128,18 @@ describe("transaction period grouping", () => {
       status: "posted",
     });
 
-    const sections = groupTransactionsByPeriod([
-      transaction("tx-2", "2026-12-23", "Market"),
-      transaction("tx-1", "2026-12-22", "Cafe"),
-      transaction("tx-3", "2026-12-23", "Taxi"),
-    ]);
+    const sections = groupTransactionsByPeriod(
+      [
+        transaction("tx-2", "2026-12-23", "Market"),
+        transaction("tx-1", "2026-12-22", "Cafe"),
+        transaction("tx-3", "2026-12-23", "Taxi"),
+      ],
+      "DD/MM/YYYY",
+    );
 
-    expect(transactionPeriodTitle("2026-12-23")).toBe("Wed, 23 Dec 2026");
+    expect(transactionPeriodTitle("2026-12-23", "DD/MM/YYYY")).toBe("Wed, 23/12/2026");
+    expect(transactionPeriodTitle("2026-12-23", "MM/DD/YYYY")).toBe("Wed, 12/23/2026");
+    expect(transactionPeriodTitle("2026-12-23", "YYYY-MM-DD")).toBe("Wed, 2026-12-23");
     expect(sections.map((section) => section.key)).toEqual([
       "2026-12-23",
       "2026-12-22",

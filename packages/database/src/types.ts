@@ -4,9 +4,12 @@ import type {
   Category,
   CreditCard,
   CreditCardStatement,
+  DateFormat,
   DebtGoal,
   DurableRecord,
+  FirstDayOfWeek,
   Money,
+  NumberFormatPreset,
   PaymentMode,
   Reconciliation,
   RefundRelation,
@@ -239,8 +242,10 @@ export interface BackupSnapshot {
 export interface NewWorkspace {
   readonly name: string;
   readonly reportingCurrency: string;
-  readonly locale?: string;
   readonly timeZone?: string;
+  readonly dateFormat?: DateFormat;
+  readonly numberFormat?: NumberFormatPreset;
+  readonly firstDayOfWeek?: FirstDayOfWeek;
   readonly cashName?: string;
   readonly id?: string;
   readonly now?: string;
@@ -276,6 +281,10 @@ export interface ExpenseRepository {
   updateWorkspace(workspace: Workspace): Promise<Workspace>;
   getCurrencyChangeStatus(workspaceId: string): Promise<CurrencyChangeStatus>;
   changeWorkspaceCurrency(workspaceId: string, currency: string): Promise<Workspace>;
+  updateWorkspaceDisplayFormats(
+    workspaceId: string,
+    formats: Pick<Workspace, "dateFormat" | "numberFormat" | "firstDayOfWeek">,
+  ): Promise<Workspace>;
   archiveWorkspace(id: string, archivedAt: string): Promise<void>;
 
   createAccount(account: Account): Promise<Account>;

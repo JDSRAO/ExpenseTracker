@@ -8,6 +8,7 @@ import {
   createRetrySafeImportBatches,
   decodeCsvBytes,
   exportCsv,
+  exportTransactionsCsv,
   parseCsv,
   suggestColumnMappings,
   validateBackupSnapshot,
@@ -49,6 +50,31 @@ describe("CSV import and export", () => {
     expect(parsed.rowNumbers).toEqual([2]);
     expect(exportCsv(["a", "b"], [["x,y", "line\n2"]]))
       .toBe("a,b\r\n\"x,y\",\"line\n2\"\r\n");
+  });
+
+  it("exports ISO financial dates and integer minor units regardless of display format", () => {
+    const csv = exportTransactionsCsv([
+      {
+        transactionId: "txn-1",
+        financialDate: "2024-03-05",
+        description: "Groceries",
+        amountMinor: 1234567,
+        currency: "EUR",
+      },
+      {
+        transactionId: "txn-2",
+        financialDate: "2024-03-06",
+        description: "Rent",
+        amountMinor: 1234567,
+        currency: "KWD",
+        accountId: "acc-1",
+      },
+    ]);
+    expect(csv).toBe(
+      "transactionId,financialDate,description,amountMinor,currency,accountId,categoryId,paymentModeId,externalReference\r\n" +
+        "txn-1,2024-03-05,Groceries,1234567,EUR,,,,\r\n" +
+        "txn-2,2024-03-06,Rent,1234567,KWD,acc-1,,,\r\n",
+    );
   });
 
   it("suggests mappings and validates every row without inferring account or currency", () => {

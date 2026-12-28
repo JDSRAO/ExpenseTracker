@@ -23,7 +23,9 @@ The build runs in the React Native Android Linux container and copies each APK t
 `.docker-output/app-release-<UTC-ISO-timestamp>.apk`. The timestamp prevents successful builds
 from overwriting earlier APKs.
 
-Repeated builds reuse persistent Docker volumes for Gradle and pnpm caches. To keep only one Android
+Repeated builds reuse persistent Docker volumes for Gradle, pnpm, and Turbo caches. Unchanged
+workspace packages are restored from the Turbo cache instead of rebuilt. To clear that cache, run
+`docker volume rm expense-tracker-turbo-cache`. To keep only one Android
 architecture in a development APK, set `ANDROID_ARCHITECTURES` before running the build:
 
 ```text

@@ -62,7 +62,7 @@ vi.mock("../state/FinanceProvider", () => ({
   useFinance: () => ({
     repository: mocks.repository,
     workspaceId: "workspace-1",
-    workspace: { id: "workspace-1", name: "Personal", currency: "INR" },
+    workspace: { id: "workspace-1", name: "Personal", currency: "INR", numberFormat: "indian" },
     refreshToken: 0,
     refresh: mocks.refresh,
   }),
@@ -646,8 +646,8 @@ describe("AccountsScreen spending chart", () => {
     });
     const root = renderer!;
     const texts = textsOf(root);
-    const bigLabel = `Everyday account: ${formatMoney(12_345, "INR", 2)}`;
-    const smallLabel = `Small card: ${formatMoney(2_500, "INR", 2)}`;
+    const bigLabel = `Everyday account: ${formatMoney(12_345, "INR", 2, "indian")}`;
+    const smallLabel = `Small card: ${formatMoney(2_500, "INR", 2, "indian")}`;
 
     expect(texts).toContain("Spending this month");
     expect(texts).toContain("Expenses by source account");

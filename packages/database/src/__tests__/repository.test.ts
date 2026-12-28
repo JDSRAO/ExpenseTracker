@@ -99,7 +99,9 @@ async function fixture() {
   const seed = await database.repository.createWorkspace({
     name: "Personal",
     reportingCurrency: "INR",
-    locale: "en-IN",
+    dateFormat: "DD/MM/YYYY",
+    numberFormat: "indian",
+    firstDayOfWeek: "monday",
     timeZone: "Asia/Kolkata",
   });
   const accounts = await database.repository.listAccounts(seed.workspace.id, true);
@@ -121,7 +123,7 @@ function budgetRecord(workspaceId: string, n: string, name: string): Budget {
     refundPolicy: "ORIGINAL_DATE",
     createdAt: NOW,
     updatedAt: NOW,
-    schemaVersion: 13,
+    schemaVersion: 14,
     source: "budget-name-test",
     sync: {
       revision: 0,
@@ -382,7 +384,7 @@ describe("SqliteExpenseRepository", () => {
     `);
 
     await database.repository.initialize();
-    expect(await database.repository.getSchemaVersion()).toBe(13);
+    expect(await database.repository.getSchemaVersion()).toBe(14);
 
     const coreTables = database.sqlite.native.prepare(`
       SELECT name
@@ -416,7 +418,7 @@ describe("SqliteExpenseRepository", () => {
     }
 
     await database.repository.initialize();
-    expect(await database.repository.getSchemaVersion()).toBe(13);
+    expect(await database.repository.getSchemaVersion()).toBe(14);
     expect(database.sqlite.native.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('workspaces','accounts','categories','payment_modes','schema_migrations')",
     ).all()).toHaveLength(5);
@@ -432,8 +434,8 @@ describe("SqliteExpenseRepository", () => {
         applied_at TEXT NOT NULL
       );
       INSERT INTO schema_migrations(version, name, applied_at)
-      VALUES (14, 'future-schema', '2026-01-02T03:04:05.000Z');
-      PRAGMA user_version = 14;
+      VALUES (15, 'future-schema', '2026-01-02T03:04:05.000Z');
+      PRAGMA user_version = 15;
     `);
 
     await expect(database.repository.initialize()).rejects.toMatchObject({
@@ -467,7 +469,7 @@ describe("SqliteExpenseRepository", () => {
 
   it("migrates once and seeds exact ledger accounts, categories and payment modes", async () => {
     const data = await fixture();
-    expect(await data.repository.getSchemaVersion()).toBe(13);
+    expect(await data.repository.getSchemaVersion()).toBe(14);
     expect(data.workspace.reportingCurrency).toBe("INR");
     expect(data.cashAccount.currency).toBe("INR");
     expect(data.categories).toHaveLength(10);
@@ -481,7 +483,7 @@ describe("SqliteExpenseRepository", () => {
       expect(ledgerAccount?.currency).toBe("INR");
     }
     await data.repository.initialize();
-    expect(await data.repository.getSchemaVersion()).toBe(13);
+    expect(await data.repository.getSchemaVersion()).toBe(14);
     expect(data.sqlite.native.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('recurring_rules','recurring_occurrences')",
     ).all()).toHaveLength(2);
@@ -550,7 +552,7 @@ describe("SqliteExpenseRepository", () => {
       clientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     });
     await upgraded.initialize();
-    expect(await upgraded.getSchemaVersion()).toBe(13);
+    expect(await upgraded.getSchemaVersion()).toBe(14);
     expect(await upgraded.getTransaction(original.transaction.id)).toEqual(original.transaction);
     expect(await upgraded.listTransactions(data.workspace.id)).toEqual([original.transaction]);
   });
@@ -568,7 +570,7 @@ describe("SqliteExpenseRepository", () => {
 
     await upgraded.initialize();
 
-    expect(await upgraded.getSchemaVersion()).toBe(13);
+    expect(await upgraded.getSchemaVersion()).toBe(14);
     expect(data.sqlite.native.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'reconciliation_sessions'",
     ).get()).toEqual({ name: "reconciliation_sessions" });
@@ -585,7 +587,7 @@ describe("SqliteExpenseRepository", () => {
       clientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     });
     await upgraded.initialize();
-    expect(await upgraded.getSchemaVersion()).toBe(13);
+    expect(await upgraded.getSchemaVersion()).toBe(14);
     expect(data.sqlite.native.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('savings_goals', 'goal_allocations', 'debt_goals')",
     ).all()).toHaveLength(3);
@@ -602,7 +604,7 @@ describe("SqliteExpenseRepository", () => {
       clientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     });
     await upgraded.initialize();
-    expect(await upgraded.getSchemaVersion()).toBe(13);
+    expect(await upgraded.getSchemaVersion()).toBe(14);
     expect(data.sqlite.native.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'transaction_receipts'",
     ).get()).toEqual({ name: "transaction_receipts" });
@@ -619,7 +621,7 @@ describe("SqliteExpenseRepository", () => {
       clientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     });
     await upgraded.initialize();
-    expect(await upgraded.getSchemaVersion()).toBe(13);
+    expect(await upgraded.getSchemaVersion()).toBe(14);
     expect(data.sqlite.native.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'csv_profiles'",
     ).get()).toEqual({ name: "csv_profiles" });
@@ -660,7 +662,7 @@ describe("SqliteExpenseRepository", () => {
       clientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     });
     await upgraded.initialize();
-    expect(await upgraded.getSchemaVersion()).toBe(13);
+    expect(await upgraded.getSchemaVersion()).toBe(14);
     expect(data.sqlite.native.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'credit_card_statements'",
     ).get()).toEqual({ name: "credit_card_statements" });
@@ -776,7 +778,9 @@ describe("SqliteExpenseRepository", () => {
     const second = await data.repository.createWorkspace({
       name: "Other",
       reportingCurrency: "INR",
-      locale: "en-IN",
+      dateFormat: "DD/MM/YYYY",
+      numberFormat: "indian",
+      firstDayOfWeek: "monday",
       timeZone: "UTC",
     });
     const expense = data.categories.find((category) => category.type === "EXPENSE")!;
@@ -814,7 +818,7 @@ describe("SqliteExpenseRepository", () => {
       workspaceId: data.workspace.id,
       createdAt: NOW,
       updatedAt: NOW,
-      schemaVersion: 13,
+      schemaVersion: 14,
       source: "test",
       sync: {
         revision: 0,
@@ -875,7 +879,7 @@ describe("SqliteExpenseRepository", () => {
       workspaceId: data.workspace.id,
       createdAt: NOW,
       updatedAt: NOW,
-      schemaVersion: 13,
+      schemaVersion: 14,
       source: "test",
       sync: {
         revision: 0,
@@ -1997,7 +2001,9 @@ describe("SqliteExpenseRepository", () => {
     const secondWorkspace = await data.repository.createWorkspace({
       name: "Second",
       reportingCurrency: "INR",
-      locale: "en-IN",
+      dateFormat: "DD/MM/YYYY",
+      numberFormat: "indian",
+      firstDayOfWeek: "monday",
       timeZone: "Asia/Kolkata",
     });
     const otherWorkspaceCategory = secondWorkspace.categories.find(
@@ -2555,8 +2561,7 @@ describe("SqliteExpenseRepository", () => {
 
     const columns = await data.sqlite.getAllAsync<{ name: string }>("PRAGMA table_info(payment_modes)");
     expect(columns.map((column) => column.name)).not.toContain("code");
-    expect(await data.repository.getSchemaVersion()).toBe(13);
-
+    expect(await data.repository.getSchemaVersion()).toBe(14);
     const row = await data.sqlite.getFirstAsync<{
       id: string;
       workspace_id: string;
@@ -2617,6 +2622,66 @@ describe("SqliteExpenseRepository", () => {
 
     await data.repository.restoreBackup(backup);
     expect(await data.repository.getBudget(budget.id)).toBeTruthy();
+  });
+
+  describe("workspace display formats", () => {
+    const formatsOf = (workspace: {
+      readonly dateFormat: string;
+      readonly numberFormat: string;
+      readonly firstDayOfWeek: string;
+    }) => ({
+      dateFormat: workspace.dateFormat,
+      numberFormat: workspace.numberFormat,
+      firstDayOfWeek: workspace.firstDayOfWeek,
+    });
+
+    async function rewriteAsLegacyLocale(data: Awaited<ReturnType<typeof fixture>>, locale: string) {
+      const row = data.sqlite.native.prepare("SELECT payload FROM workspaces WHERE id = ?")
+        .get(data.workspace.id) as { payload: string };
+      const legacy: Record<string, unknown> = { ...JSON.parse(row.payload) as Record<string, unknown>, locale };
+      delete legacy["dateFormat"];
+      delete legacy["numberFormat"];
+      delete legacy["firstDayOfWeek"];
+      data.sqlite.native.prepare("UPDATE workspaces SET payload = ? WHERE id = ?")
+        .run(JSON.stringify(legacy), data.workspace.id);
+      data.sqlite.native.exec("DELETE FROM schema_migrations WHERE version = 14; PRAGMA user_version = 13;");
+    }
+
+    it.each([
+      ["INR", { dateFormat: "DD/MM/YYYY", numberFormat: "indian", firstDayOfWeek: "monday" }],
+      ["USD", { dateFormat: "MM/DD/YYYY", numberFormat: "international", firstDayOfWeek: "sunday" }],
+      ["EUR", { dateFormat: "DD/MM/YYYY", numberFormat: "european", firstDayOfWeek: "monday" }],
+    ])("creates a %s workspace with currency-derived display formats", async (currency, expected) => {
+      const data = open();
+      const created = await data.repository.createWorkspace({ name: "Personal", reportingCurrency: currency });
+      expect(formatsOf(created.workspace)).toEqual(expected);
+      expect(created.workspace).not.toHaveProperty("locale");
+    });
+
+    it.each([
+      ["en-IN", { dateFormat: "DD/MM/YYYY", numberFormat: "indian", firstDayOfWeek: "monday" }],
+      ["en-US", { dateFormat: "MM/DD/YYYY", numberFormat: "international", firstDayOfWeek: "sunday" }],
+      ["fr-FR", { dateFormat: "YYYY-MM-DD", numberFormat: "international", firstDayOfWeek: "monday" }],
+    ])("migrates legacy locale %s to display formats without changing amounts", async (locale, expected) => {
+      const data = await fixture();
+      const expense = data.categories.find((category) => category.type === "EXPENSE")!;
+      const original = journalFixture(data.workspace.id, data.accounts, data.cashAccount.id, expense.id);
+      await data.repository.postJournalBatch(original.batch, original.transaction);
+      await rewriteAsLegacyLocale(data, locale);
+
+      const upgraded = createSqliteRepository(data.sqlite, {
+        id: ids(),
+        now: () => NOW,
+        clientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      });
+      await upgraded.initialize();
+
+      expect(await upgraded.getSchemaVersion()).toBe(14);
+      const [workspace] = await upgraded.listWorkspaces();
+      expect(formatsOf(workspace!)).toEqual(expected);
+      expect(workspace).not.toHaveProperty("locale");
+      expect(await upgraded.getTransaction(original.transaction.id)).toEqual(original.transaction);
+    });
   });
 
   describe("budget name uniqueness", () => {
@@ -2727,6 +2792,25 @@ describe("SqliteExpenseRepository", () => {
         toCurrency: "USD",
         retaggedAccountCount: accounts.length,
       });
+    });
+
+    it("saves display formats through the logged workspace update and skips unchanged saves", async () => {
+      const data = await fixture();
+      const before = await data.repository.getWorkspace(data.workspace.id);
+      const next = {
+        dateFormat: "YYYY-MM-DD" as const,
+        numberFormat: "international" as const,
+        firstDayOfWeek: "sunday" as const,
+      };
+
+      const saved = await data.repository.updateWorkspaceDisplayFormats(data.workspace.id, next);
+      expect(saved).toMatchObject(next);
+      expect((await data.repository.getWorkspace(data.workspace.id))).toMatchObject(next);
+      expect(saved.currency).toBe(before?.currency);
+
+      const logCount = (await data.repository.listOperationLog(data.workspace.id)).length;
+      await data.repository.updateWorkspaceDisplayFormats(data.workspace.id, next);
+      expect((await data.repository.listOperationLog(data.workspace.id)).length).toBe(logCount);
     });
 
     it("reports an unlocked status with no blocking items before any record exists", async () => {

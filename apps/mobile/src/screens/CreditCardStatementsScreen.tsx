@@ -9,6 +9,7 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, ScrollView, View } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
+import { displayCalendarDate } from "../data/displayFormat";
 import type { RootStackParamList } from "../navigation/types";
 import { useRepositoryData } from "../hooks/useRepositoryData";
 import { useFinance } from "../state/FinanceProvider";
@@ -23,7 +24,7 @@ export function CreditCardStatementsScreen({
   route,
   navigation,
 }: Props): React.JSX.Element {
-  const { repository, refreshToken } = useFinance();
+  const { repository, refreshToken, workspace } = useFinance();
   const { theme } = useTheme();
   const accountId = route.params.accountId;
   const [reminderStatus, setReminderStatus] =
@@ -98,7 +99,8 @@ export function CreditCardStatementsScreen({
                 Remaining liability: {data.remainingLiabilityLabel}
               </AppText>
               <AppText variant="caption">
-                Calculated from posted ledger activity as of {data.asOfDate}.
+                Calculated from posted ledger activity as of{" "}
+                {displayCalendarDate(data.asOfDate, workspace.dateFormat)}.
               </AppText>
             </Card>
             <Card accessibilityLabel="Statement reminders">
@@ -145,12 +147,16 @@ export function CreditCardStatementsScreen({
                       }}
                     >
                       <AppText variant="heading">
-                        Statement {statement.statementDate}
+                        Statement{" "}
+                        {displayCalendarDate(statement.statementDate, workspace.dateFormat)}
                       </AppText>
                       <AppText>
                         Statement amount: {statement.statementAmountLabel}
                       </AppText>
-                      <AppText>Due date: {statement.dueDate}</AppText>
+                      <AppText>
+                        Due date:{" "}
+                        {displayCalendarDate(statement.dueDate, workspace.dateFormat)}
+                      </AppText>
                       <AppText>
                         Minimum payment: {statement.minimumPaymentLabel}
                       </AppText>
@@ -203,7 +209,8 @@ export function CreditCardStatementsScreen({
                   {data.repaymentHistory.map((repayment) => (
                     <View key={repayment.id} style={{ gap: theme.spacing.xs }}>
                       <AppText>
-                        {repayment.financialDate} · {repayment.amountLabel}
+                        {displayCalendarDate(repayment.financialDate, workspace.dateFormat)} ·{" "}
+                        {repayment.amountLabel}
                       </AppText>
                       <AppText variant="caption">
                         {repayment.description} · From{" "}

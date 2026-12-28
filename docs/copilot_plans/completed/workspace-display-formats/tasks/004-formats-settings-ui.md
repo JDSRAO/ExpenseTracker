@@ -1,6 +1,6 @@
 # 004 - Formats settings UI
 
-**Status:** pending
+**Status:** done
 
 Plan: [workspace-display-formats](../plan.md)
 
@@ -52,9 +52,18 @@ pnpm --filter @expense/mobile test
 
 ## Completion criteria
 
-- [ ] Tests written first and then pass.
-- [ ] Controls have text labels and accessible names.
-- [ ] Preview is announced to screen readers.
+- [x] Tests written first and then pass.
+- [x] Controls have text labels and accessible names.
+- [x] Preview is announced to screen readers.
+
+## Results
+
+- Agent: React Native UI Implementer (worker `b3ef3ef6-c0da-4ecd-bf81-88b30bc8487d`), with one same-task follow-up for the preview scale and the week-range logic.
+- Supervision: one follow-up. The worker fixed the preview to use the workspace currency scale (`currencyScale` from `@expense/validation`) and made the Sunday note use the ledger's `resolveBudgetPeriod`. The ledger change is type-only: its parameter widened to `Pick<Budget, ...>`.
+- Formats section in `WorkspaceSettingsScreen.tsx`: three radio groups, a polite live-region preview, and a Sunday weekly-budget note with the Monday to Sunday range. Save goes through the new `updateWorkspaceDisplayFormats` (mobile repository, then database repository via `updateWorkspace`, so it is operation-logged; no write if unchanged). A failed save restores the previous format and shows an error.
+- Docs: `apps/mobile/README.md` lists Formats in the Workspace settings grouping.
+- Validation (orchestrator rerun): `pnpm --filter @expense/ledger test` 26/26 and typecheck exit 0; `pnpm --filter @expense/mobile test` 369/369 passed; `pnpm --filter @expense/mobile typecheck` exit 0; `pnpm --filter @expense/mobile lint` exit 0; `pnpm --filter @expense/database test` 73/73 passed (before the follow-up).
+- Open items: the Sunday note uses the UTC date, which can differ from the local date near midnight. Old operation-log entries and backups still carry `locale` (task 002 item).
 
 ## Verification
 

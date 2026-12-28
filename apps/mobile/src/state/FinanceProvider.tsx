@@ -12,6 +12,7 @@ import {
   classifyRecoveryError,
   type RecoveryInfo,
 } from "@expense/database";
+import { defaultWorkspaceDisplayFormats } from "@expense/domain";
 import { SqliteFinanceRepository } from "../data/sqliteRepository";
 import type { FinanceRepository, WorkspaceView } from "../data/types";
 
@@ -137,6 +138,7 @@ export function FinanceProvider({
         id: workspaceId,
         name: "Loading workspace",
         currency: "INR",
+        ...defaultWorkspaceDisplayFormats("INR"),
       },
       loading,
       error,

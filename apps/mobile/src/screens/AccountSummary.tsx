@@ -24,6 +24,7 @@ import type {
 import type { RootStackParamList } from "../navigation/types";
 import { useRepositoryData } from "../hooks/useRepositoryData";
 import { useFinance } from "../state/FinanceProvider";
+import { displayCalendarDate } from "../data/displayFormat";
 
 const RECENT_ACTIVITY_LIMIT = 20;
 
@@ -53,7 +54,7 @@ export function AccountSummaryScreen({
   route,
 }: NativeStackScreenProps<RootStackParamList, "AccountSummary">): React.JSX.Element {
   const { accountId } = route.params;
-  const { repository, workspaceId, refreshToken } = useFinance();
+  const { repository, workspace, workspaceId, refreshToken } = useFinance();
   const { theme } = useTheme();
 
   const load = useCallback(
@@ -136,7 +137,7 @@ export function AccountSummaryScreen({
                       {journalKindLabel(item.kind)} · {item.amountLabel}
                     </AppText>
                     <AppText variant="caption">
-                      {item.financialDate}
+                      {displayCalendarDate(item.financialDate, workspace.dateFormat)}
                       {item.memo ? ` · ${item.memo}` : ""}
                     </AppText>
                     {item.relationLabel ? (

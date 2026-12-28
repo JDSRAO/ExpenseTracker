@@ -23,6 +23,7 @@ vi.mock("react-native", () => ({
 vi.mock("../state/FinanceProvider", () => ({
   useFinance: () => ({
     repository: mocks.repository,
+    workspace: { dateFormat: "DD/MM/YYYY", numberFormat: "indian" },
     workspaceId: "workspace-1",
     refreshToken: 0,
   }),
