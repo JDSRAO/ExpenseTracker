@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
     onConfirm: (options: { data: { action: unknown } }) => void;
   },
   refresh: vi.fn(),
+  workspaceCurrency: "INR",
   repository: {
     accounts: vi.fn(),
     createAccount: vi.fn(),
@@ -47,7 +48,11 @@ vi.mock("../state/FinanceProvider", () => ({
   useFinance: () => ({
     repository: mocks.repository,
     workspaceId: "workspace-1",
-    workspace: { id: "workspace-1", name: "Personal", currency: "INR" },
+    workspace: {
+      id: "workspace-1",
+      name: "Personal",
+      currency: mocks.workspaceCurrency,
+    },
     refreshToken: 0,
     refresh: mocks.refresh,
   }),
@@ -227,6 +232,7 @@ function pressByLabel(label: string): void {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.preventRemove = null;
+  mocks.workspaceCurrency = "INR";
   mocks.repository.accounts.mockResolvedValue([account]);
   mocks.repository.createAccount.mockResolvedValue(undefined);
   mocks.repository.updateAccount.mockResolvedValue(undefined);
@@ -496,6 +502,24 @@ describe("AccountEditorScreen archive", () => {
   });
 });
 
+function hasPressableLabelPrefix(prefix: string): boolean {
+  return (renderer as TestRenderer.ReactTestRenderer).root
+    .findAll((item) => String(item.type) === "Pressable")
+    .some((item) => String(item.props.accessibilityLabel).startsWith(prefix));
+}
+
+async function renderCreateAccount(): Promise<void> {
+  await act(async () => {
+    renderer = TestRenderer.create(
+      <AccountEditorScreen
+        route={{ key: "editor", name: "AccountEditor", params: {} }}
+        navigation={navigation()}
+      />,
+    );
+    await Promise.resolve();
+  });
+}
+
 describe("AccountEditorScreen", () => {
   it("creates an account with existing repository validation and calls", async () => {
     await act(async () => {
@@ -513,7 +537,6 @@ describe("AccountEditorScreen", () => {
       .find((input) => input.props.accessibilityLabel === "Account name");
     act(() => nameInput?.props.onChangeText?.("Trip savings"));
     act(() => pressByLabel("Choose Account type: Savings"));
-    act(() => pressByLabel("Choose Currency code: USD"));
     await act(async () => {
       pressByLabel("Create account");
       await Promise.resolve();
@@ -524,9 +547,55 @@ describe("AccountEditorScreen", () => {
       name: "Trip savings",
       type: "SAVINGS",
       classification: "ASSET",
-      currency: "USD",
+      currency: "INR",
     });
     expect(mocks.refresh).toHaveBeenCalledOnce();
+  });
+
+  it("shows no currency picker when creating an account", async () => {
+    await renderCreateAccount();
+
+    expect(hasPressableLabelPrefix("Choose Currency code:")).toBe(false);
+  });
+
+  it("shows the workspace currency as read-only text when creating an account", async () => {
+    mocks.workspaceCurrency = "EUR";
+    await renderCreateAccount();
+
+    expect(hasText("EUR")).toBe(true);
+    expect(hasText("Uses the workspace currency.")).toBe(true);
+    expect(hasPressableLabelPrefix("Choose Currency code:")).toBe(false);
+  });
+
+  it("creates a new account in the workspace currency", async () => {
+    mocks.workspaceCurrency = "EUR";
+    await renderCreateAccount();
+    act(() => findInput("Account name")?.props.onChangeText?.("Trip savings"));
+    await act(async () => {
+      pressByLabel("Create account");
+      await Promise.resolve();
+    });
+
+    expect(mocks.repository.createAccount).toHaveBeenCalledWith({
+      workspaceId: "workspace-1",
+      name: "Trip savings",
+      type: "CASH",
+      classification: "ASSET",
+      currency: "EUR",
+    });
+  });
+
+  it("keeps the stored currency of an existing account when the workspace currency differs", async () => {
+    mocks.workspaceCurrency = "EUR";
+    await renderAndSettle();
+    await act(async () => {
+      pressByLabel("Save account changes");
+      await Promise.resolve();
+    });
+
+    expect(mocks.repository.updateAccount).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "account-1", currency: "INR" }),
+    );
   });
 
   it("pre-fills existing values and keeps currency fixed", async () => {

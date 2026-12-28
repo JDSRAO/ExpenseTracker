@@ -1,7 +1,6 @@
 import { ACCOUNT_CLASSIFICATIONS } from "@expense/domain";
 import type { UserAccountType } from "@expense/domain";
 import {
-  CURRENCY_SCALES,
   assertFinancialDate,
   currencyScale,
   isCurrencyCode,
@@ -65,10 +64,6 @@ export const ACCOUNT_CLASSIFICATION_OPTIONS = [
   { id: "ASSET", name: "Asset" },
   { id: "LIABILITY", name: "Liability" },
 ] as const;
-
-export const ACCOUNT_CURRENCY_OPTIONS = Object.keys(CURRENCY_SCALES)
-  .sort()
-  .map((currency) => ({ id: currency, name: currency }));
 
 export function accountTypeLabel(type: UserAccountType): string {
   return (

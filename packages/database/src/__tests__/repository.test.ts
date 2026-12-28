@@ -6,6 +6,7 @@ import {
   buildCreditCardPurchase,
   buildCreditCardRepayment,
   buildExpenseEntry,
+  buildOpeningBalanceEntry,
   buildReconciliationAdjustment,
   buildRefundEntry,
   buildRefundRelations,
@@ -103,6 +104,34 @@ async function fixture() {
   });
   const accounts = await database.repository.listAccounts(seed.workspace.id, true);
   return { ...database, ...seed, accounts };
+}
+
+function budgetRecord(workspaceId: string, n: string, name: string): Budget {
+  return {
+    id: `90000000-0000-4000-8000-0000000001${n}`,
+    workspaceId,
+    name,
+    amount: { amountMinor: 10000, currency: "INR", scale: 2 },
+    periodType: "MONTHLY",
+    startsOn: "2026-01-01",
+    endsOn: "2026-01-31",
+    rollover: false,
+    warningBasisPoints: 8000,
+    active: true,
+    refundPolicy: "ORIGINAL_DATE",
+    createdAt: NOW,
+    updatedAt: NOW,
+    schemaVersion: 13,
+    source: "budget-name-test",
+    sync: {
+      revision: 0,
+      originClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      updatedByClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      changeId: `90000000-0000-4000-8000-0000000002${n}`,
+      status: "local-only",
+      dependsOnChangeIds: [],
+    },
+  };
 }
 
 function journalFixture(
@@ -2591,34 +2620,6 @@ describe("SqliteExpenseRepository", () => {
   });
 
   describe("budget name uniqueness", () => {
-    function budgetRecord(workspaceId: string, n: string, name: string): Budget {
-      return {
-        id: `90000000-0000-4000-8000-0000000001${n}`,
-        workspaceId,
-        name,
-        amount: { amountMinor: 10000, currency: "INR", scale: 2 },
-        periodType: "MONTHLY",
-        startsOn: "2026-01-01",
-        endsOn: "2026-01-31",
-        rollover: false,
-        warningBasisPoints: 8000,
-        active: true,
-        refundPolicy: "ORIGINAL_DATE",
-        createdAt: NOW,
-        updatedAt: NOW,
-        schemaVersion: 13,
-        source: "budget-name-test",
-        sync: {
-          revision: 0,
-          originClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-          updatedByClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-          changeId: `90000000-0000-4000-8000-0000000002${n}`,
-          status: "local-only",
-          dependsOnChangeIds: [],
-        },
-      };
-    }
-
     it("rejects a duplicate active budget name on create", async () => {
       const data = await fixture();
       await data.repository.createBudget(budgetRecord(data.workspace.id, "01", "Rent"));
@@ -2664,6 +2665,157 @@ describe("SqliteExpenseRepository", () => {
       await expect(
         data.repository.updateBudget({ ...other, name: "INSURANCE", updatedAt: NOW }),
       ).rejects.toThrow("Budget name must be unique");
+    });
+  });
+
+  describe("workspace currency change", () => {
+    const CLIENT = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+
+    async function postOpeningBalance(data: Awaited<ReturnType<typeof fixture>>) {
+      const entry = buildOpeningBalanceEntry(
+        ledgerContext(data.workspace.id, "2026-01-02", 500),
+        data.accounts,
+        {
+          transactionId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+          memo: "Opening balance",
+          accountId: data.cashAccount.id,
+          openingEquityAccountId: data.openingEquityAccount.id,
+          amount: { amountMinor: 50000, currency: "INR", scale: 2 },
+          rates: {},
+        },
+      );
+      const durable = {
+        createdAt: NOW,
+        updatedAt: NOW,
+        workspaceId: data.workspace.id,
+        schemaVersion: 1,
+        source: "test",
+        sync: {
+          revision: 0,
+          originClientId: CLIENT,
+          updatedByClientId: CLIENT,
+          changeId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+          status: "local-only" as const,
+          dependsOnChangeIds: [],
+        },
+      };
+      await data.repository.postJournalBatch({
+        ...durable,
+        id: "ffffffff-ffff-4fff-8fff-ffffffffffff",
+        transactionId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        entries: [entry],
+        idempotencyKey: "batch:opening-balance",
+      } as JournalBatch);
+    }
+
+    it("retags every account and writes one operation-log entry when no records exist", async () => {
+      const data = await fixture();
+      const workspace = await data.repository.changeWorkspaceCurrency(data.workspace.id, "USD");
+
+      expect(workspace.reportingCurrency).toBe("USD");
+      expect((await data.repository.getWorkspace(data.workspace.id))?.reportingCurrency).toBe("USD");
+      const accounts = await data.repository.listAccounts(data.workspace.id, true);
+      expect(accounts.length).toBeGreaterThan(0);
+      for (const account of accounts) {
+        expect(account).toMatchObject({ currency: "USD", scale: 2 });
+      }
+      const log = (await data.repository.listOperationLog(data.workspace.id))
+        .filter((record) => record.operation === "CURRENCY_CHANGED");
+      expect(log).toHaveLength(1);
+      expect(JSON.parse(log[0]!.payload)).toMatchObject({
+        fromCurrency: "INR",
+        toCurrency: "USD",
+        retaggedAccountCount: accounts.length,
+      });
+    });
+
+    it("reports an unlocked status with no blocking items before any record exists", async () => {
+      const data = await fixture();
+
+      const accounts = await data.repository.listAccounts(data.workspace.id, true);
+      await expect(data.repository.getCurrencyChangeStatus(data.workspace.id)).resolves.toEqual({
+        locked: false,
+        financialRecordCount: 0,
+        accountCount: accounts.length,
+        blockingItems: [],
+      });
+    });
+
+    it("counts archived accounts because the retag changes them too", async () => {
+      const data = await fixture();
+      const total = (await data.repository.listAccounts(data.workspace.id, true)).length;
+      await data.repository.archiveAccount(data.cashAccount.id, NOW);
+      expect((await data.repository.listAccounts(data.workspace.id)).length).toBe(total - 1);
+
+      const status = await data.repository.getCurrencyChangeStatus(data.workspace.id);
+      expect(status.accountCount).toBe(total);
+    });
+
+    it("reports the locked status and the blocking table counts when a budget exists", async () => {
+      const data = await fixture();
+      await data.repository.createBudget(budgetRecord(data.workspace.id, "21", "Rent"));
+
+      const status = await data.repository.getCurrencyChangeStatus(data.workspace.id);
+      expect(status.locked).toBe(true);
+      expect(status.financialRecordCount).toBe(1);
+      expect(status.blockingItems).toEqual([{ table: "budgets", count: 1 }]);
+    });
+
+    it("blocks the change when a budget exists and leaves everything unchanged", async () => {
+      const data = await fixture();
+      await data.repository.createBudget(budgetRecord(data.workspace.id, "20", "Rent"));
+
+      await expect(data.repository.changeWorkspaceCurrency(data.workspace.id, "USD"))
+        .rejects.toBeInstanceOf(ConflictError);
+      expect((await data.repository.getWorkspace(data.workspace.id))?.reportingCurrency).toBe("INR");
+      expect((await data.repository.listAccounts(data.workspace.id, true)).every((account) => account.currency === "INR"))
+        .toBe(true);
+    });
+
+    it("blocks the change when a posted opening balance exists", async () => {
+      const data = await fixture();
+      await postOpeningBalance(data);
+      await expect(data.repository.hasFinancialRecords(data.workspace.id)).resolves.toBe(true);
+
+      await expect(data.repository.changeWorkspaceCurrency(data.workspace.id, "USD"))
+        .rejects.toBeInstanceOf(ConflictError);
+      expect((await data.repository.getWorkspace(data.workspace.id))?.reportingCurrency).toBe("INR");
+    });
+
+    it("re-checks the guard inside the transaction when a record is posted after the status check", async () => {
+      const data = await fixture();
+      const originalGetFirst = data.sqlite.getFirstAsync.bind(data.sqlite);
+      let raced = false;
+      data.sqlite.getFirstAsync = (async (sql: string, params: readonly SqliteValue[] = []) => {
+        if (!raced && sql.includes("FROM budgets")) {
+          raced = true;
+          const result = await originalGetFirst(sql, params);
+          await data.repository.createBudget(budgetRecord(data.workspace.id, "30", "Late budget"));
+          return result;
+        }
+        return originalGetFirst(sql, params);
+      }) as typeof data.sqlite.getFirstAsync;
+
+      await expect(data.repository.changeWorkspaceCurrency(data.workspace.id, "USD"))
+        .rejects.toBeInstanceOf(ConflictError);
+      expect(raced).toBe(true);
+      expect((await data.repository.getWorkspace(data.workspace.id))?.reportingCurrency).toBe("INR");
+      expect((await data.repository.listAccounts(data.workspace.id, true)).every((account) => account.currency === "INR"))
+        .toBe(true);
+    });
+
+    it("leaves no partial change when the transaction fails mid-write", async () => {
+      const data = await fixture();
+      data.sqlite.failBefore = (sql) => sql.includes("INSERT INTO operation_log");
+      await expect(data.repository.changeWorkspaceCurrency(data.workspace.id, "USD"))
+        .rejects.toThrow("injected crash");
+      data.sqlite.failBefore = undefined;
+
+      expect((await data.repository.getWorkspace(data.workspace.id))?.reportingCurrency).toBe("INR");
+      expect((await data.repository.listAccounts(data.workspace.id, true)).every((account) => account.currency === "INR"))
+        .toBe(true);
+      expect((await data.repository.listOperationLog(data.workspace.id))
+        .some((record) => record.operation === "CURRENCY_CHANGED")).toBe(false);
     });
   });
 });

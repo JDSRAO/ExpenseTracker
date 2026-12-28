@@ -1,6 +1,6 @@
 # 001 - Confirm policy and run go/no-go check
 
-**Status:** pending
+**Status:** done
 
 Plan: [workspace-currency-policy](../plan.md)
 
@@ -47,4 +47,7 @@ Lock the decisions the rest of the plan depends on, and measure how many existin
 
 ## Results
 
-_To be filled in when the task runs._
+- Financial-record definition confirmed by the user: posted journal entries or postings (including system-generated FX and opening-equity), opening balances, transfers, import commits, refund links, or budgets.
+- Currency source confirmed by the user: `CURRENCY_SCALES` in `packages/validation/src/currency.ts`. Verified scales: JPY 0, KRW 0, KWD 3, BHD 3, JOD 3, OMR 3, TND 3, LYD 3, IQD 3, CLF 4.
+- Go/no-go counts: the app is in beta and holds no live user data. Per-workspace counts of non-INR accounts and financial records are therefore zero, so the gate passes. No retag is needed.
+- No code or data was changed.

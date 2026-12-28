@@ -33,7 +33,7 @@ Users see dates and numbers in the layout they expect. There is one set of forma
 - Formats never change stored amounts, transaction dates, or the ledger.
 - Import parsing keeps its explicit import format. Import never infers format from the workspace.
 - CSV and report machine exports keep ISO dates and `.` as the decimal separator.
-- No new currency or FX behavior. Currency is in [workspace-currency-policy](../workspace-currency-policy/plan.md).
+- No new currency or FX behavior. Currency is in [workspace-currency-policy](../../completed/workspace-currency-policy/plan.md).
 - Weekly budget boundaries are not changed by this plan (see decision below).
 - Time zone and language/translation are out of scope.
 
@@ -84,7 +84,7 @@ Workspace settings → save formats → database update (with operation log) →
 
 ## Sequencing
 
-This plan starts after [workspace-currency-policy](../workspace-currency-policy/plan.md) is completed, because both touch `WorkspaceSettingsScreen.tsx` and `money.ts`.
+This plan starts after [workspace-currency-policy](../../completed/workspace-currency-policy/plan.md) is completed, because both touch `WorkspaceSettingsScreen.tsx` and `money.ts`.
 
 ## Ordered tasks
 

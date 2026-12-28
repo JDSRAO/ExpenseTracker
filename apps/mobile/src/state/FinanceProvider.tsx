@@ -25,7 +25,7 @@ type FinanceContextValue = {
   recovery: RecoveryInfo | null;
   retry: () => void;
   selectWorkspace: (id: string) => Promise<void>;
-  createWorkspace: (name: string) => Promise<void>;
+  createWorkspace: (name: string, reportingCurrency?: string) => Promise<void>;
   refreshToken: number;
   refresh: () => void;
   reload: () => Promise<void>;
@@ -120,8 +120,8 @@ export function FinanceProvider({
     setRefreshToken((token) => token + 1);
   }, []);
 
-  const createWorkspace = useCallback(async (name: string) => {
-    const created = await repository.createWorkspace(name);
+  const createWorkspace = useCallback(async (name: string, reportingCurrency?: string) => {
+    const created = await repository.createWorkspace(name, reportingCurrency);
     setWorkspaces(await repository.workspaces());
     setWorkspaceId(created.id);
     setRefreshToken((token) => token + 1);

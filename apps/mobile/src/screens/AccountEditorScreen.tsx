@@ -14,7 +14,6 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { Alert, ScrollView, View } from "react-native";
 import {
   ACCOUNT_CLASSIFICATION_OPTIONS,
-  ACCOUNT_CURRENCY_OPTIONS,
   ACCOUNT_TYPE_OPTIONS,
   classificationForAccountType,
   validateAccountDetails,
@@ -505,29 +504,15 @@ export function AccountEditorScreen({
               )}
             </View>
           )}
-          {existingId === null ? (
-            <>
-              <DropdownField
-                label="Currency code"
-                options={ACCOUNT_CURRENCY_OPTIONS}
-                selectedId={draft.currency}
-                onSelect={(currency) => updateDraft("currency", currency)}
-              />
-              {fieldErrors.currency ? (
-                <AppText accessibilityRole="alert" color={theme.colors.danger}>
-                  {fieldErrors.currency}
-                </AppText>
-              ) : null}
-            </>
-          ) : (
-            <View>
-              <AppText variant="caption">Currency code</AppText>
-              <AppText>{draft.currency}</AppText>
-              <AppText variant="caption">
-                Currency cannot be changed after account creation.
-              </AppText>
-            </View>
-          )}
+          <View>
+            <AppText variant="caption">Currency code</AppText>
+            <AppText>{draft.currency}</AppText>
+            <AppText variant="caption">
+              {existingId
+                ? "Currency cannot be changed after account creation."
+                : "Uses the workspace currency."}
+            </AppText>
+          </View>
           {formError ? (
             <AppText accessibilityRole="alert" color={theme.colors.danger}>
               {formError}

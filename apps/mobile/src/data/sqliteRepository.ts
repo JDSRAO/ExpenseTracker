@@ -20,6 +20,7 @@ import {
   StorageError,
   SqliteExpenseRepository,
   type BackupSnapshot,
+  type CurrencyChangeStatus,
   type ExpenseRepository,
   type SqliteDatabase,
   type SqliteRow,
@@ -82,6 +83,7 @@ import {
 import type { SyncAdapter } from "@expense/sync-contracts";
 import {
   assertCategory,
+  assertCurrencyCode,
   assertFinancialDate,
   currencyScale,
   parseExactExchangeRate,
@@ -510,18 +512,37 @@ export class SqliteFinanceRepository implements FinanceRepository {
     await AsyncStorage.setItem(workspaceStorageKey, id);
   }
 
-  async createWorkspace(name: string): Promise<WorkspaceView> {
+  async createWorkspace(
+    name: string,
+    reportingCurrency = "INR",
+  ): Promise<WorkspaceView> {
     const trimmed = name.trim();
     if (trimmed.length === 0) throw new Error("Workspace name is required.");
+    assertCurrencyCode(reportingCurrency, "reportingCurrency");
     const repository = await this.expenseRepository();
     const seeded = await repository.createWorkspace({
       name: trimmed,
-      reportingCurrency: "INR",
+      reportingCurrency,
       locale: "en-IN",
       timeZone: "UTC",
     });
     await this.selectWorkspace(seeded.workspace.id);
     return workspaceView(seeded.workspace);
+  }
+
+  async getCurrencyChangeStatus(workspaceId: string): Promise<CurrencyChangeStatus> {
+    return (await this.expenseRepository()).getCurrencyChangeStatus(workspaceId);
+  }
+
+  async changeWorkspaceCurrency(
+    workspaceId: string,
+    currency: string,
+  ): Promise<WorkspaceView> {
+    assertCurrencyCode(currency, "currency");
+    const repository = await this.expenseRepository();
+    return workspaceView(
+      await repository.changeWorkspaceCurrency(workspaceId, currency),
+    );
   }
 
   async entryOptions(workspaceId: string): Promise<EntryOptions> {

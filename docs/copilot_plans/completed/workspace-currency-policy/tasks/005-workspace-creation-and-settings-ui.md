@@ -1,6 +1,6 @@
 # 005 - Workspace creation and settings currency UI
 
-**Status:** pending
+**Status:** done
 
 Plan: [workspace-currency-policy](../plan.md)
 

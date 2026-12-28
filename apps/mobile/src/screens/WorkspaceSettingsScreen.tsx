@@ -1,4 +1,5 @@
 import { AppText, Button, LedgerGroup, LedgerRow, Screen, useTheme } from "@expense/ui";
+import type { CurrencyChangeStatus } from "@expense/database";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -10,6 +11,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { CurrencyPicker } from "../components/CurrencyPicker";
 import { WorkspaceHeader } from "../components/WorkspaceHeader";
 import type { AccountView, BudgetView } from "../data/types";
 import type { RootStackParamList } from "../navigation/types";
@@ -21,6 +23,24 @@ type LoadState<T> =
   | { status: "error"; message: string };
 
 type IconName = React.ComponentProps<typeof MaterialCommunityIcons>["name"];
+
+type CurrencyStatusState =
+  | { status: "loading" }
+  | { status: "loaded"; value: CurrencyChangeStatus }
+  | { status: "error"; message: string };
+
+const BLOCKING_TABLE_LABELS: Record<string, string> = {
+  transactions: "Transactions",
+  journal_entries: "Journal entries",
+  journal_postings: "Journal postings",
+  import_batches: "Import batches",
+  refund_relations: "Refund links",
+  budgets: "Budgets",
+};
+
+function blockingTableLabel(table: string): string {
+  return BLOCKING_TABLE_LABELS[table] ?? table.replace(/_/g, " ");
+}
 
 function plural(count: number, singular: string, pluralForm = `${singular}s`): string {
   return `${count} ${count === 1 ? singular : pluralForm}`;
@@ -58,7 +78,7 @@ export function WorkspaceSettingsScreen(): React.JSX.Element {
   const wideLayout = width >= 768 && fontScale < 1.3;
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const { repository, workspace, workspaceId, refreshToken } = useFinance();
+  const { repository, workspace, workspaceId, refreshToken, reload } = useFinance();
   const [accountState, setAccountState] = useState<LoadState<AccountView>>({
     status: "loading",
   });
@@ -67,6 +87,37 @@ export function WorkspaceSettingsScreen(): React.JSX.Element {
   });
   const [accountAttempt, setAccountAttempt] = useState(0);
   const [budgetAttempt, setBudgetAttempt] = useState(0);
+  const [currencyState, setCurrencyState] = useState<CurrencyStatusState>({
+    status: "loading",
+  });
+  const [currencyAttempt, setCurrencyAttempt] = useState(0);
+  const [picking, setPicking] = useState(false);
+  const [pendingCurrency, setPendingCurrency] = useState<string | null>(null);
+  const [changing, setChanging] = useState(false);
+  const [changeError, setChangeError] = useState("");
+  const [changedTo, setChangedTo] = useState<string | null>(null);
+  const [showBlockingItems, setShowBlockingItems] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setCurrencyState({ status: "loading" });
+    void repository
+      .getCurrencyChangeStatus(workspaceId)
+      .then((value) => {
+        if (active) setCurrencyState({ status: "loaded", value });
+      })
+      .catch((cause: unknown) => {
+        if (active) {
+          setCurrencyState({
+            status: "error",
+            message: messageFrom(cause, "Could not check the currency lock."),
+          });
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [currencyAttempt, refreshToken, repository, workspaceId]);
 
   // Accounts and budgets load independently so each row can show its own error and retry.
   useEffect(() => {
@@ -120,6 +171,37 @@ export function WorkspaceSettingsScreen(): React.JSX.Element {
     }
   };
 
+  // The status count includes archived accounts, matching what the retag transaction changes.
+  const accountCount =
+    currencyState.status === "loaded" ? currencyState.value.accountCount : null;
+
+  const confirmCurrencyChange = async (): Promise<void> => {
+    if (pendingCurrency === null || changing) return;
+    setChanging(true);
+    setChangeError("");
+    setChangedTo(null);
+    try {
+      await repository.changeWorkspaceCurrency(workspaceId, pendingCurrency);
+    } catch (cause) {
+      setChanging(false);
+      setChangeError(messageFrom(cause, "Could not change the currency."));
+      return;
+    }
+    setChanging(false);
+    setChangedTo(pendingCurrency);
+    setPendingCurrency(null);
+    try {
+      await reload();
+    } catch {
+      setChangeError("Currency changed, but the workspace could not refresh. Reopen this screen.");
+    }
+  };
+
+  const cancelCurrencyChange = (): void => {
+    setPendingCurrency(null);
+    setChangeError("");
+  };
+
   const accountSummaryText = accountSummary(accountState);
   const budgetSummaryText = budgetSummary(budgetState);
 
@@ -143,6 +225,122 @@ export function WorkspaceSettingsScreen(): React.JSX.Element {
           </AppText>
           <AppText>{`${workspace.name} · ${workspace.currency}`}</AppText>
         </View>
+
+        <LedgerGroup
+          title="Currency"
+          style={
+            wideLayout
+              ? { flexGrow: 1, flexBasis: "48%", maxWidth: "48%" }
+              : undefined
+          }
+        >
+          <View style={{ gap: theme.spacing.sm, padding: theme.spacing.md }}>
+            {currencyState.status === "loading" ? (
+              <AppText variant="caption" color={theme.colors.muted}>
+                Checking currency lock…
+              </AppText>
+            ) : null}
+
+            {currencyState.status === "error" ? (
+              <>
+                <AppText color={theme.colors.danger}>
+                  {`Could not check the currency lock. ${currencyState.message}`}
+                </AppText>
+                <Button
+                  label="Retry currency status"
+                  variant="secondary"
+                  onPress={() => setCurrencyAttempt((value) => value + 1)}
+                />
+              </>
+            ) : null}
+
+            {currencyState.status === "loaded" && currencyState.value.locked ? (
+              <>
+                <AppText variant="caption" color={theme.colors.muted}>
+                  {`Currency is locked because this workspace has ${currencyState.value.financialRecordCount} financial records.`}
+                </AppText>
+                <Button
+                  label="Change currency"
+                  variant="secondary"
+                  disabled
+                  onPress={() => undefined}
+                />
+                <Button
+                  label="View blocking items"
+                  variant="secondary"
+                  onPress={() => setShowBlockingItems((value) => !value)}
+                />
+                {showBlockingItems
+                  ? currencyState.value.blockingItems.map((item) => (
+                      <AppText key={item.table} variant="caption">
+                        {`${blockingTableLabel(item.table)} · ${item.count}`}
+                      </AppText>
+                    ))
+                  : null}
+              </>
+            ) : null}
+
+            {currencyState.status === "loaded" && !currencyState.value.locked ? (
+              <>
+                {pendingCurrency === null && !picking ? (
+                  <Button
+                    label="Change currency"
+                    variant="secondary"
+                    onPress={() => setPicking(true)}
+                  />
+                ) : null}
+
+                {picking ? (
+                  <CurrencyPicker
+                    value={workspace.currency}
+                    onChange={(code) => {
+                      setPicking(false);
+                      setChangedTo(null);
+                      setChangeError("");
+                      setPendingCurrency(code);
+                    }}
+                  />
+                ) : null}
+
+                {pendingCurrency !== null ? (
+                  <>
+                    <AppText>
+                      {accountCount === null
+                        ? `Change workspace currency from ${workspace.currency} to ${pendingCurrency}. Counting accounts…`
+                        : `Change workspace currency from ${workspace.currency} to ${pendingCurrency}? ${plural(accountCount, "account")} will be retagged.`}
+                    </AppText>
+                    {changeError !== "" ? (
+                      <AppText color={theme.colors.danger}>
+                        {`Currency was not changed. ${changeError}`}
+                      </AppText>
+                    ) : null}
+                    <Button
+                      label={changeError !== "" ? "Retry currency change" : "Confirm currency change"}
+                      disabled={changing || accountCount === null}
+                      onPress={() => void confirmCurrencyChange()}
+                    />
+                    <Button
+                      label="Cancel currency change"
+                      variant="secondary"
+                      onPress={cancelCurrencyChange}
+                    />
+                    {changing ? (
+                      <AppText variant="caption" color={theme.colors.muted}>
+                        Saving currency change…
+                      </AppText>
+                    ) : null}
+                  </>
+                ) : null}
+
+                {changedTo !== null ? (
+                  <AppText variant="caption" color={theme.colors.muted}>
+                    {`Workspace currency changed to ${changedTo}.`}
+                  </AppText>
+                ) : null}
+              </>
+            ) : null}
+          </View>
+        </LedgerGroup>
 
         <LedgerGroup
           title="Money"

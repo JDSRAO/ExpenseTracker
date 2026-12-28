@@ -1,6 +1,6 @@
 # 004 - Build the shared currency picker
 
-**Status:** pending
+**Status:** done
 
 Plan: [workspace-currency-policy](../plan.md)
 

@@ -1,12 +1,13 @@
 import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WorkspaceSettingsScreen } from "./WorkspaceSettingsScreen";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
+  reload: vi.fn(),
   financeState: {
     workspaceId: "personal",
     workspace: { id: "personal", name: "Personal", currency: "INR" },
@@ -14,10 +15,13 @@ const mocks = vi.hoisted(() => ({
   repository: {
     accounts: vi.fn(),
     budgets: vi.fn(),
+    getCurrencyChangeStatus: vi.fn(),
+    changeWorkspaceCurrency: vi.fn(),
   },
   windowWidth: 390,
   fontScale: 1,
 }));
+
 
 vi.mock("react-native", () => ({
   ActivityIndicator: "ActivityIndicator",
@@ -46,16 +50,20 @@ vi.mock("@expense/ui", async () => {
       label,
       accessibilityLabel,
       onPress,
+      disabled,
     }: {
       label: string;
       accessibilityLabel?: string;
       onPress: () => void;
+      disabled?: boolean;
     }) =>
       ReactModule.createElement(
         Native.Pressable,
         {
           accessibilityRole: "button",
           accessibilityLabel: accessibilityLabel ?? label,
+          accessibilityState: { disabled: Boolean(disabled) },
+          disabled,
           onPress,
         },
         label,
@@ -112,6 +120,23 @@ vi.mock("../components/WorkspaceHeader", async () => {
   };
 });
 
+vi.mock("../components/CurrencyPicker", async () => {
+  const ReactModule = await import("react");
+  const Native = await import("react-native");
+  return {
+    CurrencyPicker: ({ onChange }: { onChange: (code: string) => void }) =>
+      ReactModule.createElement(
+        Native.Pressable,
+        {
+          accessibilityRole: "button",
+          accessibilityLabel: "Pick USD",
+          onPress: () => onChange("USD"),
+        },
+        "Pick USD",
+      ),
+  };
+});
+
 vi.mock("../state/FinanceProvider", () => ({
   useFinance: () => ({
     workspace: mocks.financeState.workspace,
@@ -119,10 +144,21 @@ vi.mock("../state/FinanceProvider", () => ({
     refreshToken: 0,
     repository: mocks.repository,
     refresh: vi.fn(),
+    reload: mocks.reload,
   }),
 }));
 
+
 let renderer: TestRenderer.ReactTestRenderer | undefined;
+
+beforeEach(() => {
+  mocks.repository.getCurrencyChangeStatus.mockResolvedValue({
+    locked: false,
+    financialRecordCount: 0,
+    accountCount: 0,
+    blockingItems: [],
+  });
+});
 
 function headerTextChildren(instance: TestRenderer.ReactTestRenderer): string[] {
   return instance.root
@@ -391,3 +427,105 @@ describe("WorkspaceSettingsScreen per-row errors", () => {
     expect(pressableByLabel(root, "Budgets, 1 budget")).toBeTruthy();
   });
 });
+
+describe("WorkspaceSettingsScreen currency", () => {
+  const unlockedStatus = {
+    locked: false,
+    financialRecordCount: 0,
+    accountCount: 2,
+    blockingItems: [],
+  };
+  const lockedStatus = {
+    locked: true,
+    financialRecordCount: 3,
+    accountCount: 2,
+    blockingItems: [{ table: "transactions", count: 3 }],
+  };
+
+  beforeEach(() => {
+    mocks.repository.getCurrencyChangeStatus.mockResolvedValue(unlockedStatus);
+    mocks.repository.changeWorkspaceCurrency.mockResolvedValue({
+      id: "personal",
+      name: "Personal",
+      currency: "USD",
+    });
+    mocks.reload.mockResolvedValue(undefined);
+    mocks.repository.accounts.mockResolvedValue(liabilityAccounts);
+    mocks.repository.budgets.mockResolvedValue([]);
+  });
+
+  it("enables the Change action when the currency is unlocked", async () => {
+    const root = await renderScreen();
+
+    const change = pressableByLabel(root, "Change currency");
+    expect(change.props.disabled).toBeFalsy();
+    expect(change.props.accessibilityState).toEqual({ disabled: false });
+  });
+
+  it("counts archived accounts in the retag confirmation", async () => {
+    mocks.repository.getCurrencyChangeStatus.mockResolvedValue({ ...unlockedStatus, accountCount: 4 });
+    const root = await renderScreen();
+
+    await act(async () => pressableByLabel(root, "Change currency").props.onPress());
+    await act(async () => pressableByLabel(root, "Pick USD").props.onPress());
+
+    expect(renderedText(root)).toContain("4 accounts will be retagged");
+  });
+
+  it("confirms the retag count and calls changeWorkspaceCurrency on confirm", async () => {
+    const root = await renderScreen();
+
+    await act(async () => pressableByLabel(root, "Change currency").props.onPress());
+    await act(async () => pressableByLabel(root, "Pick USD").props.onPress());
+
+    expect(renderedText(root)).toContain("2 accounts will be retagged");
+
+    await act(async () =>
+      pressableByLabel(root, "Confirm currency change").props.onPress(),
+    );
+
+    expect(mocks.repository.changeWorkspaceCurrency).toHaveBeenCalledWith(
+      "personal",
+      "USD",
+    );
+    expect(mocks.reload).toHaveBeenCalledTimes(1);
+    expect(renderedText(root)).toContain("Workspace currency changed to USD.");
+  });
+
+  it("disables the Change action with a visible reason when locked", async () => {
+    mocks.repository.getCurrencyChangeStatus.mockResolvedValue(lockedStatus);
+    const root = await renderScreen();
+
+    const change = pressableByLabel(root, "Change currency");
+    expect(change.props.disabled).toBe(true);
+    expect(change.props.accessibilityState).toEqual({ disabled: true });
+    expect(renderedText(root)).toContain(
+      "Currency is locked because this workspace has 3 financial records.",
+    );
+
+    await act(async () => pressableByLabel(root, "View blocking items").props.onPress());
+    expect(renderedText(root)).toContain("Transactions · 3");
+    expect(renderedText(root)).not.toContain("transactions · 3");
+  });
+
+  it("shows an error and keeps the displayed currency when the change fails", async () => {
+    mocks.repository.changeWorkspaceCurrency.mockRejectedValue(
+      new Error("Database is busy"),
+    );
+    const root = await renderScreen();
+
+    await act(async () => pressableByLabel(root, "Change currency").props.onPress());
+    await act(async () => pressableByLabel(root, "Pick USD").props.onPress());
+    await act(async () =>
+      pressableByLabel(root, "Confirm currency change").props.onPress(),
+    );
+
+    const text = renderedText(root);
+    expect(text).toContain("Currency was not changed. Database is busy");
+    expect(text).toContain("Personal · INR");
+    expect(text).not.toContain("Personal · USD");
+    expect(mocks.reload).not.toHaveBeenCalled();
+    expect(pressableByLabel(root, "Retry currency change")).toBeTruthy();
+  });
+});
+

@@ -1,6 +1,6 @@
 # 006 - Remove the account currency picker
 
-**Status:** pending
+**Status:** done
 
 Plan: [workspace-currency-policy](../plan.md)
 

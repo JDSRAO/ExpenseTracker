@@ -16,7 +16,11 @@ import type {
   ImportAuditContext,
   ImportDuplicateDecision,
 } from "@expense/import-export";
-import type { BackupSnapshot, ImportCommitResult } from "@expense/database";
+import type {
+  BackupSnapshot,
+  CurrencyChangeStatus,
+  ImportCommitResult,
+} from "@expense/database";
 import type {
   AccountPresentation,
   BudgetPresentation,
@@ -749,7 +753,9 @@ export type FinanceRepository = {
   workspaces(): Promise<readonly WorkspaceView[]>;
   activeWorkspaceId(): Promise<string>;
   selectWorkspace(id: string): Promise<void>;
-  createWorkspace(name: string): Promise<WorkspaceView>;
+  createWorkspace(name: string, reportingCurrency?: string): Promise<WorkspaceView>;
+  getCurrencyChangeStatus(workspaceId: string): Promise<CurrencyChangeStatus>;
+  changeWorkspaceCurrency(workspaceId: string, currency: string): Promise<WorkspaceView>;
   entryOptions(workspaceId: string): Promise<EntryOptions>;
   transactionFilterOptions(
     workspaceId: string,

@@ -420,7 +420,7 @@ Controls:
 
 - workspace selector
 - date range selector
-- reporting currency selector
+- reporting currency (one per workspace, shown read-only once financial records exist)
 - account and category filters
 - card/account drilldowns
 

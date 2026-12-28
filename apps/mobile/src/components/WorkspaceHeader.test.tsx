@@ -68,7 +68,20 @@ vi.mock("@expense/ui", async () => {
       ),
     Card: ({ children }: { children?: React.ReactNode }) =>
       ReactModule.createElement(Native.View, null, children),
-    Field: () => ReactModule.createElement(Native.View),
+    Field: ({
+      label,
+      value,
+      onChangeText,
+    }: {
+      label: string;
+      value?: string;
+      onChangeText?: (text: string) => void;
+    }) =>
+      ReactModule.createElement("TextInput", {
+        accessibilityLabel: label,
+        value,
+        onChangeText,
+      }),
     Row: ({ children }: { children?: React.ReactNode }) =>
       ReactModule.createElement(Native.View, null, children),
     useTheme: () => ({
@@ -100,7 +113,81 @@ vi.mock("../state/FinanceProvider", () => ({
   }),
 }));
 
+vi.mock("./CurrencyPicker", async () => {
+  const ReactModule = await import("react");
+  return {
+    CurrencyPicker: ({
+      value,
+      onChange,
+    }: {
+      value?: string;
+      onChange: (currency: string) => void;
+    }) =>
+      ReactModule.createElement("CurrencyPicker", {
+        accessibilityLabel: "Workspace currency",
+        value,
+        onChange,
+      }),
+  };
+});
+
 let renderer: TestRenderer.ReactTestRenderer | undefined;
+
+function findHostByLabel(label: string): TestRenderer.ReactTestInstance {
+  const match = renderer!.root.findAll(
+    (item) =>
+      typeof item.type === "string" && item.props.accessibilityLabel === label,
+  )[0];
+  if (!match) throw new Error(`No element labelled "${label}"`);
+  return match;
+}
+
+async function openCreateForm(): Promise<void> {
+  await act(async () => {
+    renderer = TestRenderer.create(<WorkspaceHeader title="Overview" />);
+  });
+  await act(async () => {
+    renderer!.root
+      .findAll((item) => String(item.type) === "Pressable")[0]
+      ?.props.onPress();
+  });
+  await act(async () => {
+    pressableByLabel("Create workspace").props.onPress();
+  });
+}
+
+function pressableByLabel(label: string): TestRenderer.ReactTestInstance {
+  const match = renderer!.root
+    .findAll((item) => item.props.accessibilityLabel === label)
+    .find((item) => String(item.type) === "Pressable");
+  if (!match) throw new Error(`No pressable labelled "${label}"`);
+  return match;
+}
+
+describe("WorkspaceHeader create form", () => {
+  it("defaults the new workspace currency to INR", async () => {
+    await openCreateForm();
+
+    expect(findHostByLabel("Workspace currency").props.value).toBe("INR");
+  });
+
+  it("submits the name with the selected currency", async () => {
+    mocks.createWorkspace.mockResolvedValue(undefined);
+    await openCreateForm();
+
+    await act(async () => {
+      findHostByLabel("Workspace name").props.onChangeText("Travel");
+    });
+    await act(async () => {
+      findHostByLabel("Workspace currency").props.onChange("USD");
+    });
+    await act(async () => {
+      pressableByLabel("Save workspace").props.onPress();
+    });
+
+    expect(mocks.createWorkspace).toHaveBeenCalledWith("Travel", "USD");
+  });
+});
 
 afterEach(() => {
   if (renderer) {

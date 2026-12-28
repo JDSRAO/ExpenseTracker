@@ -86,6 +86,8 @@ import type {
   CreditCardStatementChargeResult,
   CreditCardStatementGenerationInput,
   ExpenseRepository,
+  CurrencyChangeBlockingItem,
+  CurrencyChangeStatus,
   GoalAllocation,
   ImportBatchAudit,
   ImportCommitRequest,
@@ -125,6 +127,16 @@ const CATEGORIES = [
 
 type DurableWithArchival = Account | Budget | Category | CreditCard | PaymentMode | Workspace | SavingsGoal | DebtGoal;
 type ListableTable = "accounts" | "budgets" | "categories" | "credit_cards" | "payment_modes" | "savings_goals" | "debt_goals";
+
+// Tables whose rows make a workspace "financial"; its reporting currency is locked once any exists.
+const FINANCIAL_RECORD_TABLES = [
+  "transactions",
+  "journal_entries",
+  "journal_postings",
+  "import_batches",
+  "refund_relations",
+  "budgets",
+] as const;
 
 export interface RepositoryDependencies {
   readonly id?: () => string;
@@ -851,6 +863,96 @@ export class SqliteExpenseRepository implements ExpenseRepository {
       await this.logOperation(operation, workspace.id, "workspace", workspace.id, workspace.sync.revision, workspace.sync.dependsOnChangeIds);
     });
     return workspace;
+  }
+
+  public async hasFinancialRecords(workspaceId: string): Promise<boolean> {
+    await this.ready();
+    return this.financialRecordsExist(workspaceId);
+  }
+
+  /** Reports whether the workspace currency is locked, with per-table counts of blocking records. */
+  public async getCurrencyChangeStatus(workspaceId: string): Promise<CurrencyChangeStatus> {
+    await this.ready();
+    const blockingItems = await this.financialRecordCounts(workspaceId);
+    const financialRecordCount = blockingItems.reduce((total, item) => total + item.count, 0);
+    const accountCount = (await this.listAccounts(workspaceId, true)).length;
+    return { locked: financialRecordCount > 0, financialRecordCount, accountCount, blockingItems };
+  }
+
+  private async financialRecordsExist(workspaceId: string): Promise<boolean> {
+    for (const table of FINANCIAL_RECORD_TABLES) {
+      const row = await this.database.getFirstAsync<{ found: number }>(
+        `SELECT 1 AS found FROM ${table} WHERE workspace_id = ? LIMIT 1`,
+        [workspaceId],
+      );
+      if (row !== null) return true;
+    }
+    return false;
+  }
+
+  private async financialRecordCounts(workspaceId: string): Promise<CurrencyChangeBlockingItem[]> {
+    const items: CurrencyChangeBlockingItem[] = [];
+    for (const table of FINANCIAL_RECORD_TABLES) {
+      const row = await this.database.getFirstAsync<{ count: number }>(
+        `SELECT COUNT(*) AS count FROM ${table} WHERE workspace_id = ?`,
+        [workspaceId],
+      );
+      const count = Number(row?.count ?? 0);
+      if (count > 0) items.push({ table, count });
+    }
+    return items;
+  }
+
+  /**
+   * Changes the single reporting currency of a workspace. Allowed only while the workspace has no
+   * financial records; the guard is re-checked inside the write transaction to close the race
+   * between the status check and the write.
+   */
+  public async changeWorkspaceCurrency(workspaceId: string, currency: string): Promise<Workspace> {
+    await this.ready();
+    const current = await this.getWorkspace(workspaceId);
+    if (current === null) throw new NotFoundError("workspace", workspaceId);
+    if (current.reportingCurrency === currency) return current;
+    const next: Workspace = {
+      ...current,
+      reportingCurrency: currency,
+      updatedAt: this.now(),
+      sync: {
+        ...current.sync,
+        revision: current.sync.revision + 1,
+        updatedByClientId: this.clientId,
+        changeId: this.id(),
+      },
+    };
+    assertWorkspace(next);
+    const accounts = await this.listAccounts(workspaceId, true);
+    const blocked = "Workspace currency cannot change after financial records exist";
+    if (await this.financialRecordsExist(workspaceId)) throw new ConflictError(blocked);
+    await this.database.withTransactionAsync(async () => {
+      if (await this.financialRecordsExist(workspaceId)) throw new ConflictError(blocked);
+      await this.updateStored("workspaces", current, next);
+      for (const account of accounts) {
+        const retagged = { ...account, currency, scale: currencyScale(currency) };
+        await this.database.runAsync(
+          "UPDATE accounts SET currency = ?, payload = ? WHERE id = ? AND workspace_id = ?",
+          [currency, serializeRecord(retagged), account.id, workspaceId],
+        );
+      }
+      await this.logOperation(
+        "CURRENCY_CHANGED",
+        workspaceId,
+        "workspace",
+        workspaceId,
+        next.sync.revision,
+        next.sync.dependsOnChangeIds,
+        JSON.stringify({
+          fromCurrency: current.reportingCurrency,
+          toCurrency: currency,
+          retaggedAccountCount: accounts.length,
+        }),
+      );
+    });
+    return next;
   }
 
   public async updateAccount(

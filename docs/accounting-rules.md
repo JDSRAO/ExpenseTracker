@@ -4,6 +4,11 @@ All amounts are exact integer minor units. Currency scale is fixed by an allow-l
 catalog. A journal is accepted only when it has at least two postings, belongs to one workspace, has
 valid account classifications, and its reporting-currency debits equal credits.
 
+Each workspace has exactly one reporting currency, INR by default. It may be changed only while the
+workspace has no financial records (posted journals or postings, opening balances, transfers, import
+commits, refund links, or budgets). A permitted change relabels all accounts, archived included, in
+one transaction. Cross-currency FX rules from ADR 0004 are dormant in the MVP and no rate is invented.
+
 Account creation assigns the account type, classification, currency, and any credit-card
 relationship. Account type and classification determine how postings affect balances and reports,
 so the account type, classification, currency, and credit-card relationship remain immutable after

@@ -1,6 +1,6 @@
 # 002 - Guard and atomic currency change in the database
 
-**Status:** pending
+**Status:** done
 
 Plan: [workspace-currency-policy](../plan.md)
 
@@ -56,11 +56,19 @@ pnpm --filter @expense/database test
 
 ## Completion criteria
 
-- [ ] Failing tests were written first and then pass.
-- [ ] Guard is the same function for status and write.
-- [ ] Change is atomic and writes one operation-log entry.
-- [ ] Known cross-currency test fixtures are updated and listed in the commit message.
-- [ ] Database typecheck and lint pass.
+- [x] Failing tests were written first and then pass.
+- [x] Guard is the same function for status and write.
+- [x] Change is atomic and writes one operation-log entry.
+- [x] Known cross-currency test fixtures are updated and listed in the commit message. (None needed updating; the existing suite still passes.)
+- [x] Database typecheck and lint pass.
+
+## Results
+
+- Added `hasFinancialRecords` (public) and `financialRecordsExist` (private) in `packages/database/src/repository.ts`. Both check `transactions`, `journal_entries`, `journal_postings`, `import_batches`, `refund_relations`, and `budgets` by `workspace_id`.
+- Added `changeWorkspaceCurrency(workspaceId, currency)`. It runs the guard before the transaction and again inside it, updates the workspace through `updateStored`, retags accounts (`accounts.currency` and `payload.currency`/`scale`), and writes one operation-log entry.
+- Operation-log naming: the plan's `workspace.currency_changed` is stored as `operation = "CURRENCY_CHANGED"`, `entityType = "workspace"`. The repository's operation values are upper-case enums, and the `operation_log` table has no CHECK constraint on them, so no migration was needed.
+- Validation: `pnpm --filter @expense/database test` (63 passed), `typecheck` and `lint` (clean), `pnpm test:accounting` (ledger 26 passed; database tests pass).
+- Documentation audit: no behavior docs changed in this task. ADR 0004 and `docs/accounting-rules.md` updates are scheduled in task 007.
 
 ## Verification
 

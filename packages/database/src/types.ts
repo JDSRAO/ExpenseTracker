@@ -47,7 +47,7 @@ export interface OperationRecord {
   readonly workspaceId: string;
   readonly entityType: string;
   readonly entityId: string;
-  readonly operation: "UPSERT" | "ARCHIVE" | "POST" | "RESTORE";
+  readonly operation: "UPSERT" | "ARCHIVE" | "POST" | "RESTORE" | "CURRENCY_CHANGED";
   readonly revision: number;
   readonly dependencyIds: readonly string[];
   readonly payload: string;
@@ -254,6 +254,19 @@ export interface SeededWorkspace {
   readonly paymentModes: readonly PaymentMode[];
 }
 
+export interface CurrencyChangeBlockingItem {
+  readonly table: string;
+  readonly count: number;
+}
+
+export interface CurrencyChangeStatus {
+  readonly locked: boolean;
+  readonly financialRecordCount: number;
+  /** Every account the retag touches, including archived ones. */
+  readonly accountCount: number;
+  readonly blockingItems: readonly CurrencyChangeBlockingItem[];
+}
+
 export interface ExpenseRepository {
   initialize(): Promise<void>;
   getSchemaVersion(): Promise<number>;
@@ -261,6 +274,8 @@ export interface ExpenseRepository {
   getWorkspace(id: string): Promise<Workspace | null>;
   listWorkspaces(includeArchived?: boolean): Promise<readonly Workspace[]>;
   updateWorkspace(workspace: Workspace): Promise<Workspace>;
+  getCurrencyChangeStatus(workspaceId: string): Promise<CurrencyChangeStatus>;
+  changeWorkspaceCurrency(workspaceId: string, currency: string): Promise<Workspace>;
   archiveWorkspace(id: string, archivedAt: string): Promise<void>;
 
   createAccount(account: Account): Promise<Account>;

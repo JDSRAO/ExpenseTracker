@@ -1,6 +1,6 @@
 # 007 - Record ADR 0007 and update docs
 
-**Status:** pending
+**Status:** done
 
 Plan: [workspace-currency-policy](../plan.md)
 

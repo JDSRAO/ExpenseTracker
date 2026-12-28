@@ -7,6 +7,7 @@ import { Modal, PixelRatio, Pressable, ScrollView, StyleSheet, useWindowDimensio
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import type { RootStackParamList } from "../navigation/types";
 import { useFinance } from "../state/FinanceProvider";
+import { CurrencyPicker } from "./CurrencyPicker";
 
 // Omit `title` on stack screens whose native header already shows the screen
 // title; the workspace switcher stays in the body either way.
@@ -27,12 +28,14 @@ export function WorkspaceHeader({
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
+  const [currency, setCurrency] = useState("INR");
   const [error, setError] = useState("");
 
   const addWorkspace = async (): Promise<void> => {
     try {
-      await createWorkspace(name);
+      await createWorkspace(name, currency);
       setName("");
+      setCurrency("INR");
       setAdding(false);
       setError("");
       setOpen(false);
@@ -232,6 +235,10 @@ export function WorkspaceHeader({
                   onChangeText={setName}
                   error={error}
                 />
+                <AppText variant="caption" color={theme.colors.muted}>
+                  Reporting currency
+                </AppText>
+                <CurrencyPicker value={currency} onChange={setCurrency} />
                 <Button
                   label="Save workspace"
                   onPress={() => void addWorkspace()}

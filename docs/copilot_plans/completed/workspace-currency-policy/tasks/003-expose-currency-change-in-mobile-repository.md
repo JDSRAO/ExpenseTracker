@@ -1,6 +1,6 @@
 # 003 - Expose currency change in the mobile repository
 
-**Status:** pending
+**Status:** done
 
 Plan: [workspace-currency-policy](../plan.md)
 
@@ -48,9 +48,16 @@ pnpm --filter @expense/mobile test
 
 ## Completion criteria
 
-- [ ] Tests written first and then pass.
-- [ ] Mobile code calls the database operation; it does not implement the guard itself.
-- [ ] No money calculation was added to the mobile layer.
+- [x] Tests written first and then pass.
+- [x] Mobile code calls the database operation; it does not implement the guard itself.
+- [x] No money calculation was added to the mobile layer.
+
+## Results
+
+- Added `apps/mobile/src/data/sqliteRepository.test.ts` (4 tests). They failed before the change and pass after it.
+- `createWorkspace(name, reportingCurrency = "INR")` validates the code with `assertCurrencyCode`.
+- `getCurrencyChangeStatus` and `changeWorkspaceCurrency` delegate to the database repository. `ConflictError` propagates unchanged.
+- Mobile validation: full mobile suite 335/335 pass; `typecheck` and `lint` clean.
 
 ## Verification
 

@@ -1,6 +1,6 @@
 # 008 - Verify and archive plan
 
-**Status:** pending
+**Status:** done
 
 Plan: [workspace-currency-policy](../plan.md)
 
@@ -45,6 +45,6 @@ If the audit fails, leave the plan in `new/` and report what is missing.
 
 ## Completion criteria
 
-- [ ] Audit passes.
-- [ ] Full validation passes.
-- [ ] Folder is moved to `completed/` and links resolve.
+- [x] Audit passes.
+- [x] Full validation passes.
+- [x] Folder is moved to `completed/` and links resolve.
