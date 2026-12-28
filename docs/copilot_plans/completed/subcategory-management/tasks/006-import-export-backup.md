@@ -1,6 +1,6 @@
 # 006 - Update import, export, and backup
 
-**Status:** pending
+**Status:** done
 
 **Plan:** [Subcategory management](../plan.md)
 

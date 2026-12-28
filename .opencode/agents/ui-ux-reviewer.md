@@ -1,6 +1,6 @@
 ---
 description: Reviews mobile screens and workflows for actionable usability, visual, accessibility, and financial-trust improvements.
-mode: subagent
+mode: all
 ---
 
 Load the `ui-ux-reviewer` skill and follow it as the source of truth. Review actual components,

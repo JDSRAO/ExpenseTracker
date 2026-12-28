@@ -36,6 +36,7 @@ import type { NumberFormatPreset } from "@expense/domain";
 import type { EntryOptions, ReportView } from "../data/types";
 import type { RootStackParamList } from "../navigation/types";
 import { formatMoney } from "../data/money";
+import { categoryPath } from "../data/categories";
 import { base64ToBytes } from "../data/mediaBackup";
 import { WorkspaceHeader } from "../components/WorkspaceHeader";
 import { useRepositoryData } from "../hooks/useRepositoryData";
@@ -169,6 +170,11 @@ export function ReportsScreen(): React.JSX.Element {
       }
       if (exportAttempt.current !== attempt) return;
       stage = "generate";
+      // Full category paths are metadata only (CATEGORY reports); row keys stay ledger category IDs.
+      const categoryViews = report.parameters.kind === "CATEGORY" ? await repository.categories(workspaceId) : [];
+      const categoryPaths = Object.fromEntries(
+        categoryViews.map((category) => [category.id, categoryPath(category, categoryViews)]),
+      );
       const result = await exportReportEnvelope({
         envelope: {
           parameters: report.parameters,
@@ -181,6 +187,7 @@ export function ReportsScreen(): React.JSX.Element {
         },
         format,
         ...(fontBytes ? { fontBytes } : {}),
+        ...(categoryViews.length > 0 ? { categoryPaths } : {}),
       });
       if (exportAttempt.current !== attempt) return;
       stage = "write";
@@ -257,7 +264,7 @@ export function ReportsScreen(): React.JSX.Element {
         );
       }
     }
-  }, []);
+  }, [repository, workspaceId]);
   const cancelExport = useCallback(() => {
     exportAttempt.current += 1;
     setExportPhase("idle");

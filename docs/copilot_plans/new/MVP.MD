@@ -302,7 +302,7 @@ Features:
 Support:
 
 - income and expense category types
-- parent and child hierarchy
+- parent and child hierarchy — implemented in the [subcategory management plan](../completed/subcategory-management/plan.md)
 - custom categories
 - colors and accessible icons
 - active/inactive state

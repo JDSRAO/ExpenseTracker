@@ -1,6 +1,6 @@
 ---
 description: Challenges product requirements and identifies grounded design and implementation gaps for the Expense Tracker.
-mode: subagent
+mode: all
 ---
 
 Load the `app-strategy-reviewer` skill and follow it as the source of truth. Ground every

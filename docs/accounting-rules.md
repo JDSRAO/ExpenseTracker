@@ -41,7 +41,9 @@ is always to opening equity; opening balances never affect income or expense.
 ## Splits, transfers, and exchange
 
 Split category amounts must be positive and sum exactly to the parent amount. A split cannot mix
-income and expense categories. Cross-currency transfers preserve source and destination minor
+income and expense categories. Every split (including recurring occurrences) must reference an exact
+leaf category; the repository rejects a split that references a parent category with active children,
+and archived leaves remain valid only for historical postings. Cross-currency transfers preserve source and destination minor
 amounts, require a non-invented rational exchange rate, and post any known rounding difference to a
 workspace FX account. A transfer and its fee are one atomic command.
 
@@ -59,8 +61,9 @@ income and cannot exceed the remaining refundable original-currency amount.
 
 ## Budgets and cards
 
-Budgets sum only expense-category postings, including splits and refund corrections. Transfers and
-card repayments are excluded. Card outstanding and available credit derive from the linked
+Budgets sum only expense-category postings, including splits and refund corrections. A parent
+category budget sums its descendant expense leaves; a leaf budget sums only that leaf. Parent totals
+are computed from exact leaf postings and never stored. Transfers and card repayments are excluded. Card outstanding and available credit derive from the linked
 liability account and never from a copied balance.
 
 Card statements are immutable snapshots. A statement date must match the configured

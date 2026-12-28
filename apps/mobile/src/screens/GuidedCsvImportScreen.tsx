@@ -69,6 +69,7 @@ export function GuidedCsvImportScreen(): React.JSX.Element {
     accounts: [],
     incomeCategories: [],
     expenseCategories: [],
+    categoryReferences: [],
     paymentModes: [],
   });
   const [batchId, setBatchId] = useState("");
@@ -320,7 +321,7 @@ export function GuidedCsvImportScreen(): React.JSX.Element {
     }
   };
 
-  const preview = (): void => {
+  const preview = async (): Promise<void> => {
     setError("");
     try {
       const mappingError = validateMappingSelections({ accountId, categoryId, currency, mappings });
@@ -338,10 +339,13 @@ export function GuidedCsvImportScreen(): React.JSX.Element {
         }
       }
       setCsv(parsed);
+      const categoryViews = await repository.categories(workspaceId);
       const nextSummary = validateCsvImport(
         parsed,
         buildConfiguration(),
         { workspaceId, clientId: "mobile-local", source: "csv" },
+        new Set(),
+        categoryViews.map((category) => ({ id: category.id, role: category.role })),
       );
       setSummary(nextSummary);
       setPhase("review");

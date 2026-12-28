@@ -1,6 +1,6 @@
 # 004 - Apply exact leaves to entry
 
-**Status:** pending
+**Status:** done
 
 **Plan:** [Subcategory management](../plan.md)
 

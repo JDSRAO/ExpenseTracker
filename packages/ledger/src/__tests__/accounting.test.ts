@@ -903,4 +903,54 @@ describe("refunds, opening balances, corrections and reports", () => {
       end: "2026-01-31",
     });
   });
+
+  it("budgets a parent across its descendant expense leaves with exact leaf totals", () => {
+    const leafFields = { currency: "USD", scale: 2, active: true, type: "EXPENSE", classification: "EXPENSE" } as const;
+    const groceries: Account = { ...record(), name: "Groceries", ...leafFields, parentId: food.id };
+    const dining: Account = { ...record(), name: "Dining", ...leafFields, parentId: food.id };
+    const tree: Account[] = [...accounts, groceries, dining];
+    const expense = buildExpenseEntry(context(), tree, {
+      ...common(uuid()),
+      payingAccountId: bank.id,
+      allocations: [
+        { categoryAccountId: groceries.id, amount: usd(400) },
+        { categoryAccountId: dining.id, amount: usd(200) },
+      ],
+      rates: { toReporting: one },
+    });
+    const refund = buildRefundEntry(context(3000), tree, {
+      ...common(uuid()),
+      receivingAccountId: bank.id,
+      originalTransactionAmount: usd(600),
+      previouslyRefundedMinor: 0,
+      allocations: [{ categoryAccountId: groceries.id, amount: usd(100) }],
+      rates: { toReporting: one },
+    });
+    const entries = [expense, refund];
+    const monthly = (categoryId: string, amountMinor: number, refundPolicy: Budget["refundPolicy"]): Budget => ({
+      ...record(),
+      name: "Budget",
+      categoryId,
+      amount: usd(amountMinor),
+      periodType: "MONTHLY",
+      startsOn: "2026-01-01",
+      endsOn: "2026-01-31",
+      rollover: false,
+      warningBasisPoints: 8000,
+      active: true,
+      refundPolicy,
+    });
+    expect(calculateBudget(monthly(food.id, 1000, "REFUND_DATE"), tree, entries)).toMatchObject({
+      actualMinor: 500,
+      allocatedMinor: 1000,
+      remainingMinor: 500,
+    });
+    expect(calculateBudget(monthly(groceries.id, 500, "REFUND_DATE"), tree, entries).actualMinor).toBe(300);
+    expect(calculateBudget(monthly(dining.id, 500, "REFUND_DATE"), tree, entries).actualMinor).toBe(200);
+    expect(
+      calculateBudget(monthly(food.id, 1000, "ORIGINAL_DATE"), tree, entries, {
+        refundOriginalDates: new Map([[refund.transactionId, "2025-12-20"]]),
+      }).actualMinor,
+    ).toBe(600);
+  });
 });

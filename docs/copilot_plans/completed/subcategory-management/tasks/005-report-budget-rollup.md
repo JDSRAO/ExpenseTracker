@@ -1,6 +1,6 @@
 # 005 - Aggregate reports and budgets
 
-**Status:** pending
+**Status:** done
 
 **Plan:** [Subcategory management](../plan.md)
 

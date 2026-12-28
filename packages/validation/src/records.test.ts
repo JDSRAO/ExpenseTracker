@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { Account, DebtGoal, SavingsGoal, Workspace } from "@expense/domain";
-import { assertCategory, assertDebtGoal, assertSavingsGoal, assertWorkspace } from "./records";
+import {
+  assertCategory,
+  assertCategoryParentAssignment,
+  assertDebtGoal,
+  assertSavingsGoal,
+  assertWorkspace,
+} from "./records";
 
 const category = {
   id: "00000000-0000-4000-8000-000000000001",
@@ -35,6 +41,73 @@ describe("assertCategory", () => {
     );
     expect(() => assertCategory({ ...category, color: "green" })).toThrow(
       "category color must be a six-digit hex color",
+    );
+  });
+});
+
+describe("assertCategoryParentAssignment (two-level hierarchy)", () => {
+  const workspaceId = "00000000-0000-4000-8000-000000000002";
+  const id = (n: number) => `00000000-0000-4000-8000-0000000001${String(n).padStart(2, "0")}`;
+  const make = (n: number, parentN?: number, type: "EXPENSE" | "INCOME" = "EXPENSE") => ({
+    ...category,
+    id: id(n),
+    workspaceId,
+    name: `Category ${n}`,
+    type,
+    parentId: parentN === undefined ? undefined : id(parentN),
+  });
+  const top = make(1);
+  const child = make(2, 1);
+  const standalone = make(3);
+  const categories = [top, child, standalone];
+
+  it("accepts a standalone category and a depth-2 child under a top-level parent", () => {
+    expect(() => assertCategoryParentAssignment(top, categories)).not.toThrow();
+    expect(() => assertCategoryParentAssignment(child, categories)).not.toThrow();
+    expect(() => assertCategoryParentAssignment(make(4, 3), categories)).not.toThrow();
+  });
+
+  it("rejects a level-2 category as a parent", () => {
+    expect(() => assertCategoryParentAssignment(make(5, 2), categories)).toThrow(
+      "Only a top-level category can be a parent",
+    );
+  });
+
+  it("rejects a third-level relation even when its parent is a valid level-1 category", () => {
+    // Grandchild created under child (depth 2): the new relation would be depth 3.
+    expect(() => assertCategoryParentAssignment(make(6, 2), categories)).toThrow(
+      "Only a top-level category can be a parent",
+    );
+  });
+
+  it("rejects reparenting a top-level category that already has children under another category", () => {
+    // `top` has child `child`; moving `top` under `standalone` would make `child` depth 3.
+    const moved = { ...top, parentId: id(3) };
+    expect(() => assertCategoryParentAssignment(moved, categories)).toThrow(
+      "Categories support at most two levels",
+    );
+  });
+
+  it("rejects self-parenting, cycles, and cross-type or cross-workspace parents", () => {
+    expect(() => assertCategoryParentAssignment({ ...standalone, parentId: id(3) }, categories)).toThrow(
+      "own parent",
+    );
+    expect(() => assertCategoryParentAssignment({ ...top, parentId: id(2) }, categories)).toThrow(
+      "cycle or self-parent",
+    );
+    expect(() => assertCategoryParentAssignment(make(7, 1, "INCOME"), categories)).toThrow(
+      "same workspace and have the same type",
+    );
+    const otherWorkspace = { ...make(8), workspaceId: "00000000-0000-4000-8000-000000000009" };
+    expect(() => assertCategoryParentAssignment(make(9, 8), [...categories, otherWorkspace])).toThrow(
+      "same workspace and have the same type",
+    );
+  });
+
+  it("rejects an archived parent", () => {
+    const archivedTop = { ...top, active: false, archivedAt: "2026-12-13T00:00:00.000Z" };
+    expect(() => assertCategoryParentAssignment(make(10, 1), [archivedTop, child, standalone])).toThrow(
+      "An archived category cannot be used as a parent",
     );
   });
 });

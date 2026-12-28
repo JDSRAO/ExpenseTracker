@@ -61,6 +61,46 @@ async function openRepository() {
   return repository;
 }
 
+describe("SqliteFinanceRepository entry category leaves", () => {
+  it("offers standalone and child leaves but not a parent with active children", async () => {
+    const repository = await openRepository();
+    const workspaceId = await repository.activeWorkspaceId();
+    // Use names that the default preset does not contain, so lookups cannot match a seeded row.
+    await repository.createCategory({ workspaceId, name: "Test Parent", type: "EXPENSE", active: true });
+    const byName = async (name: string) => {
+      const matches = (await repository.categories(workspaceId)).filter((c) => c.name === name);
+      expect(matches).toHaveLength(1);
+      return matches[0]!;
+    };
+    const parent = await byName("Test Parent");
+    await repository.createCategory({
+      workspaceId,
+      name: "Test Child",
+      type: "EXPENSE",
+      parentId: parent.id,
+      active: true,
+    });
+    await repository.createCategory({ workspaceId, name: "Test Standalone", type: "EXPENSE", active: true });
+
+    const child = await byName("Test Child");
+    const standalone = await byName("Test Standalone");
+    expect(child).toMatchObject({ parentId: parent.id, depth: 2, role: "CHILD_LEAF" });
+    expect(standalone).toMatchObject({ depth: 1, role: "STANDALONE_LEAF" });
+
+    const options = await repository.entryOptions(workspaceId);
+    const expenseIds = options.expenseCategories.map((option) => option.id);
+
+    expect(expenseIds).not.toContain(parent.id);
+    expect(expenseIds).toContain(child.id);
+    expect(expenseIds).toContain(standalone.id);
+    expect(options.expenseCategories.find((o) => o.id === child.id)).toMatchObject({
+      path: "Test Parent -> Test Child",
+      group: "Test Parent",
+    });
+    expect(options.categoryReferences.find((r) => r.id === parent.id)).toMatchObject({ status: "not-leaf" });
+  });
+});
+
 describe("SqliteFinanceRepository workspace currency", () => {
   beforeEach(() => {
     vi.clearAllMocks();

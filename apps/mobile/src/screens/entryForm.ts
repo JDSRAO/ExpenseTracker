@@ -36,9 +36,10 @@ export function validCategoryId(
   currentId: string,
   activeCategories: readonly EntryOption[],
 ): string {
+  // A stale or wrong-type selection is cleared, never replaced silently: the user must choose again.
   return activeCategories.some((category) => category.id === currentId)
     ? currentId
-    : (activeCategories[0]?.id ?? "");
+    : "";
 }
 
 export function sortEntryOptionsAlphabetically(
@@ -47,6 +48,22 @@ export function sortEntryOptionsAlphabetically(
   return [...options].sort((a, b) =>
     a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
   );
+}
+
+/**
+ * Full name for review and recovery text: "Parent -> Child" for child leaves,
+ * the plain name for standalone leaves. Parents are never offered as pickers.
+ */
+export function entryOptionPath(option: EntryOption): string {
+  return option.path ?? option.name;
+}
+
+export function entryOptionPathById(
+  options: readonly EntryOption[],
+  id: string,
+): string | undefined {
+  const match = options.find((option) => option.id === id);
+  return match ? entryOptionPath(match) : undefined;
 }
 
 function repeatSelection(
@@ -58,6 +75,26 @@ function repeatSelection(
   if (!option) return { id, status: "missing" };
   if (option.active === false) return { id, status: "archived" };
   return { id, status: "available" };
+}
+
+/**
+ * A category selection is available only when it is an exact leaf of the requested
+ * type. Otherwise the stored reference status (not-leaf, archived, or missing) is used.
+ */
+function repeatCategorySelection(
+  id: string | undefined,
+  leaves: readonly EntryOption[],
+  references: EntryOptions["categoryReferences"],
+): RepeatDraftSelection {
+  if (!id) return { id: "", status: "missing" };
+  const reference = references.find((candidate) => candidate.id === id);
+  if (!reference) return { id, status: "missing" };
+  if (reference.status !== "available") {
+    return { id, status: reference.status };
+  }
+  return leaves.some((leaf) => leaf.id === id)
+    ? { id, status: "available" }
+    : { id, status: "missing" };
 }
 
 function normalizeRepeatSplit(
@@ -144,13 +181,17 @@ export function createRepeatDraft(
   const categoryId = splitValid
     ? normalizedSplits[0]!.categoryId
     : source.categoryIds?.[0];
+  const category = repeatCategorySelection(categoryId, categoryOptions, options.categoryReferences);
   const account = repeatSelection(accountId, options.accounts);
-  const category = repeatSelection(categoryId, categoryOptions);
   const paymentMode = repeatSelection(paymentModeId, options.paymentModes);
   const allocations = splitValid
     ? normalizedSplits.map((split) => ({
         ...split,
-        categoryStatus: repeatSelection(split.categoryId, categoryOptions).status,
+        categoryStatus: repeatCategorySelection(
+          split.categoryId,
+          categoryOptions,
+          options.categoryReferences,
+        ).status,
       }))
     : [];
 

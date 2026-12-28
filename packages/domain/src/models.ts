@@ -51,6 +51,8 @@ export interface Account extends DurableRecord {
   readonly openingBalance?: Money;
   readonly openingBalanceDate?: string;
   readonly creditCardId?: string;
+  /** Category parent link, present on category accounts only (additive; mirrors Category.parentId). */
+  readonly parentId?: string;
 }
 
 export interface Category extends DurableRecord {

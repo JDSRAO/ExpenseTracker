@@ -330,6 +330,10 @@ beforeEach(() => {
     incomeCategories: [{ id: "salary", name: "Salary", active: true }],
     expenseCategories: [{ id: "category-food", name: "Food", active: true }],
     paymentModes: [{ id: "card-mode", name: "Card", active: true }],
+    categoryReferences: [
+      { id: "salary", path: "Salary", status: "available" },
+      { id: "category-food", path: "Food", status: "available" },
+    ],
   });
   mocks.navigate.mockReset();
   mocks.attachmentPersist.mockReset();

@@ -2,6 +2,7 @@ import type {
   Account,
   Budget,
   Category,
+  CategoryHierarchyEntry,
   CreditCard,
   CreditCardStatement,
   DateFormat,
@@ -308,6 +309,7 @@ export interface ExpenseRepository {
   createCategory(category: Category): Promise<Category>;
   getCategory(id: string): Promise<Category | null>;
   listCategories(workspaceId: string, includeArchived?: boolean): Promise<readonly Category[]>;
+  listCategoryHierarchy(workspaceId: string, includeArchived?: boolean): Promise<readonly CategoryHierarchyEntry[]>;
   updateCategory(category: Category): Promise<Category>;
   archiveCategory(id: string, archivedAt: string): Promise<void>;
 

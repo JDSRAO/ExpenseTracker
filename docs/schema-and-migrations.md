@@ -107,6 +107,16 @@ payloads only: `en-IN` maps to indian/DD/MM/YYYY/monday, `en-US` maps to interna
 and any other value maps to international/YYYY-MM-DD/monday. It does not change amounts, transactions,
 journal entries, or postings. Existing payloads that no longer contain `locale` are not rewritten.
 
+Category hierarchy (subcategory management, task 001) adds no table, column, index, trigger, or
+migration. It uses the existing category `parent_id` relation and keeps category IDs, workspace and
+type scope, and ledger accounts unchanged. The repository enforces, on create, update, and reparent,
+a maximum of two levels: a parent must be top-level, a level-2 category cannot become a parent, and
+self-parenting, cycles, cross-workspace or cross-type parents, and depth above 2 are rejected.
+Reparenting and archiving never move or relabel historical transaction splits. Exact-leaf
+eligibility for transaction entry is derived at read time and not stored. The posting path
+(`postJournalBatch`) re-checks this at write time: a split referencing a parent with active children is
+rejected, and no schema or migration change is involved.
+
 Financial operations insert a transaction and all its journals/postings inside one
 `withTransactionAsync` scope. Triggers reject posting updates/deletes after insertion. Corrections
 use additional rows. The database contains the complete migration history and never auto-resets.

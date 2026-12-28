@@ -110,6 +110,7 @@ describe("guided CSV import helpers", () => {
       accounts: [{ id: "account-1", name: "Bank", active: true, currency: "INR" }],
       incomeCategories: [],
       expenseCategories: [{ id: "category-1", name: "Food", active: true }],
+      categoryReferences: [{ id: "category-1", path: "Food", status: "available" }],
       paymentModes: [],
     });
     expect(stale).toContain("Profile account is unavailable");
@@ -118,6 +119,7 @@ describe("guided CSV import helpers", () => {
       accounts: [],
       incomeCategories: [],
       expenseCategories: [],
+      categoryReferences: [],
       paymentModes: [],
     });
     expect(archived).toContain("archived");

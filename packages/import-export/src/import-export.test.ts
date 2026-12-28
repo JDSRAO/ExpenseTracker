@@ -165,6 +165,52 @@ describe("CSV import and export", () => {
       amount: { amountMinor: 999, currency: "EUR" },
     });
   });
+
+  it("accepts only exact eligible leaf category IDs and rejects parents, inactive, and name-only values", () => {
+    const csv = parseCsv(
+      "Date,Description,Amount,Currency,Category\n" +
+        "2026-01-01,Groceries,12.50,USD,groceries\n" +
+        "2026-01-02,Parent,3.00,USD,food\n" +
+        "2026-01-03,ByName,4.00,USD,Dining\n" +
+        "2026-01-04,Inactive,5.00,USD,old\n" +
+        "2026-01-05,Missing,6.00,USD,unknown",
+    );
+    const result = validateCsvImport(csv, {
+      batchId: "batch-hierarchy",
+      dateFormat: "YYYY-MM-DD",
+      decimalSeparator: ".",
+      negativeConvention: "MINUS",
+      accountId: "account-1",
+      categoryId: "category-1",
+      columns: suggestColumnMappings(csv.headers),
+    }, { workspaceId: "workspace-1", clientId: "client-1", source: "csv" }, new Set<string>(), [
+      { id: "food", role: "PARENT" },
+      { id: "groceries", role: "CHILD_LEAF" },
+      { id: "dining", role: "STANDALONE_LEAF" },
+      { id: "old", role: "INACTIVE" },
+    ]);
+    expect(result.validRows.map((row) => row.categoryId)).toEqual(["groceries"]);
+    expect(result.rejectedRows.map((row) => row.issues.map((issue) => issue.code))).toEqual([
+      ["CATEGORY_PARENT_NOT_ELIGIBLE"],
+      ["CATEGORY_NOT_ELIGIBLE"],
+      ["CATEGORY_NOT_ELIGIBLE"],
+      ["CATEGORY_NOT_ELIGIBLE"],
+    ]);
+  });
+
+  it("keeps the existing flat validation when no category eligibility context is supplied", () => {
+    const csv = parseCsv("Date,Description,Amount,Currency,Category\n2026-01-01,Parent,3.00,USD,food");
+    const result = validateCsvImport(csv, {
+      batchId: "batch-flat",
+      dateFormat: "YYYY-MM-DD",
+      decimalSeparator: ".",
+      negativeConvention: "MINUS",
+      accountId: "account-1",
+      categoryId: "category-1",
+      columns: suggestColumnMappings(csv.headers),
+    }, { workspaceId: "workspace-1", clientId: "client-1", source: "csv" });
+    expect(result.validRows[0]?.categoryId).toBe("food");
+  });
 });
 
 describe("CSV import profiles", () => {
@@ -345,6 +391,31 @@ describe("report XLSX and PDF exports", () => {
     expect(buildReportFileName(envelope, "xlsx")).toBe("Expenses-2026-01-01-2026-01-31.xlsx");
   });
 
+  it("adds full category paths to XLSX metadata for category reports without changing row keys", async () => {
+    const categoryEnvelope = {
+      ...envelope,
+      parameters: { ...envelope.parameters, kind: "CATEGORY" as const },
+    };
+    const categoryPaths = {
+      food: "Food",
+      coffee: "Food -> Coffee",
+      unrelated: "Unrelated -> Path",
+    };
+    const withPaths = await exportReportEnvelope({ envelope: categoryEnvelope, format: "xlsx", categoryPaths });
+    const workbook = XLSX.read(withPaths.bytes, { type: "array" });
+    const metadata = XLSX.utils.sheet_to_json(workbook.Sheets.Metadata!, { header: 1 }) as string[][];
+    expect(metadata[16]).toEqual(["Category Paths", JSON.stringify({ coffee: "Food -> Coffee", food: "Food" })]);
+    expect(metadata[15]).toEqual(["Flattened Data Row Count", "3"]);
+    const data = XLSX.utils.sheet_to_json(workbook.Sheets.Data!, { header: 1 }) as string[][];
+    expect(data[3]?.slice(0, 2)).toEqual(["CHILD", "coffee"]);
+    expect(data[0]?.[0]).toBe("Row Type");
+
+    const withoutPaths = await exportReportEnvelope({ envelope: categoryEnvelope, format: "xlsx" });
+    const plainWorkbook = XLSX.read(withoutPaths.bytes, { type: "array" });
+    const plainMetadata = XLSX.utils.sheet_to_json(plainWorkbook.Sheets.Metadata!, { header: 1 }) as string[][];
+    expect(plainMetadata.some((row) => row[0] === "Category Paths")).toBe(false);
+  });
+
   it("creates a PDF with the PDF signature and explicit empty-state support", async () => {
     const fontBytes = readFileSync(new URL("../../../apps/mobile/assets/fonts/NotoSans-Regular.ttf", import.meta.url));
     const pdf = await buildPdfReport({ envelope, fontBytes: new Uint8Array(fontBytes) });
@@ -414,6 +485,52 @@ describe("report XLSX and PDF exports", () => {
 });
 
 describe("backup snapshots", () => {
+  const snapshotWithCategories = (categories: readonly unknown[]) => createBackupSnapshot({
+    generatedAt: "2026-01-01T00:00:00.000Z",
+    applicationSchemaVersion: 1,
+    encryption: "none",
+    workspaceIds: ["workspace-1"],
+    data: Object.fromEntries([
+      "workspaces", "accounts", "transactions", "transactionSplits", "journalEntries",
+      "journalPostings", "creditCards", "categories", "paymentModes", "budgets",
+      "exchangeRates", "recurringRules", "importAudits",
+    ].map((name) => [name, name === "categories" ? categories : []])),
+    operationLog: [],
+  });
+  const category = (id: string, parentId?: string, workspaceId = "workspace-1") => ({
+    id, workspaceId, type: "EXPENSE", name: id, active: true,
+    ...(parentId === undefined ? {} : { parentId }),
+  });
+
+  it("preserves parentId in checksummed category payloads", () => {
+    const snapshot = snapshotWithCategories([category("food"), category("groceries", "food")]);
+    expect(validateBackupSnapshot(snapshot, { supportedSchemaVersions: [1] }).valid).toBe(true);
+    const relinked = snapshotWithCategories([category("food"), category("groceries")]);
+    expect(relinked.checksum.value).not.toBe(snapshot.checksum.value);
+  });
+
+  it("rejects category payloads whose parent is missing, cross-workspace, or deeper than two levels", () => {
+    const missing = snapshotWithCategories([category("groceries", "absent")]);
+    expect(validateBackupSnapshot(missing).issues).toContain(
+      "Category groceries has an invalid parent relationship",
+    );
+    const crossWorkspace = snapshotWithCategories([
+      category("food", undefined, "workspace-2"),
+      category("groceries", "food"),
+    ]);
+    expect(validateBackupSnapshot(crossWorkspace).issues).toContain(
+      "Category groceries has an invalid parent relationship",
+    );
+    const tooDeep = snapshotWithCategories([
+      category("food"),
+      category("groceries", "food"),
+      category("fruit", "groceries"),
+    ]);
+    expect(validateBackupSnapshot(tooDeep).issues).toContain(
+      "Category fruit exceeds the maximum category depth",
+    );
+  });
+
   it("checksums complete snapshots and detects tampering", () => {
     const data = Object.fromEntries([
       "workspaces", "accounts", "transactions", "transactionSplits", "journalEntries",

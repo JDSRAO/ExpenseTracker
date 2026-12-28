@@ -1,6 +1,6 @@
-# 008 - Complete and archive plan
+﻿# 008 - Complete and archive plan
 
-**Status:** pending
+**Status:** done
 
 **Plan:** [Subcategory management](../plan.md)
 

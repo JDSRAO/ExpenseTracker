@@ -673,3 +673,118 @@ describe("ledger-derived reporting", () => {
     }
   });
 });
+
+describe("parent category roll-up", () => {
+  const categoryFields = { currency: "USD", scale: 2, active: true } as const;
+  const bankAccount: Account = { ...record(), name: "Bank", type: "CURRENT", classification: "ASSET", ...categoryFields };
+  const living: Account = { ...record(), name: "Living", type: "EXPENSE", classification: "EXPENSE", ...categoryFields };
+  const groceries: Account = {
+    ...record(),
+    name: "Groceries",
+    type: "EXPENSE",
+    classification: "EXPENSE",
+    ...categoryFields,
+    parentId: living.id,
+  };
+  const dining: Account = {
+    ...record(),
+    name: "Dining",
+    type: "EXPENSE",
+    classification: "EXPENSE",
+    ...categoryFields,
+    parentId: living.id,
+  };
+  const travelLeaf: Account = { ...record(), name: "Travel", type: "EXPENSE", classification: "EXPENSE", ...categoryFields };
+  const tree: Account[] = [bankAccount, living, groceries, dining, travelLeaf];
+  const rollupInput: ReportingInput = {
+    accounts: tree,
+    entries: [
+      entry("EXPENSE", "2026-01-05", "30000000-0000-4000-8000-000000000001", [
+        posting(groceries, "DEBIT", 400),
+        posting(dining, "DEBIT", 200),
+        posting(bankAccount, "CREDIT", 600),
+      ]),
+      entry("EXPENSE", "2026-01-10", "30000000-0000-4000-8000-000000000002", [
+        posting(travelLeaf, "DEBIT", 450),
+        posting(bankAccount, "CREDIT", 450),
+      ]),
+      entry("REFUND", "2026-01-20", "30000000-0000-4000-8000-000000000003", [
+        posting(bankAccount, "DEBIT", 100),
+        posting(groceries, "CREDIT", 100),
+      ]),
+    ],
+    asOf: "2026-01-31",
+    generatedAt: timestamp,
+  };
+  const rollupParameters = {
+    workspaceId,
+    kind: "CATEGORY" as const,
+    dateRange: { preset: "ALL_TIME" as const },
+    reportingCurrency: "USD",
+    refundPolicy: "REFUND_DATE" as const,
+  };
+
+  it("sums a parent's descendant leaves exactly, keeps leaf detail, and rolls standalone leaves up as themselves", () => {
+    const report = generateCategoryReport(rollupParameters, rollupInput);
+    expect(report.rows.map((row) => row.key).sort()).toEqual([living.id, travelLeaf.id].sort());
+    const livingRow = report.rows.find((row) => row.key === living.id);
+    expect(livingRow?.amount.converted.amountMinor).toBe(500);
+    expect(Object.fromEntries(
+      (livingRow?.childRows ?? []).map((row) => [row.key, row.amount.converted.amountMinor]),
+    )).toEqual({ [groceries.id]: 300, [dining.id]: 200 });
+    const travelRow = report.rows.find((row) => row.key === travelLeaf.id);
+    expect(travelRow?.amount.converted.amountMinor).toBe(450);
+    expect(travelRow?.childRows).toBeUndefined();
+    expect(report.summary).toMatchObject({
+      income: { amountMinor: 0, currency: "USD" },
+      expenses: { amountMinor: 950, currency: "USD" },
+      net: { amountMinor: -950, currency: "USD" },
+    });
+  });
+
+  it("includes descendant leaves when a parent is used as the category filter", () => {
+    const report = generateCategoryReport({ ...rollupParameters, categoryIds: [living.id] }, rollupInput);
+    expect(report.rows.map((row) => row.key)).toEqual([living.id]);
+    expect(report.summary).toMatchObject({ expenses: { amountMinor: 500, currency: "USD" } });
+  });
+
+  it("budgets a parent across descendant expense leaves while a leaf budget stays exact", () => {
+    const budgetBase = {
+      workspaceId,
+      periodType: "MONTHLY" as const,
+      startsOn: "2026-01-01",
+      endsOn: "2026-01-31",
+      rollover: false,
+      warningBasisPoints: 8000,
+      active: true,
+      refundPolicy: "REFUND_DATE" as const,
+    };
+    const parentBudget: Budget = {
+      ...record(),
+      ...budgetBase,
+      name: "Living",
+      categoryId: living.id,
+      amount: { amountMinor: 1000, currency: "USD", scale: 2 },
+    };
+    const leafBudget: Budget = {
+      ...record(),
+      ...budgetBase,
+      name: "Groceries",
+      categoryId: groceries.id,
+      amount: { amountMinor: 500, currency: "USD", scale: 2 },
+    };
+    const report = generateBudgetActualReport(rollupParameters, {
+      ...rollupInput,
+      budgets: [parentBudget, leafBudget],
+    });
+    const parentRow = report.rows.find((row) => row.key === parentBudget.id);
+    expect(parentRow?.amount.converted.amountMinor).toBe(500);
+    expect(parentRow?.childRows?.map((row) => [row.label, row.amount.converted.amountMinor])).toEqual([
+      ["Allocated", 1000],
+      ["Remaining", 500],
+    ]);
+    const leafRow = report.rows.find((row) => row.key === leafBudget.id);
+    expect(leafRow?.amount.converted.amountMinor).toBe(300);
+    expect(leafRow?.childRows?.map((row) => row.amount.converted.amountMinor)).toEqual([500, 200]);
+  });
+});

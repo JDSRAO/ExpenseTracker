@@ -18,7 +18,7 @@ import type {
   TransactionAttachment,
   Workspace,
 } from "@expense/domain";
-import { defaultWorkspaceDisplayFormats } from "@expense/domain";
+import { defaultWorkspaceDisplayFormats, describeCategoryHierarchy } from "@expense/domain";
 import {
   DatabaseError,
   StorageError,
@@ -96,6 +96,11 @@ import * as Crypto from "expo-crypto";
 import type { SQLiteDatabase } from "expo-sqlite";
 import { formatMoney, formatMoneyInput, parseExactMoney } from "./money";
 import { validateAccountDetails } from "./accounts";
+import {
+  categoryReferences,
+  entryCategoryOptions,
+  filterCategoryOptions,
+} from "./categories";
 import { queryTransactions } from "./query";
 import { ALL_TRANSACTIONS_QUERY } from "./types";
 import { resolveMobilePeriod } from "./period";
@@ -580,7 +585,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
     const numberFormat = await workspaceNumberFormat(repository, workspaceId);
     const [accounts, categories, paymentModes] = await Promise.all([
       repository.listAccounts(workspaceId),
-      repository.listCategories(workspaceId),
+      this.categories(workspaceId),
       repository.listPaymentModes(workspaceId),
     ]);
     const accountOptions = await Promise.all(
@@ -621,12 +626,9 @@ export class SqliteFinanceRepository implements FinanceRepository {
     );
     return {
       accounts: accountOptions,
-      incomeCategories: categories
-        .filter((category) => category.type === "INCOME")
-        .map(({ id, name }) => ({ id, name })),
-      expenseCategories: categories
-        .filter((category) => category.type === "EXPENSE")
-        .map(({ id, name }) => ({ id, name })),
+      incomeCategories: entryCategoryOptions(categories, "INCOME"),
+      expenseCategories: entryCategoryOptions(categories, "EXPENSE"),
+      categoryReferences: categoryReferences(categories),
       paymentModes: paymentModes
         .filter((mode) => mode.active && mode.archivedAt === undefined)
         .map(({ id, name, active }) => ({ id, name, active })),
@@ -639,7 +641,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
     const repository = await this.expenseRepository();
     const [accounts, categories] = await Promise.all([
       repository.listAccounts(workspaceId, true),
-      repository.listCategories(workspaceId, true),
+      this.categories(workspaceId),
     ]);
     return {
       accounts: accounts
@@ -649,7 +651,8 @@ export class SqliteFinanceRepository implements FinanceRepository {
             account.classification === "LIABILITY",
         )
         .map(({ id, name }) => ({ id, name })),
-      categories: categories.map(({ id, name }) => ({ id, name })),
+      categories: filterCategoryOptions(categories),
+      categoryReferences: categoryReferences(categories),
     };
   }
 
@@ -3127,8 +3130,8 @@ export class SqliteFinanceRepository implements FinanceRepository {
 
   async categories(workspaceId: string): Promise<readonly CategoryView[]> {
     const repository = await this.expenseRepository();
-    const categories = await repository.listCategories(workspaceId, true);
-    return categories.map((category) => ({
+    const entries = await repository.listCategoryHierarchy(workspaceId, true);
+    return entries.map(({ category, depth, role }) => ({
       id: category.id,
       name: category.name,
       type: category.type,
@@ -3139,6 +3142,8 @@ export class SqliteFinanceRepository implements FinanceRepository {
       ...(category.icon === undefined ? {} : { icon: category.icon }),
       active: category.active,
       archived: category.archivedAt !== undefined,
+      depth,
+      role,
     }));
   }
 
@@ -3638,6 +3643,10 @@ export class SqliteFinanceRepository implements FinanceRepository {
       repository.listPaymentModes(input.context.workspaceId, true),
     ]);
     if (workspace === null) throw new Error("Workspace could not be found.");
+    const categoryEligibility = describeCategoryHierarchy(categories).map(({ category, role }) => ({
+      id: category.id,
+      role,
+    }));
 
     const timestamp = new Date().toISOString();
     const buildPreparedRow = (row: ValidatedImportRow) => {
@@ -3647,6 +3656,8 @@ export class SqliteFinanceRepository implements FinanceRepository {
         throw new Error(`Account is unavailable for row ${row.sourceRowNumber}.`);
       if (category === undefined || !category.active)
         throw new Error(`Category is unavailable for row ${row.sourceRowNumber}.`);
+      if (categoryEligibility.find((item) => item.id === category.id)?.role === "PARENT")
+        throw new Error(`Row ${row.sourceRowNumber} must use a leaf category, not a parent category.`);
       if (row.amount.currency !== account.currency)
         throw new Error(`Row ${row.sourceRowNumber} currency must match the selected account currency.`);
       if (!Number.isSafeInteger(row.amount.amountMinor) || row.amount.amountMinor === 0)
@@ -3811,6 +3822,8 @@ export class SqliteFinanceRepository implements FinanceRepository {
             isolated,
             input.configuration,
             input.context,
+            new Set(),
+            categoryEligibility,
           );
           const candidate = isolatedSummary.validRows[0];
           if (candidate !== undefined) {

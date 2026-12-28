@@ -117,7 +117,23 @@ The first two columns are `Field` and `Value`. The fields occur in this exact or
 15. `Flattened Data Row Count`
 
 `Date Range` is `ALL_TIME` or `CUSTOM:<from>|<through>`. ID lists are pipe-separated in parameter
-order. `Generated At` is copied verbatim. Boolean `Empty` is `true` or `false` text.
+order. `Category IDs` lists the filter the user requested, exactly as the report received it. A parent
+ID there is not expanded into its leaves in this field; the expansion is reflected in the data rows.
+`Generated At` is copied verbatim. Boolean `Empty` is `true` or `false` text.
+
+Category full paths are an optional additional field, the 16th Metadata row, present only when the
+caller supplies `categoryPaths` for a `CATEGORY` report. It is appended after `Flattened Data Row
+Count`, so the positions of the fields above do not change:
+
+16. `Category Paths` (optional): a compact JSON object text mapping each category ID that appears in
+    the report rows to its display path, for example `{"coffee":"Food -> Coffee","food":"Food"}`.
+    Keys are sorted; IDs not present in the rows are omitted. Paths are computed by the mobile app
+    with the same `categoryPath` helper the UI uses. Root categories map to their own name.
+
+The path is descriptive metadata only. Data row `Key` values remain the ledger category IDs, and
+exports never change category IDs, amounts, or source-entry IDs. The field is absent for other report
+kinds and when no paths are supplied. The Data sheet header is unchanged. The PDF layout has no
+Category Paths field in this version.
 
 ### Summary sheet
 
@@ -142,6 +158,12 @@ Converted Amount Display | Source Entry IDs`
 - Rows are emitted top-level first, then children in source order.
 - A row with no original amount uses empty text in original amount and display columns.
 - An original amount array is flattened into one row per original amount.
+- A category report parent row is a `ROW` followed by its leaf rows as `CHILD` rows at `Depth` `1`,
+  in the order the reporting service returns `childRows`. Each `CHILD` row carries its leaf key and
+  its own exact amount. A standalone leaf is a `ROW` with no `CHILD` rows.
+- Because parent amounts already include their children, a spreadsheet total must sum only `ROW`
+  rows at `Depth` `0`. Summing every row double-counts each child inside its parent.
+- `Flattened Data Row Count` counts `CHILD` rows as well as `ROW` rows.
 
 Workbook properties use `Expense Tracker` as creator and the report `generatedAt` text as
 `Title` metadata only; no Excel numeric date is stored for money or generated timestamps.
@@ -172,6 +194,10 @@ The data table columns and widths are fixed:
 Original Scale 35 pt | Converted Minor 85 pt | Converted Currency 45 pt |
 Converted Scale 35 pt | Source IDs 130 pt`
 
+The PDF has no `Row Type` or depth column and does not indent nested rows. A category parent row is
+followed by its `CHILD` leaf rows as separate rows with their own keys, so a reader can tell them
+apart only by key and label. Use the XLSX export for a reliable parent/child distinction.
+
 Text wraps inside cells; it is never clipped or truncated. Row height grows with wrapped content.
 Pages use a deterministic top-down row order and are broken only between rows. The PDF has no
 third-party web/HTML rendering.
@@ -194,7 +220,8 @@ XLSX and PDF must show any exact zero summary values returned by the reporting s
 
 An export adapter applies limits before workbook or PDF allocation:
 
-- Maximum 10,000 flattened XLSX/PDF data rows.
+- Maximum 10,000 flattened XLSX/PDF data rows. Parent `ROW`s and their `CHILD` rows both count, so a
+  category report with nested rows reaches the limit sooner than its top-level row count suggests.
 - Maximum 50,000 source-entry-ID values across the envelope.
 - Maximum 200 characters in a row key or label.
 - Maximum 25 MiB for the final serialized XLSX or PDF.

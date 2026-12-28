@@ -214,6 +214,8 @@ const categories = [
     icon: "work",
     active: true,
     archived: false,
+    depth: 1,
+    role: "STANDALONE_LEAF" as const,
   },
   {
     id: "income-2",
@@ -223,6 +225,8 @@ const categories = [
     icon: "work",
     active: true,
     archived: false,
+    depth: 1,
+    role: "STANDALONE_LEAF" as const,
   },
   {
     id: "expense-1",
@@ -232,6 +236,31 @@ const categories = [
     icon: "food",
     active: true,
     archived: false,
+    depth: 1,
+    role: "STANDALONE_LEAF" as const,
+  },
+  {
+    id: "expense-parent",
+    name: "Bills",
+    type: "EXPENSE" as const,
+    color: "#BE185D",
+    icon: "home",
+    active: true,
+    archived: false,
+    depth: 1,
+    role: "PARENT" as const,
+  },
+  {
+    id: "expense-child",
+    name: "Electricity",
+    type: "EXPENSE" as const,
+    parentId: "expense-parent",
+    color: "#BE185D",
+    icon: "home",
+    active: true,
+    archived: false,
+    depth: 2,
+    role: "CHILD_LEAF" as const,
   },
 ];
 
@@ -270,7 +299,18 @@ function categoryCards(root: TestRenderer.ReactTestRenderer): string[] {
     .findAll((item) => String(item.type) === "View")
     .map((item) => item.props.accessibilityLabel)
     .filter((label): label is string => typeof label === "string")
-    .filter((label) => label.endsWith(" category"));
+    .filter((label) => label.includes(", "));
+}
+
+function categoryNames(root: TestRenderer.ReactTestRenderer): string[] {
+  return categoryCards(root).map((label) => label.split(", ")[0] ?? "");
+}
+
+function renderedTextContaining(
+  root: TestRenderer.ReactTestRenderer,
+  fragment: string,
+): boolean {
+  return renderedText(root).some((text) => text.includes(fragment));
 }
 
 beforeEach(() => {
@@ -289,6 +329,196 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("CategoriesScreen hierarchy", () => {
+  it("shows parents with their subcategories and explains each role", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<CategoriesScreen />);
+      await Promise.resolve();
+    });
+    const root = renderer!;
+    expect(renderedTextContaining(root, "Parent category · 1 subcategory")).toBe(
+      true,
+    );
+    expect(renderedTextContaining(root, "Subcategory of Bills")).toBe(true);
+    expect(renderedTextContaining(root, "Standalone category")).toBe(true);
+    expect(categoryCards(root)).toContain(
+      "Electricity, Subcategory, Expense, Active",
+    );
+  });
+
+  it("creates a standalone category by default, with no parent", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<CategoriesScreen />);
+      await Promise.resolve();
+    });
+    const root = renderer!;
+    act(() => pressByLabel(root, "Add a new category"));
+    expect(
+      root.root
+        .findAll((item) => String(item.type) === "Pressable")
+        .some((item) =>
+          String(item.props.accessibilityLabel).startsWith(
+            "Choose Parent category:",
+          ),
+        ),
+    ).toBe(false);
+
+    const nameInput = root.root
+      .findAll((item) => String(item.type) === "TextInput")
+      .find((input) => input.props.accessibilityLabel === "Category name");
+    act(() => nameInput?.props.onChangeText?.("Gifts given"));
+    await act(async () => {
+      pressByLabel(root, "Create category");
+      await Promise.resolve();
+    });
+    expect(mocks.repository.createCategory).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "Gifts given", parentId: "" }),
+    );
+  });
+
+  it("offers only standalone categories without subcategories as parents", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<CategoriesScreen />);
+      await Promise.resolve();
+    });
+    const root = renderer!;
+    act(() => pressByLabel(root, "Add a new category"));
+    act(() => pressByLabel(root, "Choose Category placement: Subcategory"));
+    expect(
+      root.root
+        .findAll((item) => String(item.type) === "Pressable")
+        .map((item) => item.props.accessibilityLabel),
+    ).toEqual(
+      expect.arrayContaining(["Choose Parent category: Food & dining"]),
+    );
+    const offered = root.root
+      .findAll((item) => String(item.type) === "Pressable")
+      .map((item) => String(item.props.accessibilityLabel));
+    expect(offered).not.toContain("Choose Parent category: Bills");
+    expect(offered).not.toContain("Choose Parent category: Electricity");
+    expect(offered).not.toContain("Choose Parent category: Salary");
+  });
+
+  it("asks for a parent before saving a subcategory", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<CategoriesScreen />);
+      await Promise.resolve();
+    });
+    const root = renderer!;
+    act(() => pressByLabel(root, "Add a new category"));
+    act(() => pressByLabel(root, "Choose Category placement: Subcategory"));
+    const nameInput = root.root
+      .findAll((item) => String(item.type) === "TextInput")
+      .find((input) => input.props.accessibilityLabel === "Category name");
+    act(() => nameInput?.props.onChangeText?.("Phone"));
+    await act(async () => {
+      pressByLabel(root, "Create category");
+      await Promise.resolve();
+    });
+    expect(mocks.repository.createCategory).not.toHaveBeenCalled();
+    expect(
+      renderedTextContaining(root, "Choose a parent category for this subcategory."),
+    ).toBe(true);
+  });
+
+  it("disables archiving a parent and states the reason", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<CategoriesScreen />);
+      await Promise.resolve();
+    });
+    const root = renderer!;
+    const archive = root.root
+      .findAll((item) => String(item.type) === "Pressable")
+      .find((item) => item.props.accessibilityLabel === "Archive Bills");
+    expect(archive?.props.disabled).toBe(true);
+    expect(
+      renderedTextContaining(
+        root,
+        "Archive is blocked until its 1 subcategory is reparented or archived.",
+      ),
+    ).toBe(true);
+  });
+
+  it("confirms before moving a subcategory and saves only after confirmation", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<CategoriesScreen />);
+      await Promise.resolve();
+    });
+    const root = renderer!;
+    act(() => pressByLabel(root, "Edit Electricity"));
+    act(() => pressByLabel(root, "Choose Parent category: Food & dining"));
+    await act(async () => {
+      pressByLabel(root, "Save category changes");
+      await Promise.resolve();
+    });
+    expect(mocks.repository.updateCategory).not.toHaveBeenCalled();
+    expect(mocks.alert.mock.calls[0]?.[0]).toBe("Move Electricity?");
+
+    const buttons = mocks.alert.mock.calls[0]?.[2] as
+      | readonly { text?: string; onPress?: () => void }[]
+      | undefined;
+    await act(async () => {
+      buttons?.find((button) => button.text === "Move category")?.onPress?.();
+      await Promise.resolve();
+    });
+    expect(mocks.repository.updateCategory).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "expense-child", parentId: "expense-1" }),
+    );
+  });
+
+  it("shows the repository rejection when a reparent is refused", async () => {
+    mocks.repository.updateCategory.mockRejectedValueOnce(
+      new Error("A subcategory cannot be placed under another subcategory."),
+    );
+    await act(async () => {
+      renderer = TestRenderer.create(<CategoriesScreen />);
+      await Promise.resolve();
+    });
+    const root = renderer!;
+    act(() => pressByLabel(root, "Edit Electricity"));
+    act(() => pressByLabel(root, "Choose Parent category: Food & dining"));
+    await act(async () => {
+      pressByLabel(root, "Save category changes");
+      await Promise.resolve();
+    });
+    const buttons = mocks.alert.mock.calls[0]?.[2] as
+      | readonly { text?: string; onPress?: () => void }[]
+      | undefined;
+    await act(async () => {
+      buttons?.find((button) => button.text === "Move category")?.onPress?.();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(
+      renderedTextContaining(
+        root,
+        "A subcategory cannot be placed under another subcategory.",
+      ),
+    ).toBe(true);
+  });
+
+  it("hides placement controls for a parent that still has subcategories", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<CategoriesScreen />);
+      await Promise.resolve();
+    });
+    const root = renderer!;
+    act(() => pressByLabel(root, "Edit Bills"));
+    expect(
+      renderedTextContaining(root, "This category has 1 subcategory"),
+    ).toBe(true);
+    expect(
+      root.root
+        .findAll((item) => String(item.type) === "Pressable")
+        .some((item) =>
+          String(item.props.accessibilityLabel).startsWith(
+            "Choose Category placement:",
+          ),
+        ),
+    ).toBe(false);
+  });
+});
+
 describe("CategoriesScreen lifecycle", () => {
   it("creates an offline income category with parent, color, icon, and active state", async () => {
     await act(async () => {
@@ -304,6 +534,7 @@ describe("CategoriesScreen lifecycle", () => {
     if (!nameInput) throw new Error("Category name field was not rendered.");
     act(() => nameInput.props.onChangeText?.("  Contract work  "));
     act(() => pressByLabel(root, "Choose Category type: Income"));
+    act(() => pressByLabel(root, "Choose Category placement: Subcategory"));
     act(() => pressByLabel(root, "Choose Parent category: Salary"));
     act(() => pressByLabel(root, "Choose Category color: Blue"));
     act(() => pressByLabel(root, "Choose Category icon: Work"));
@@ -361,17 +592,16 @@ describe("CategoriesScreen lifecycle", () => {
       await Promise.resolve();
     });
     const root = renderer!;
-    expect(categoryCards(root)).toEqual([
-      "Salary income category",
-      "Other income income category",
-      "Food & dining expense category",
+    expect(categoryNames(root)).toEqual([
+      "Other income",
+      "Salary",
+      "Bills",
+      "Electricity",
+      "Food & dining",
     ]);
 
     act(() => pressByLabel(root, "Choose Show categories: Income"));
-    expect(categoryCards(root)).toEqual([
-      "Salary income category",
-      "Other income income category",
-    ]);
+    expect(categoryNames(root)).toEqual(["Other income", "Salary"]);
   });
 
   it("requires confirmation before archiving and preserves history", async () => {

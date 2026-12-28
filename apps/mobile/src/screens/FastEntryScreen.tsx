@@ -39,6 +39,7 @@ import { useFinance } from "../state/FinanceProvider";
 import {
   dateAfterPickerChange,
   dateForFinancialDate,
+  entryOptionPathById,
   formatLocalFinancialDate,
   sortEntryOptionsAlphabetically,
   validCategoryId,
@@ -390,14 +391,11 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
       : type === "transfer"
       ? [] // transfers don't use categories
       : expenseCategories;
-  const sortedCategories = useMemo(
-    () => sortEntryOptionsAlphabetically(activeCategories),
-    [activeCategories],
-  );
-  const sortedFeeCategories = useMemo(
-    () => sortEntryOptionsAlphabetically(expenseCategories),
-    [expenseCategories],
-  );
+  // Category lists arrive from the data layer already ordered for grouping
+  // (standalone leaves, then child leaves under their parent heading).
+  // Re-sorting by name would scatter child leaves away from their heading.
+  const sortedCategories = activeCategories;
+  const sortedFeeCategories = expenseCategories;
   const sortedAccounts = useMemo(
     () => sortEntryOptionsAlphabetically(accounts),
     [accounts],
@@ -1086,15 +1084,14 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                 .map(() => "split category"),
             ].filter((value, index, values): value is string => value !== null && values.indexOf(value) === index).length > 0 ? (
               <AppText accessibilityRole="alert" color={theme.colors.danger}>
-                A previous selection is unavailable. Replace the missing or archived{" "}
-                {[
+                {`A previous selection is unavailable. Replace the unavailable ${[
                   repeatDraft.account.status !== "available" ? "account" : null,
                   repeatDraft.category.status !== "available" ? "category" : null,
                   repeatDraft.paymentMode.status !== "available" ? "payment mode" : null,
                   ...repeatDraft.allocations
                     .filter((allocation) => allocation.categoryStatus !== "available")
                     .map(() => "split category"),
-                ].filter((value, index, values): value is string => value !== null && values.indexOf(value) === index).join(", ")} before saving.
+                ].filter((value, index, values): value is string => value !== null && values.indexOf(value) === index).join(", ")} before saving. Choose a standalone or child category; parent categories cannot receive transactions.`}
               </AppText>
             ) : null}
           </View>
@@ -2005,7 +2002,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                     />
                     <CardPreview
                       label="Fee expense category"
-                      value={expenseCategories.find((item) => item.id === transfer.feeExpenseCategoryId)?.name ?? "Expense category"}
+                      value={entryOptionPathById(expenseCategories, transfer.feeExpenseCategoryId) ?? "Expense category"}
                     />
                   </>
                 ) : null}
@@ -2014,7 +2011,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
               <>
                 <CardPreview
                   label="Category"
-                  value={expenseCategories.find((item) => item.id === categoryId)?.name ?? "Category"}
+                  value={entryOptionPathById(expenseCategories, categoryId) ?? "Category"}
                 />
                 <CardPreview
                   label="Card account"
@@ -2031,7 +2028,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                     workspace.currency,
                     currencyScale(workspace.currency),
                     workspace.numberFormat,
-                  )} is charged to ${accounts.find((item) => item.id === cardAccountId)?.name ?? "the card"}; ${expenseCategories.find((item) => item.id === categoryId)?.name ?? "the expense category"} records the expense.`}
+                  )} is charged to ${accounts.find((item) => item.id === cardAccountId)?.name ?? "the card"}; ${entryOptionPathById(expenseCategories, categoryId) ?? "the expense category"} records the expense.`}
                 />
               </>
             ) : type === "card-repayment" ? (
@@ -2064,14 +2061,14 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                   label={splitEnabled ? "Split categories" : "Category"}
                   value={splitEnabled
                     ? splitPreview?.splits?.map((split) =>
-                        `${activeCategories.find((item) => item.id === split.categoryId)?.name ?? "Category"}: ${formatMoney(
+                        `${entryOptionPathById(activeCategories, split.categoryId) ?? "Category"}: ${formatMoney(
                           split.amountMinor,
                           workspace.currency,
                           currencyScale(workspace.currency),
                           workspace.numberFormat,
                         )}`,
                       ).join("; ") ?? "Allocations"
-                    : activeCategories.find((item) => item.id === categoryId)?.name ?? "Category"}
+                    : entryOptionPathById(activeCategories, categoryId) ?? "Category"}
                 />
                 <CardPreview
                   label="Account"
@@ -2089,7 +2086,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                         workspace.currency,
                         currencyScale(workspace.currency),
                         workspace.numberFormat,
-                      )} enters ${accounts.find((item) => item.id === accountId)?.name ?? "the account"} and increases income in ${splitEnabled ? "the listed categories" : activeCategories.find((item) => item.id === categoryId)?.name ?? "the income category"}.`
+                      )} enters ${accounts.find((item) => item.id === accountId)?.name ?? "the account"} and increases income in ${splitEnabled ? "the listed categories" : entryOptionPathById(activeCategories, categoryId) ?? "the income category"}.`
                     : `${formatMoney(
                         parseExactMoney(
                           amount,
@@ -2099,7 +2096,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                         workspace.currency,
                         currencyScale(workspace.currency),
                         workspace.numberFormat,
-                      )} leaves ${accounts.find((item) => item.id === accountId)?.name ?? "the account"} and is recorded as an expense against ${splitEnabled ? "the listed categories" : activeCategories.find((item) => item.id === categoryId)?.name ?? "the expense category"}.`}
+                      )} leaves ${accounts.find((item) => item.id === accountId)?.name ?? "the account"} and is recorded as an expense against ${splitEnabled ? "the listed categories" : entryOptionPathById(activeCategories, categoryId) ?? "the expense category"}.`}
                 />
                 {paymentModeId ? (
                   <CardPreview

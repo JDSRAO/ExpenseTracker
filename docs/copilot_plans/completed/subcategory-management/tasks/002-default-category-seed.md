@@ -1,6 +1,6 @@
 # 002 - Add default category seed
 
-**Status:** pending
+**Status:** done
 
 **Plan:** [Subcategory management](../plan.md)
 

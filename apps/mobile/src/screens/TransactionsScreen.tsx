@@ -110,10 +110,9 @@ export function TransactionsScreen(): React.JSX.Element {
     () => sortEntryOptionsAlphabetically(filterOptions?.accounts ?? []),
     [filterOptions],
   );
-  const sortedCategories = useMemo(
-    () => sortEntryOptionsAlphabetically(filterOptions?.categories ?? []),
-    [filterOptions],
-  );
+  // Leaf-only category options arrive grouped by the data layer; keep that order
+  // so child leaves stay under their parent heading instead of being re-sorted.
+  const sortedCategories = filterOptions?.categories ?? [];
   const activeFilterCount = transactionFilterCount(applied);
   const customRangeError = dateRangeError(draft.date);
   useEffect(() => {
@@ -431,7 +430,7 @@ export function TransactionsScreen(): React.JSX.Element {
                   {sortedCategories.map((option) => (
                     <Choice
                       key={option.id}
-                      label={option.name}
+                      label={option.path ?? option.name}
                       selected={draft.categoryIds.includes(option.id)}
                       onPress={() =>
                         setDraft((current) => ({
@@ -777,7 +776,7 @@ function AppliedFilterChips({
     chips.push({
       key: "category",
       value: id,
-      label: categories.find((item) => item.id === id)?.name ?? id,
+      label: categories.find((item) => item.id === id)?.path ?? categories.find((item) => item.id === id)?.name ?? id,
     });
   }
   if (selection.accountId) {

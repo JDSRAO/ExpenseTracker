@@ -2,6 +2,7 @@ import type {
   Account,
   Budget,
   Category,
+  CategoryParentRejection,
   CreditCard,
   CreditCardStatement,
   DebtGoal,
@@ -15,7 +16,7 @@ import type {
   TransactionAttachment,
   Workspace,
 } from "@expense/domain";
-import { ACCOUNT_CLASSIFICATIONS, DATE_FORMATS, FIRST_DAY_OF_WEEK_VALUES, NUMBER_FORMAT_PRESETS } from "@expense/domain";
+import { ACCOUNT_CLASSIFICATIONS, DATE_FORMATS, FIRST_DAY_OF_WEEK_VALUES, NUMBER_FORMAT_PRESETS, evaluateCategoryParent } from "@expense/domain";
 import { assertCurrencyCode, assertMoney } from "./currency.js";
 import { fail } from "./errors.js";
 
@@ -216,6 +217,25 @@ export function assertCategory(category: Category): void {
     fail("category icon must not be empty");
   }
   if (typeof category.active !== "boolean") fail("category active state is required");
+}
+
+const CATEGORY_PARENT_MESSAGES: Record<CategoryParentRejection, string> = {
+  SELF_PARENT: "A category cannot be its own parent",
+  PARENT_WORKSPACE_OR_TYPE: "A category parent must be in the same workspace and have the same type",
+  PARENT_ARCHIVED: "An archived category cannot be used as a parent",
+  CYCLE: "A category parent change would create a cycle or self-parent relation",
+  PARENT_NOT_TOP_LEVEL: "Only a top-level category can be a parent. Categories support at most two levels",
+  DEPTH_EXCEEDED: "Categories support at most two levels; a category with children cannot become a child",
+};
+
+export function categoryParentRejectionMessage(reason: CategoryParentRejection): string {
+  return CATEGORY_PARENT_MESSAGES[reason];
+}
+
+/** Throws a ValidationError when `candidate` (with its proposed parentId) breaks the two-level rules. */
+export function assertCategoryParentAssignment(candidate: Category, categories: readonly Category[]): void {
+  const result = evaluateCategoryParent(candidate, categories);
+  if (!result.ok) fail(categoryParentRejectionMessage(result.reason));
 }
 
 export function assertTransaction(transaction: Transaction): void {

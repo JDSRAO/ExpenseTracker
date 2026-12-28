@@ -18,13 +18,17 @@ import type {
 } from "@expense/domain";
 import {
   defaultWorkspaceDisplayFormats,
+  describeCategoryHierarchy,
+  evaluateCategoryParent,
   previewRecurringDates,
   nextRecurrenceDate,
 } from "@expense/domain";
+import type { CategoryHierarchyEntry } from "@expense/domain";
 import {
   assertAccount,
   assertBudget,
   assertCategory,
+  categoryParentRejectionMessage,
   assertCreditCard,
   assertCreditCardStatement,
   assertDebtGoal,
@@ -113,18 +117,37 @@ const PAYMENT_MODE_NAMES = [
   "Digital wallet",
   "Other",
 ] as const;
-const CATEGORIES = [
-  ["Salary", "INCOME"],
-  ["Other income", "INCOME"],
-  ["Food & dining", "EXPENSE"],
-  ["Transport", "EXPENSE"],
-  ["Housing", "EXPENSE"],
-  ["Utilities", "EXPENSE"],
-  ["Health", "EXPENSE"],
-  ["Shopping", "EXPENSE"],
-  ["Entertainment", "EXPENSE"],
-  ["Other expense", "EXPENSE"],
-] as const;
+const INCOME_CATEGORY_NAMES = ["Salary", "Other income"] as const;
+
+interface ExpenseCategoryPresetNode {
+  readonly name: string;
+  /** Children are expense leaves attached to this parent; omitted for standalone leaves. */
+  readonly children?: readonly string[];
+}
+
+/**
+ * Approved default expense preset for new workspaces. Parents with children are organisational
+ * only; children and standalone leaves are the transaction targets. Existing workspaces are never
+ * rewritten by this preset.
+ */
+const EXPENSE_CATEGORY_PRESET: readonly ExpenseCategoryPresetNode[] = [
+  { name: "Bills", children: ["Phone", "Internet", "Electricity", "Gas"] },
+  { name: "Groceries", children: ["Milk", "Eggs", "Vegetables", "Fruits"] },
+  { name: "Religious & Spiritual", children: ["Festivals", "Puja & Rituals"] },
+  { name: "Bike", children: ["Fuel", "Service"] },
+  { name: "Car", children: ["Fuel", "Service"] },
+  { name: "Food", children: ["Breakfast", "Lunch", "Snacks", "Dinner"] },
+  { name: "Transportation", children: ["Rail", "Bus", "Flight"] },
+  { name: "Shopping", children: ["Clothing & Accessories"] },
+  { name: "Gifts Given" },
+  { name: "Work Expenses" },
+  { name: "Trip" },
+  { name: "Education" },
+  { name: "Entertainment" },
+  { name: "Health Care" },
+  { name: "Home" },
+  { name: "Other" },
+];
 
 type DurableWithArchival = Account | Budget | Category | CreditCard | PaymentMode | Workspace | SavingsGoal | DebtGoal;
 type ListableTable = "accounts" | "budgets" | "categories" | "credit_cards" | "payment_modes" | "savings_goals" | "debt_goals";
@@ -491,12 +514,30 @@ export class SqliteExpenseRepository implements ExpenseRepository {
       scale: currencyScale(workspace.reportingCurrency),
       active: true,
     };
-    const categories = CATEGORIES.map(([name, type]): Category => ({
+    const categories: Category[] = INCOME_CATEGORY_NAMES.map((name): Category => ({
       ...this.durable(workspace.id, childrenTimestamp),
       name,
-      type,
+      type: "INCOME",
       active: true,
     }));
+    for (const node of EXPENSE_CATEGORY_PRESET) {
+      const parent: Category = {
+        ...this.durable(workspace.id, childrenTimestamp),
+        name: node.name,
+        type: "EXPENSE",
+        active: true,
+      };
+      categories.push(parent);
+      for (const childName of node.children ?? []) {
+        categories.push({
+          ...this.durable(workspace.id, childrenTimestamp),
+          name: childName,
+          type: "EXPENSE",
+          parentId: parent.id,
+          active: true,
+        });
+      }
+    }
     const paymentModes = PAYMENT_MODE_NAMES.map((name): PaymentMode => ({
       ...this.durable(workspace.id, childrenTimestamp),
       name,
@@ -550,25 +591,9 @@ export class SqliteExpenseRepository implements ExpenseRepository {
 
   private async assertParentCategory(category: Category): Promise<void> {
     if (category.parentId === undefined) return;
-    if (category.parentId === category.id) {
-      throw new ConflictError("A category cannot be its own parent");
-    }
-    const parent = await this.getCategory(category.parentId);
-    if (parent === null || parent.workspaceId !== category.workspaceId || parent.type !== category.type) {
-      throw new ConflictError("A category parent must be in the same workspace and have the same type");
-    }
-    if (parent.archivedAt !== undefined) {
-      throw new ConflictError("An archived category cannot be used as a parent");
-    }
-    const visited = new Set([category.id]);
-    let current: Category | null = parent;
-    while (current !== null) {
-      if (visited.has(current.id)) {
-        throw new ConflictError("Category parent assignment would create a cycle or self-parent");
-      }
-      visited.add(current.id);
-      current = current.parentId === undefined ? null : await this.getCategory(current.parentId);
-    }
+    const categories = await this.listCategories(category.workspaceId, true);
+    const result = evaluateCategoryParent(category, categories);
+    if (!result.ok) throw new ConflictError(categoryParentRejectionMessage(result.reason));
   }
 
   private async assertCategoryCanBeArchived(category: Category): Promise<void> {
@@ -634,6 +659,19 @@ export class SqliteExpenseRepository implements ExpenseRepository {
 
   public listCategories(workspaceId: string, includeArchived = false): Promise<readonly Category[]> {
     return this.listStored("categories", workspaceId, includeArchived);
+  }
+
+  /**
+   * Hierarchy roles and exact-leaf eligibility. Roles are computed over every workspace category so a
+   * parent is only reported as a parent while it has active children; archived rows are filtered from
+   * the result unless requested.
+   */
+  public async listCategoryHierarchy(
+    workspaceId: string,
+    includeArchived = false,
+  ): Promise<readonly CategoryHierarchyEntry[]> {
+    const entries = describeCategoryHierarchy(await this.listCategories(workspaceId, true));
+    return includeArchived ? entries : entries.filter((entry) => entry.role !== "INACTIVE");
   }
 
   public listPaymentModes(workspaceId: string, includeArchived = false): Promise<readonly PaymentMode[]> {
@@ -2093,6 +2131,7 @@ export class SqliteExpenseRepository implements ExpenseRepository {
         throw new ConflictError("Transaction and journal batch do not match");
       }
       const categories = await this.listCategories(transaction.workspaceId, true);
+      const hierarchy = new Map(describeCategoryHierarchy(categories).map((entry) => [entry.category.id, entry]));
       for (const split of transaction.splits) {
         const category = categories.find((item) => item.id === split.categoryId);
         if (
@@ -2101,6 +2140,11 @@ export class SqliteExpenseRepository implements ExpenseRepository {
           category.type !== split.categoryType
         ) {
           throw new ConflictError("Split category is unavailable or incompatible.");
+        }
+        if (hierarchy.get(category.id)?.role === "PARENT") {
+          throw new ConflictError(
+            "A parent category with active children cannot receive postings. Select an exact leaf category instead.",
+          );
         }
         const expectedCategoryType =
           transaction.type === "INCOME"
@@ -3831,6 +3875,9 @@ export class SqliteExpenseRepository implements ExpenseRepository {
             throw new Error(`Category ${category.id} has an invalid parent relationship`);
           }
           if (visited.has(parent.id)) throw new Error(`Category ${category.id} has a parent cycle`);
+          if (parent.parentId !== undefined) {
+            throw new Error(`Category ${category.id} exceeds the maximum category depth`);
+          }
           visited.add(parent.id);
           parentId = parent.parentId;
         }

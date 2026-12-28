@@ -1,6 +1,7 @@
 import type {
   AccountClassification,
   Category,
+  CategoryHierarchyRole,
   DateFormat,
   FirstDayOfWeek,
   Money,
@@ -426,6 +427,9 @@ export type CategoryView = Pick<
   "id" | "name" | "type" | "parentId" | "color" | "icon" | "active"
 > & {
   archived: boolean;
+  /** Hierarchy position from the domain contract; the UI renders it, never derives it. */
+  depth: number;
+  role: CategoryHierarchyRole;
 };
 
 export type NewCategoryInput = {
@@ -539,7 +543,11 @@ export type TransactionSplitInput = {
   readonly note?: string;
 };
 
-export type RepeatDraftSelectionStatus = "available" | "missing" | "archived";
+export type RepeatDraftSelectionStatus =
+  | "available"
+  | "missing"
+  | "archived"
+  | "not-leaf";
 
 export type RepeatDraftSelection = {
   readonly id: string;
@@ -732,6 +740,27 @@ export type EntryOption = {
   accountType?: "CASH" | "SAVINGS" | "CURRENT" | "DIGITAL_WALLET" | "CREDIT_CARD" | "CUSTOM";
   outstandingMinor?: number;
   outstandingLabel?: string;
+  /** Full display path for category options, for example "Bills -> Electricity". */
+  path?: string;
+  /** Parent name for a child leaf; undefined for standalone leaves. Used only as a section heading. */
+  group?: string | undefined;
+};
+
+/**
+ * Whether a category may receive a posting. `available` means an exact leaf of the
+ * requested type; `not-leaf` means it has active children; `archived` covers archived or
+ * inactive categories; `missing` means no category with this id exists.
+ */
+export type EntryCategoryReferenceStatus =
+  | "available"
+  | "not-leaf"
+  | "archived"
+  | "missing";
+
+export type EntryCategoryReference = {
+  id: string;
+  path: string | null;
+  status: EntryCategoryReferenceStatus;
 };
 
 export type FastEntryStage = "capture" | "details" | "review";
@@ -741,11 +770,16 @@ export type EntryOptions = {
   incomeCategories: readonly EntryOption[];
   expenseCategories: readonly EntryOption[];
   paymentModes: readonly EntryOption[];
+  /** Every category, so stale or non-leaf stored selections can be explained and replaced. */
+  categoryReferences: readonly EntryCategoryReference[];
 };
 
 export type TransactionFilterOptions = {
   accounts: readonly EntryOption[];
+  /** Leaf categories, including archived leaves, so historical filters remain usable. */
   categories: readonly EntryOption[];
+  /** Every category, so historical parent-posted rows still resolve to a path label. */
+  categoryReferences: readonly EntryCategoryReference[];
 };
 
 export type FinanceRepository = {

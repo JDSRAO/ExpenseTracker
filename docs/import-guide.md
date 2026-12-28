@@ -28,6 +28,13 @@ are detected during commit and shown in the completion summary; the user can cho
 or import them as new. Row-level outcomes remain in the audit. A failed batch may be retried with
 the same stable batch identity.
 
+Category mapping is hierarchy-aware and exact. A category value must be the stable ID of an
+eligible leaf (a standalone category or a child category). Category names are display labels and are
+never matched or inferred. A parent category ID is rejected with `CATEGORY_PARENT_NOT_ELIGIBLE`
+rather than converted to a child; unknown, archived, or inactive IDs are rejected with
+`CATEGORY_NOT_ELIGIBLE`. The commit step re-checks eligibility and rejects parent rows as
+`ROW_NOT_POSTABLE`. Transaction amounts, currency, and accounts are never inferred from the category.
+
 Saved CSV profiles are workspace-scoped configuration snapshots. They store normalized header
 layout, delimiter, date and number conventions, stable column mappings, and explicit currency,
 account, category, and optional payment-mode selections; they do not contain source transaction

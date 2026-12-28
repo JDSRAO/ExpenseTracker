@@ -915,13 +915,27 @@ function constantValue(
   return configuration.constants?.find((item) => item.target === target)?.value ?? direct[target];
 }
 
+/**
+ * Precomputed hierarchy role for one workspace category (see describeCategoryHierarchy in @expense/domain).
+ * Only STANDALONE_LEAF and CHILD_LEAF may receive transactions. Passing this list enables exact-ID leaf
+ * checks; omitting it keeps the flat behavior for callers that have no hierarchy context.
+ */
+export interface ImportCategoryEligibility {
+  readonly id: string;
+  readonly role: "STANDALONE_LEAF" | "PARENT" | "CHILD_LEAF" | "INACTIVE";
+}
+
 export function validateCsvImport(
   csv: CsvParseResult,
   configuration: CsvImportConfiguration,
   context: ImportAuditContext,
   existingFingerprints: ReadonlySet<string> = new Set<string>(),
+  categoryEligibility?: readonly ImportCategoryEligibility[],
 ): ImportValidationSummary {
   if (!configuration.batchId.trim()) throw new Error("Import batchId is required");
+  const eligibilityById = categoryEligibility === undefined
+    ? undefined
+    : new Map(categoryEligibility.map((entry) => [entry.id, entry.role] as const));
   const validRows: ValidatedImportRow[] = [];
   const rejectedRows: RejectedImportRow[] = [];
   const duplicateRows: RejectedImportRow[] = [];
@@ -952,6 +966,20 @@ export function validateCsvImport(
     if (categoryId === undefined || categoryId === "") issues.push({
       code: "CATEGORY_REQUIRED", message: "Category must be explicitly mapped", severity: "error",
     });
+    else if (eligibilityById !== undefined) {
+      // Exact ID match only: names are never matched or inferred, and parents are never converted to children.
+      const role = eligibilityById.get(categoryId);
+      if (role === undefined || role === "INACTIVE") issues.push({
+        code: "CATEGORY_NOT_ELIGIBLE",
+        message: "Category must be an active workspace category referenced by its exact ID",
+        severity: "error",
+      });
+      else if (role === "PARENT") issues.push({
+        code: "CATEGORY_PARENT_NOT_ELIGIBLE",
+        message: "Parent categories cannot receive transactions; map an explicit child category ID",
+        severity: "error",
+      });
+    }
     if (currency === undefined || !isCurrencyCode(currency)) issues.push({
       code: "CURRENCY_REQUIRED", message: "A supported currency must be explicitly mapped", severity: "error",
     });
@@ -1178,6 +1206,37 @@ export function createBackupSnapshot(
   return { ...withoutChecksum, checksum: calculateBackupChecksum(withoutChecksum) };
 }
 
+/**
+ * Structural check of category payloads in a snapshot: each parentId must reference a category in the same
+ * workspace with the same type, the parent must be a top-level category (two-level maximum), and no cycles.
+ * Depth counts archived categories, matching the repository rules.
+ */
+function categoryHierarchyIssues(categories: readonly unknown[]): string[] {
+  const issues: string[] = [];
+  const byId = new Map<string, Record<string, unknown>>();
+  for (const item of categories) {
+    if (typeof item !== "object" || item === null) continue;
+    const record = item as Record<string, unknown>;
+    if (typeof record.id === "string") byId.set(record.id, record);
+  }
+  for (const [id, record] of byId) {
+    if (record.parentId === undefined) continue;
+    const parent = typeof record.parentId === "string" ? byId.get(record.parentId) : undefined;
+    if (parent === undefined || parent.workspaceId !== record.workspaceId || parent.type !== record.type) {
+      issues.push(`Category ${id} has an invalid parent relationship`);
+      continue;
+    }
+    if (record.parentId === id || parent.parentId === id) {
+      issues.push(`Category ${id} has a parent cycle`);
+      continue;
+    }
+    if (parent.parentId !== undefined) {
+      issues.push(`Category ${id} exceeds the maximum category depth`);
+    }
+  }
+  return issues;
+}
+
 export function validateBackupSnapshot(
   snapshot: BackupSnapshot,
   options: {
@@ -1215,6 +1274,9 @@ export function validateBackupSnapshot(
     if (!Array.isArray(snapshot.data[collection])) issues.push(`Missing backup collection: ${collection}`);
   }
   if (snapshot.workspaceIds.length === 0) issues.push("Backup has no workspace IDs");
+  if (Array.isArray(snapshot.data.categories)) {
+    issues.push(...categoryHierarchyIssues(snapshot.data.categories));
+  }
   const supported = options.supportedSchemaVersions;
   const compatible = supported === undefined || supported.includes(snapshot.applicationSchemaVersion);
   if (!compatible) issues.push("Application schema version is not supported for restore");
@@ -1482,7 +1544,7 @@ export interface PdfReportExportRequest {
   readonly fontBytes: Uint8Array;
 }
 
-export interface ReportExportRequest {
+export interface ReportExportRequest extends ReportExportOptions {
   readonly envelope: ExecutableReportEnvelope;
   readonly format: ReportExportFormat;
   readonly fontBytes?: Uint8Array;
@@ -1747,10 +1809,42 @@ function assertOutputSize(bytes: Uint8Array): void {
   }
 }
 
-export function buildXlsxReport(envelope: ExecutableReportEnvelope): Uint8Array {
+export interface ReportExportOptions {
+  /**
+   * Optional full category paths (for example "Food -> Coffee") keyed by category ID. Used only for
+   * CATEGORY reports and only for keys present in the report rows. Metadata only: row keys stay
+   * the ledger category IDs.
+   */
+  readonly categoryPaths?: Readonly<Record<string, string>>;
+}
+
+function reportRowKeys(rows: ExecutableReportEnvelope["rows"], keys: Set<string> = new Set()): Set<string> {
+  for (const row of rows) {
+    keys.add(row.key);
+    if (row.childRows !== undefined) reportRowKeys(row.childRows, keys);
+  }
+  return keys;
+}
+
+function categoryPathMetadata(
+  envelope: ExecutableReportEnvelope,
+  categoryPaths: ReportExportOptions["categoryPaths"],
+): string | undefined {
+  if (categoryPaths === undefined || envelope.parameters.kind !== "CATEGORY") return undefined;
+  const keys = reportRowKeys(envelope.rows);
+  const selected = Object.keys(categoryPaths)
+    .filter((key) => keys.has(key))
+    .sort()
+    .map((key) => [key, categoryPaths[key] as string] as const);
+  if (selected.length === 0) return undefined;
+  return JSON.stringify(Object.fromEntries(selected));
+}
+
+export function buildXlsxReport(envelope: ExecutableReportEnvelope, options: ReportExportOptions = {}): Uint8Array {
   validateReportEnvelope(envelope);
   const parameters = envelope.parameters;
-  const metadata = [
+  const categoryPaths = categoryPathMetadata(envelope, options.categoryPaths);
+  const metadata: string[][] = [
     ["Field", "Value"],
     ["Export Format Version", String(REPORT_EXPORT_FORMAT_VERSION)],
     ["Report Schema Version", String(envelope.schemaVersion)],
@@ -1811,6 +1905,7 @@ export function buildXlsxReport(envelope: ExecutableReportEnvelope): Uint8Array 
       ]),
     ];
   metadata.push(["Flattened Data Row Count", String(flatRows.length)]);
+  if (categoryPaths !== undefined) metadata.push(["Category Paths", categoryPaths]);
   try {
     const workbook = XLSX.utils.book_new();
     workbook.Props = {
@@ -2088,7 +2183,7 @@ export function createReportExportRequest(
 export async function exportReportEnvelope(request: ReportExportRequest): Promise<ReportExportResult> {
   validateReportEnvelope(request.envelope);
   if (request.format === "xlsx") {
-    const bytes = buildXlsxReport(request.envelope);
+    const bytes = buildXlsxReport(request.envelope, request.categoryPaths ? { categoryPaths: request.categoryPaths } : {});
     return {
       bytes,
       fileName: buildReportFileName(request.envelope, "xlsx"),

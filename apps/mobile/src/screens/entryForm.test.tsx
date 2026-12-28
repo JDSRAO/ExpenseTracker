@@ -7,8 +7,15 @@ import {
   sortEntryOptionsAlphabetically,
   validCategoryId,
 } from "./entryForm";
+import type { EntryCategoryReference } from "../data/types";
 
 describe("repeat transaction draft contract", () => {
+  const categoryReferences: EntryCategoryReference[] = [
+    { id: "salary", path: "Salary", status: "available" },
+    { id: "food", path: "Food", status: "available" },
+    { id: "bills", path: "Bills", status: "not-leaf" },
+    { id: "archived-travel", path: "Archived travel", status: "archived" },
+  ];
   const options = {
     accounts: [
       { id: "cash", name: "Cash", active: true },
@@ -19,6 +26,7 @@ describe("repeat transaction draft contract", () => {
       { id: "food", name: "Food", active: true },
       { id: "archived-travel", name: "Archived travel", active: false },
     ],
+    categoryReferences,
     paymentModes: [
       { id: "cash-mode", name: "Cash", active: true },
       { id: "archived-card-mode", name: "Archived card", active: false },
@@ -144,6 +152,41 @@ describe("repeat transaction draft contract", () => {
     expect(result.draft.category).toEqual({ id: "archived-travel", status: "archived" });
     expect(result.draft.paymentMode).toEqual({ id: "old-mode", status: "missing" });
   });
+
+  it("marks a parent category reference as not-leaf so it must be replaced", () => {
+    const result = createRepeatDraft({
+      type: "expense",
+      merchant: "Utilities",
+      amountMinor: 900,
+      currency: "INR",
+      scale: 2,
+      accountId: "cash",
+      categoryIds: ["bills"],
+      paymentModeId: "cash-mode",
+    }, options);
+
+    expect(result.eligible).toBe(true);
+    if (!result.eligible) return;
+    expect(result.draft.category).toEqual({ id: "bills", status: "not-leaf" });
+  });
+
+  it("marks a split allocation pointing at a parent as not-leaf", () => {
+    const result = createRepeatDraft({
+      type: "expense",
+      merchant: "Utilities",
+      amountMinor: 900,
+      currency: "INR",
+      scale: 2,
+      accountId: "cash",
+      categoryIds: ["bills"],
+      paymentModeId: "cash-mode",
+      repeatSplits: [{ categoryId: "bills", amountMinor: 900, note: "" }],
+    }, options);
+
+    expect(result.eligible).toBe(true);
+    if (!result.eligible) return;
+    expect(result.draft.allocations[0]?.categoryStatus).toBe("not-leaf");
+  });
 });
 
 describe("transaction date controls", () => {
@@ -181,9 +224,12 @@ describe("transaction category options", () => {
 
   it("retains a category only when it exists in the newly active type", () => {
     expect(validCategoryId("salary", incomes)).toBe("salary");
-    expect(validCategoryId("food", incomes)).toBe("salary");
-    expect(validCategoryId("food", [])).toBe("");
     expect(validCategoryId("food", expenses)).toBe("food");
+  });
+
+  it("never silently replaces a stale selection with another category", () => {
+    expect(validCategoryId("food", incomes)).toBe("");
+    expect(validCategoryId("food", [])).toBe("");
   });
 });
 

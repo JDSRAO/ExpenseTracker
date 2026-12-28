@@ -22,8 +22,13 @@ collection is present. Profile records require supported workspace, account, cat
 payment-mode references, and restore rejects cross-workspace or malformed profiles before replacement.
 
 Restore validates the checksum, supported schema version, record shape, IDs, timestamps,
-relationships (including refund relations), and balanced journal batches before starting
-replacement. The validated data is then written within one SQLite transaction, with integrity and
+relationships (including refund relations), category hierarchy, and balanced journal batches before
+starting replacement. A category `parentId` must reference a same-workspace, same-type category, must
+be top-level (a child cannot have a child, so depth above two is rejected), and must not form a cycle.
+Snapshots that violate these rules are rejected with a `BackupValidationError` before the active
+data is replaced. Older snapshots that were accepted before this check may now be rejected if they
+contain invalid category hierarchies; such files need to be corrected before they can be restored.
+The validated data is then written within one SQLite transaction, with integrity and
 foreign-key checks before commit.
 If validation or any transactional write fails, SQLite rolls back the replacement and leaves the
 active dataset unchanged. Restore never migrates or resets a database to recover from a failed

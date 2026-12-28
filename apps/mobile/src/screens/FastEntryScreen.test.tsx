@@ -179,7 +179,12 @@ vi.mock("@expense/ui", async () => {
       disabled,
     }: {
       label: string;
-      options: readonly { id: string; name: string }[];
+      options: readonly {
+        id: string;
+        name: string;
+        path?: string;
+        group?: string;
+      }[];
       selectedId?: string;
       onSelect: (id: string) => void;
       disabled?: boolean;
@@ -223,12 +228,15 @@ vi.mock("@expense/ui", async () => {
         Native.View,
         null,
         ReactModule.createElement(Native.Text, null, label),
-        ...options.map((option) =>
-          ReactModule.createElement(
+        ...options.flatMap((option, index) => {
+          const showGroup =
+            option.group !== undefined &&
+            option.group !== options[index - 1]?.group;
+          const row = ReactModule.createElement(
             Native.Pressable,
             {
               key: option.id,
-              accessibilityLabel: `Choose ${label}: ${option.name}`,
+              accessibilityLabel: `Choose ${label}: ${option.path ?? option.name}`,
               disabled,
               onPress: () => onSelect(option.id),
             },
@@ -237,8 +245,18 @@ vi.mock("@expense/ui", async () => {
               null,
               `${option.id === selectedId ? "Selected " : ""}${option.name}`,
             ),
-          ),
-        ),
+          );
+          return showGroup
+            ? [
+                ReactModule.createElement(
+                  Native.Text,
+                  { key: `group-${option.id}`, accessibilityRole: "header" },
+                  option.group,
+                ),
+                row,
+              ]
+            : [row];
+        }),
       );
     },
     Field: ({ label, ...props }: TextInputProps & { label: string }) =>
@@ -1272,6 +1290,94 @@ describe("FastEntry staged state", () => {
   });
 });
 
+describe("FastEntry exact leaf category choices", () => {
+  it("keeps standalone leaves and child leaves in the order the data layer supplies", async () => {
+    mocks.repository.entryOptions.mockResolvedValue({
+      accounts: [{ id: "cash", name: "Cash", active: true }],
+      incomeCategories: [],
+      expenseCategories: [
+        { id: "zebra", name: "Zebra", active: true },
+        {
+          id: "weekly",
+          name: "Weekly",
+          path: "Groceries -> Weekly",
+          group: "Groceries",
+          active: true,
+        },
+      ],
+      paymentModes: [{ id: "card-mode", name: "Card", active: true }],
+    });
+
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = renderReminderEntry();
+    });
+
+    const optionLabels = renderer.root
+      .findAll(
+        (node) =>
+          typeof node.props.accessibilityLabel === "string" &&
+          node.props.accessibilityLabel.startsWith("Choose Category: "),
+      )
+      .map((node) => node.props.accessibilityLabel);
+    expect(optionLabels).toEqual([
+      "Choose Category: Zebra",
+      "Choose Category: Groceries -> Weekly",
+    ]);
+    const headings = renderer.root
+      .findAll((node) => node.props.accessibilityRole === "header")
+      .flatMap((node) => node.children);
+    expect(headings).toContain("Groceries");
+  });
+
+  it("reviews a child leaf with its full path", async () => {
+    mocks.repository.entryOptions.mockResolvedValue({
+      accounts: [{ id: "cash", name: "Cash", active: true }],
+      incomeCategories: [],
+      expenseCategories: [
+        {
+          id: "weekly",
+          name: "Weekly",
+          path: "Groceries -> Weekly",
+          group: "Groceries",
+          active: true,
+        },
+      ],
+      paymentModes: [{ id: "card-mode", name: "Card", active: true }],
+    });
+
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = renderScreen({
+        ...repeatDraft,
+        splitEnabled: false,
+        allocations: [],
+        category: { id: "weekly", status: "available" },
+      });
+    });
+
+    pressByLabel(renderer, "Continue to review");
+
+    expect(textContent(renderer)).toContain("Review transaction");
+    expect(textContent(renderer)).toContain("Groceries -> Weekly");
+  });
+
+  it("asks for a leaf replacement when a stale selection is a parent category", async () => {
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = renderScreen({
+        ...repeatDraft,
+        splitEnabled: false,
+        allocations: [],
+        category: { id: "groceries", status: "not-leaf" },
+      });
+    });
+
+    expect(textContent(renderer)).toContain("A previous selection is unavailable");
+    expect(textContent(renderer)).toContain("Replace the unavailable category");
+  });
+});
+
 describe("FastEntry repeat handoff", () => {
   it("stages and lists a receipt while adding a transaction", async () => {
     let renderer!: TestRenderer.ReactTestRenderer;
@@ -1446,7 +1552,7 @@ describe("FastEntry repeat handoff", () => {
       renderer = renderScreen(stale);
     });
 
-    expect(textContent(renderer)).toContain("Replace the missing or archived");
+    expect(textContent(renderer)).toContain("Replace the unavailable");
     expect(textContent(renderer)).toContain("account");
     expect(textContent(renderer)).toContain("payment mode");
   });

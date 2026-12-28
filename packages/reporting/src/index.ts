@@ -8,6 +8,7 @@ import type {
   SavingsGoal,
   Transaction,
 } from "@expense/domain";
+import { categorySubtreeIds, rootCategoryId } from "@expense/domain";
 import {
   calculateAccountBalance,
   calculateBudget,
@@ -203,6 +204,19 @@ function originalRefundDates(
   return dates;
 }
 
+function expandedCategoryIds(
+  parameters: ReportParameters,
+  accounts: readonly Account[],
+): ReadonlySet<string> | undefined {
+  if (parameters.categoryIds === undefined) return undefined;
+  // A parent category filter selects the parent and every descendant leaf.
+  const expanded = new Set<string>();
+  for (const categoryId of parameters.categoryIds) {
+    for (const id of categorySubtreeIds(categoryId, accounts)) expanded.add(id);
+  }
+  return expanded;
+}
+
 function applicableEntries(
   parameters: ReportParameters,
   input: ReportingInput,
@@ -213,7 +227,7 @@ function applicableEntries(
     ? undefined
     : new Set(parameters.transactionTypes);
   const accountIds = parameters.accountIds === undefined ? undefined : new Set(parameters.accountIds);
-  const categoryIds = parameters.categoryIds === undefined ? undefined : new Set(parameters.categoryIds);
+  const categoryIds = expandedCategoryIds(parameters, input.accounts);
   const paymentModeIds = parameters.paymentModeIds === undefined
     ? undefined
     : new Set(parameters.paymentModeIds);
@@ -334,6 +348,7 @@ function classificationMovements(
   attributeRefundDates = false,
 ): readonly Movement[] {
   const accountById = new Map(input.accounts.map((account) => [account.id, account]));
+  const categoryScope = expandedCategoryIds(parameters, input.accounts);
   const entries = applicableEntries(parameters, input, attributeRefundDates);
   const movements: Movement[] = [];
   for (const entry of entries) {
@@ -345,9 +360,9 @@ function classificationMovements(
         !parameters.accountIds.includes(account.id)) {
         continue;
       }
-      if (parameters.categoryIds !== undefined &&
+      if (categoryScope !== undefined &&
         (account.classification === "INCOME" || account.classification === "EXPENSE") &&
-        !parameters.categoryIds.includes(account.id)) {
+        !categoryScope.has(account.id)) {
         continue;
       }
       const normalDebit =
@@ -858,19 +873,57 @@ export function generateSourceAccountExpenseReport(
   );
 }
 
+/**
+ * Groups exact leaf rows under their top-level category. A parent row is the exact sum of its
+ * descendant leaves and keeps each leaf in `childRows`. A standalone leaf is its own root row.
+ * Summing in minor units keeps the roll-up exact, and only top-level rows feed composition.
+ */
+function rollUpCategoryRows(
+  leafRows: readonly ExecutableReportRow[],
+  accounts: readonly Account[],
+  reportingCurrency: string,
+): readonly ExecutableReportRow[] {
+  const accountById = new Map(accounts.map((account) => [account.id, account]));
+  const groups = new Map<string, ExecutableReportRow[]>();
+  for (const row of leafRows) {
+    const rootId = rootCategoryId(row.key, accounts);
+    groups.set(rootId, [...(groups.get(rootId) ?? []), row]);
+  }
+  return [...groups.entries()]
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([rootId, children]): ExecutableReportRow => {
+      if (children.length === 1 && children[0]?.key === rootId) return children[0];
+      const total = children.reduce((sum, row) => sum + BigInt(row.amount.converted.amountMinor), 0n);
+      return {
+        key: rootId,
+        label: accountById.get(rootId)?.name ?? rootId,
+        amount: {
+          originals: aggregateOriginals(children),
+          converted: money(signedMinor(total, "category roll-up"), reportingCurrency),
+        },
+        sourceEntryIds: [...new Set(children.flatMap((row) => row.sourceEntryIds))].sort(),
+        childRows: children,
+      };
+    });
+}
+
 export function generateCategoryReport(
   parameters: ReportParameters,
   input: ReportingInput,
 ): ExecutableReportEnvelope<Summary> {
-  const rows = aggregate(
-    classificationMovements(
-      parameters,
-      input,
-      new Set<Account["classification"]>(["INCOME", "EXPENSE"]),
-      "account",
-      false,
-      true,
+  const rows = rollUpCategoryRows(
+    aggregate(
+      classificationMovements(
+        parameters,
+        input,
+        new Set<Account["classification"]>(["INCOME", "EXPENSE"]),
+        "account",
+        false,
+        true,
+      ),
+      parameters.reportingCurrency,
     ),
+    input.accounts,
     parameters.reportingCurrency,
   );
   const classificationTotals = rows.reduce((totals, row) => {

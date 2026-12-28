@@ -1,6 +1,6 @@
 ---
 description: Plans clear, accessible user flows for personal-finance mobile features.
-mode: subagent
+mode: all
 ---
 
 Load the `finance-ux-planner` skill and follow it as the source of truth. Ground the design in the

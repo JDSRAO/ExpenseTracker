@@ -1,4 +1,5 @@
 import type { Account, Budget } from "@expense/domain";
+import { categorySubtreeIds } from "@expense/domain";
 import { fail } from "@expense/validation";
 import type { JournalEntry } from "./journal.js";
 
@@ -106,6 +107,8 @@ export function calculateBudget(
   }
   if (!budget.rollover && rolloverMinor !== 0) fail("Rollover was supplied for a non-rollover budget");
   let actual = 0n;
+  // A parent category budget covers its own subtree; a leaf budget covers only that leaf.
+  const scope = budget.categoryId === undefined ? undefined : categorySubtreeIds(budget.categoryId, accounts);
   for (const entry of entries) {
     const effectiveDate =
       entry.kind === "REFUND" && budget.refundPolicy === "ORIGINAL_DATE"
@@ -116,7 +119,7 @@ export function calculateBudget(
       const account = accountById.get(posting.accountId);
       if (
         account?.classification !== "EXPENSE" ||
-        (budget.categoryId !== undefined && account.id !== budget.categoryId)
+        (scope !== undefined && !scope.has(account.id))
       ) {
         continue;
       }

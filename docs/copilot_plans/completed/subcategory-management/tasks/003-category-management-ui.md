@@ -1,6 +1,6 @@
 # 003 - Rebuild category management UI
 
-**Status:** pending
+**Status:** done
 
 **Plan:** [Subcategory management](../plan.md)
 

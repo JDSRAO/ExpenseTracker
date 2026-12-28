@@ -8,7 +8,7 @@ UTC ISO 8601. IDs are locally generated UUID v4 strings.
 | --- | --- |
 | workspace | reporting currency (one per workspace, INR default, changeable only before any financial record exists), display formats `dateFormat` (`DD/MM/YYYY`, `MM/DD/YYYY`, `YYYY-MM-DD`), `numberFormat` (`indian`, `international`, `european`), and `firstDayOfWeek` (`sunday`, `monday`) with currency-based creation defaults, active state, device-local settings |
 | account | name, user-facing type, classification, currency, optional card relation; account name is editable, while type, classification, currency, and credit-card relationship remain immutable after creation |
-| category | type (`INCOME`/`EXPENSE`), same-workspace/same-type parent, color, icon, active state; cycles and self-parenting are rejected. Reparenting preserves the category's descendants as a subtree and does not rewrite transaction allocations. Archiving is blocked while non-archived children remain; reparent or archive children first, with no cascade. Already archived children remain attached. Archival otherwise hides a category from new activity but keeps its record and historical transaction label |
+| category | type (`INCOME`/`EXPENSE`), same-workspace/same-type parent, color, icon, active state; the tree is at most two levels: depth 1 is standalone or parent, depth 2 is a child (leaf). A parent must be top-level, a level-2 category cannot become a parent, and self-parenting, cycles, and depth above 2 are rejected in create, update, reparent, and backup restore. Only exact leaves (standalone categories and child categories, not parents with active children) are eligible for transaction entry; archived categories are never eligible. Reparenting preserves the category's descendants as a subtree and does not rewrite transaction allocations. Archiving is blocked while non-archived children remain; reparent or archive children first, with no cascade. Already archived children remain attached. Archival otherwise hides a category from new activity but keeps its record and historical transaction label |
 | payment_mode | independent descriptive payment mechanism; stable ID and unique active name, active/archive state; no code field |
 | transaction | financial date, type, amount, currency, payment account, optional `paymentModeId`, description, archive state |
 | transaction_split | transaction, category, exact minor amount, original/converted amount |
@@ -33,5 +33,11 @@ UTC ISO 8601. IDs are locally generated UUID v4 strings.
 Money fields do not use `REAL`, `FLOAT`, or decimal text as a calculation source. SQLite integer
 minor units and exact rate numerator/denominator are authoritative.
 
-Seeded default categories are editable records rather than immutable templates. Category type
-remains fixed after creation so existing transaction classifications stay distinct.
+New workspaces receive a seeded expense preset of up to two levels: parent categories (for example
+Bills, Groceries, Food, Car, Bike) with child categories (for example Bills > Phone, Food > Lunch),
+plus standalone leaf categories (for example Gifts Given, Trip, Health Care, Other), and the
+`Salary` and `Other income` income categories. Children always share their parent's type. Seeded
+categories are editable records rather than immutable templates. Category type remains fixed after
+creation so existing transaction classifications stay distinct. Existing workspaces are not
+rewritten by this preset. A category with active children is a parent and does not accept
+transactions; only leaf categories (children and standalone categories without children) do.

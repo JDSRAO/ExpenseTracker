@@ -1,6 +1,6 @@
 # 001 - Define hierarchy contracts
 
-**Status:** pending
+**Status:** done
 
 **Plan:** [Subcategory management](../plan.md)
 

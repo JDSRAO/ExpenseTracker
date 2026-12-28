@@ -1,5 +1,5 @@
 import type { PropsWithChildren, ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   AccessibilityInfo,
@@ -640,7 +640,17 @@ export function DropdownField({
   emptyMessage = "No options available.",
 }: {
   label: string;
-  options: readonly { id: string; name: string }[];
+  /**
+   * `group` renders a non-interactive section heading above the first option of that
+   * group. `path` is the full name used for the closed value and screen-reader labels
+   * when a row name alone is ambiguous.
+   */
+  options: readonly {
+    id: string;
+    name: string;
+    path?: string | undefined;
+    group?: string | undefined;
+  }[];
   selectedId: string;
   onSelect: (id: string) => void;
   disabled?: boolean;
@@ -650,8 +660,10 @@ export function DropdownField({
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
   const isDisabled = isDropdownDisabled(options, disabled);
-  const selectedName =
-    options.find((option) => option.id === selectedId)?.name ?? "";
+  const selectedOption = options.find((option) => option.id === selectedId);
+  const selectedName = selectedOption
+    ? (selectedOption.path ?? selectedOption.name)
+    : "";
 
   return (
     <View style={styles.field}>
@@ -803,13 +815,25 @@ export function DropdownField({
               accessibilityLabel={`${label} options`}
               contentContainerStyle={{ gap: theme.spacing.sm }}
             >
-              {options.map((option) => {
+              {options.map((option, index) => {
                 const selected = option.id === selectedId;
+                const showGroup =
+                  option.group !== undefined &&
+                  option.group !== options[index - 1]?.group;
                 return (
+                  <Fragment key={option.id}>
+                    {showGroup ? (
+                      <AppText
+                        variant="caption"
+                        color={theme.colors.muted}
+                        accessibilityRole="header"
+                      >
+                        {option.group}
+                      </AppText>
+                    ) : null}
                   <Pressable
-                    key={option.id}
                     {...dropdownOptionAccessibilityProps(
-                      option.name,
+                      option.path ?? option.name,
                       selected,
                     )}
                     onPress={() => {
@@ -855,6 +879,7 @@ export function DropdownField({
                       </View>
                     ) : null}
                   </Pressable>
+                  </Fragment>
                 );
               })}
               {options.length === 0 ? (

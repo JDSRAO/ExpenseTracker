@@ -11,7 +11,7 @@ empty flag.
 | Expenses | sum of posted expense-category debits less configured refunds |
 | Cash flow | income minus expenses; transfers, repayments, openings excluded |
 | Account balance | classified opening balance plus postings through `asOf`, signed normally |
-| Category | split allocations grouped by category, respecting refund policy |
+| Category | split allocations grouped by exact leaf category, respecting refund policy; each top-level row is a parent's exact sum of its descendant leaves with the leaves in `childRows`, and standalone leaves are their own rows |
 | Payment mode | transaction original amount grouped by transaction payment mode |
 | Budget vs actual | exact budget amount versus eligible expense postings |
 | Card outstanding | normal positive liability derived from linked ledger account |
@@ -27,6 +27,23 @@ Every report accepts the same serializable filter set: workspace ID, local custo
 date range, reporting currency, account IDs, category IDs, payment-mode IDs, and transaction types
 when applicable. Results expose their effective parameters, generation timestamp, filter summary,
 original and converted amounts, source entry IDs, and an explicit empty flag.
+
+### Parent category roll-up
+
+Category hierarchy is applied in `@expense/reporting` and `@expense/ledger`; mobile code does not
+sum categories. Postings remain on exact leaf categories, and ledger postings are never rewritten.
+
+- **Category report rows:** a parent row's amount is the exact minor-unit sum of its descendant
+  leaf postings in the same reporting currency. Each descendant leaf appears in the parent row's
+  `childRows`, so leaf detail stays available. A standalone leaf (no parent, no children) is its own
+  top-level row with no `childRows`. Only top-level rows feed the category summary and composition,
+  so a parent is never counted twice.
+- **Category filter:** a parent ID in `categoryIds` selects the parent and every descendant leaf. A
+  leaf ID selects only that leaf. Archived children still belong to their parent, because archived
+  leaves keep their historical postings.
+- **Refund attribution:** the roll-up keeps the selected refund policy. A refund that reduces a
+  child leaf reduces the parent by the same exact amount, and refunds are never income.
+- Budget vs actual rows use the same parent scope as budgets (see [budget guide](budget-guide.md)).
 
 ## Presentation contracts
 

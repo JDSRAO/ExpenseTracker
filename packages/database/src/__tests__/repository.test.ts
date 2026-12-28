@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import type { Budget, DebtGoal, RecurringRule, SavingsGoal, Transaction, TransactionAttachment } from "@expense/domain";
+import type { Budget, Category, DebtGoal, RecurringRule, SavingsGoal, Transaction, TransactionAttachment } from "@expense/domain";
 import {
   buildCorrectionBatch,
   buildCreditCardPurchase,
@@ -105,7 +105,14 @@ async function fixture() {
     timeZone: "Asia/Kolkata",
   });
   const accounts = await database.repository.listAccounts(seed.workspace.id, true);
-  return { ...database, ...seed, accounts };
+  return { ...database, ...seed, categories: leafFirstCategories(seed.categories), accounts };
+}
+
+// Fixtures that pick "the first expense category" must get a postable exact leaf, never a parent with
+// active children. Parents are moved after leaves; every category is still present.
+function leafFirstCategories(categories: readonly Category[]): Category[] {
+  const parentIds = new Set(categories.map((category) => category.parentId).filter((id) => id !== undefined));
+  return [...categories].sort((a, b) => Number(parentIds.has(a.id)) - Number(parentIds.has(b.id)));
 }
 
 function budgetRecord(workspaceId: string, n: string, name: string): Budget {
@@ -472,7 +479,7 @@ describe("SqliteExpenseRepository", () => {
     expect(await data.repository.getSchemaVersion()).toBe(14);
     expect(data.workspace.reportingCurrency).toBe("INR");
     expect(data.cashAccount.currency).toBe("INR");
-    expect(data.categories).toHaveLength(10);
+    expect(data.categories).toHaveLength(40);
     expect(data.paymentModes).toHaveLength(8);
     for (const mode of data.paymentModes) {
       expect(mode).not.toHaveProperty("code");
@@ -490,6 +497,86 @@ describe("SqliteExpenseRepository", () => {
     expect(data.sqlite.native.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'credit_card_statements'",
     ).get()).toEqual({ name: "credit_card_statements" });
+  });
+
+  it("seeds the approved expense preset as parent/child and standalone leaves while preserving income seeds", async () => {
+    const APPROVED_PARENTS: Record<string, readonly string[]> = {
+      Bills: ["Phone", "Internet", "Electricity", "Gas"],
+      Groceries: ["Milk", "Eggs", "Vegetables", "Fruits"],
+      "Religious & Spiritual": ["Festivals", "Puja & Rituals"],
+      Bike: ["Fuel", "Service"],
+      Car: ["Fuel", "Service"],
+      Food: ["Breakfast", "Lunch", "Snacks", "Dinner"],
+      Transportation: ["Rail", "Bus", "Flight"],
+      Shopping: ["Clothing & Accessories"],
+    };
+    const APPROVED_STANDALONE = [
+      "Gifts Given",
+      "Work Expenses",
+      "Trip",
+      "Education",
+      "Entertainment",
+      "Health Care",
+      "Home",
+      "Other",
+    ];
+    const data = await fixture();
+    const categories = await data.repository.listCategories(data.workspace.id, true);
+    const expenses = categories.filter((category) => category.type === "EXPENSE");
+    const incomes = categories.filter((category) => category.type === "INCOME");
+
+    // Income seeds are preserved exactly: two top-level income categories and no children.
+    expect(incomes.map((category) => category.name).sort()).toEqual(["Other income", "Salary"]);
+    expect(incomes.every((category) => category.parentId === undefined)).toBe(true);
+
+    // Top-level expense categories are exactly the approved parents plus the standalone leaves.
+    const topLevel = expenses.filter((category) => category.parentId === undefined);
+    expect(topLevel.map((category) => category.name).sort()).toEqual(
+      [...Object.keys(APPROVED_PARENTS), ...APPROVED_STANDALONE].sort(),
+    );
+
+    // Every approved parent exists once, and its children are attached to that parent ID with the same type.
+    for (const [parentName, childNames] of Object.entries(APPROVED_PARENTS)) {
+      const parents = topLevel.filter((category) => category.name === parentName);
+      expect(parents, parentName).toHaveLength(1);
+      const parent = parents[0]!;
+      const children = expenses.filter((category) => category.parentId === parent.id);
+      expect(children.map((category) => category.name).sort(), parentName).toEqual([...childNames].sort());
+      for (const child of children) {
+        expect(child.type, child.name).toBe(parent.type);
+        expect(child.parentId, child.name).toBe(parent.id);
+      }
+    }
+
+    // Duplicate child names (Fuel, Service) must resolve to distinct children under distinct parents.
+    const fuelParents = new Set(expenses.filter((category) => category.name === "Fuel").map((category) => category.parentId));
+    expect(fuelParents.size).toBe(2);
+
+    // Standalone leaves have no parent and no children.
+    for (const name of APPROVED_STANDALONE) {
+      const matches = expenses.filter((category) => category.name === name);
+      expect(matches, name).toHaveLength(1);
+      expect(matches[0]!.parentId, name).toBeUndefined();
+      expect(expenses.some((category) => category.parentId === matches[0]!.id), name).toBe(false);
+    }
+
+    // Total expense rows: 8 parents + 22 children + 8 standalone leaves; total with 2 income seeds is 40.
+    expect(expenses).toHaveLength(38);
+    expect(categories).toHaveLength(40);
+
+    // The task 001 hierarchy contract agrees with the seeded shape.
+    const hierarchy = await data.repository.listCategoryHierarchy(data.workspace.id);
+    const roleOf = (id: string) => hierarchy.find((entry) => entry.category.id === id)?.role;
+    for (const parent of topLevel.filter((category) => category.name in APPROVED_PARENTS)) {
+      expect(roleOf(parent.id), parent.name).toBe("PARENT");
+    }
+    for (const name of APPROVED_STANDALONE) {
+      const standalone = topLevel.find((category) => category.name === name)!;
+      expect(roleOf(standalone.id), name).toBe("STANDALONE_LEAF");
+    }
+    for (const child of expenses.filter((category) => category.parentId !== undefined)) {
+      expect(roleOf(child.id), child.name).toBe("CHILD_LEAF");
+    }
   });
 
   it("generates recurring expense occurrences once and respects pause and limit", async () => {
@@ -1005,7 +1092,7 @@ describe("SqliteExpenseRepository", () => {
 
   it("posts transaction and batch atomically and derives account state from postings", async () => {
     const data = await fixture();
-    const expense = data.categories.find((category) => category.name === "Food & dining");
+    const expense = data.categories.find((category) => category.name === "Lunch");
     expect(expense).toBeDefined();
     const { transaction, batch } = journalFixture(
       data.workspace.id,
@@ -1295,7 +1382,7 @@ describe("SqliteExpenseRepository", () => {
   it("links credit cards and posts purchase and repayments with derived balances", async () => {
     const data = await fixture();
     const cardIds = ids();
-    const expense = data.categories.find((category) => category.name === "Food & dining")!;
+    const expense = data.categories.find((category) => category.name === "Lunch")!;
     const cardId = "60000000-0000-4000-8000-000000000001";
     const cardAccountId = "60000000-0000-4000-8000-000000000002";
     const accountSync = {
@@ -1538,8 +1625,8 @@ describe("SqliteExpenseRepository", () => {
   it("generates immutable statement snapshots, carries late postings, and applies overdue charges", async () => {
     const data = await fixture();
     const cardIds = ids();
-    const expense = data.categories.find((category) => category.name === "Food & dining")!;
-    const feeCategory = data.categories.find((category) => category.name === "Other expense")!;
+    const expense = data.categories.find((category) => category.name === "Lunch")!;
+    const feeCategory = data.categories.find((category) => category.name === "Other")!;
     const cardId = "61000000-0000-4000-8000-000000000001";
     const cardAccountId = "61000000-0000-4000-8000-000000000002";
     const accountSync = {
@@ -1829,6 +1916,90 @@ describe("SqliteExpenseRepository", () => {
     ]);
   });
 
+  it("rejects a split posting that references a parent category with active children", async () => {
+    const data = await fixture();
+    const parent = await data.repository.createCategory(categoryRecord(
+      "10000000-0000-4000-8000-000000000031",
+      data.workspace.id,
+      "Guarded parent",
+      "EXPENSE",
+    ));
+    await data.repository.createCategory(categoryRecord(
+      "10000000-0000-4000-8000-000000000032",
+      data.workspace.id,
+      "Guarded child",
+      "EXPENSE",
+      parent.id,
+    ));
+    const standalone = data.categories.find((category) => category.name === "Gifts Given")!;
+    expect(standalone.parentId).toBeUndefined();
+    const entryId = ids();
+    const entry = buildExpenseEntry(
+      {
+        workspaceId: data.workspace.id,
+        reportingCurrency: "INR",
+        financialDate: "2026-01-05",
+        postedAt: NOW,
+        clientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        source: "test",
+        id: entryId,
+      },
+      await data.repository.listAccounts(data.workspace.id, true),
+      {
+        transactionId: "c1c1c1c1-c1c1-4c1c-8c1c-c1c1c1c1c1c1",
+        payingAccountId: data.cashAccount.id,
+        memo: "Parent split",
+        amount: { amountMinor: 5000, currency: "INR", scale: 2 },
+        allocations: [
+          { categoryAccountId: parent.id, amount: { amountMinor: 3000, currency: "INR", scale: 2 } },
+          { categoryAccountId: standalone.id, amount: { amountMinor: 2000, currency: "INR", scale: 2 } },
+        ],
+        rates: {},
+      },
+    );
+    const durable = {
+      workspaceId: data.workspace.id,
+      createdAt: NOW,
+      updatedAt: NOW,
+      schemaVersion: 1,
+      source: "test",
+      sync: {
+        revision: 0,
+        originClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        updatedByClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        changeId: entryId(),
+        status: "local-only" as const,
+        dependsOnChangeIds: [],
+      },
+    };
+    const transaction: Transaction = {
+      ...durable,
+      id: "c1c1c1c1-c1c1-4c1c-8c1c-c1c1c1c1c1c1",
+      type: "EXPENSE",
+      financialDate: "2026-01-05",
+      description: "Parent split",
+      amount: { amountMinor: 5000, currency: "INR", scale: 2 },
+      accountId: data.cashAccount.id,
+      splits: [
+        { ...durable, id: "c2c2c2c2-c2c2-4c2c-8c2c-c2c2c2c2c2c2", categoryId: parent.id, categoryType: "EXPENSE", amount: { amountMinor: 3000, currency: "INR", scale: 2 } },
+        { ...durable, id: "c3c3c3c3-c3c3-4c3c-8c3c-c3c3c3c3c3c3", categoryId: standalone.id, categoryType: "EXPENSE", amount: { amountMinor: 2000, currency: "INR", scale: 2 } },
+      ],
+      journalEntryIds: [entry.id],
+      idempotencyKey: "transaction:parent-split",
+    };
+    const batch: JournalBatch = {
+      ...durable,
+      id: "c4c4c4c4-c4c4-4c4c-8c4c-c4c4c4c4c4c4",
+      transactionId: transaction.id,
+      entries: [entry],
+      idempotencyKey: "batch:parent-split",
+      sync: { ...durable.sync, changeId: entryId() },
+    };
+
+    await expect(data.repository.postJournalBatch(batch, transaction)).rejects.toThrow("exact leaf");
+    expect(await data.repository.getTransaction(transaction.id)).toBeNull();
+  });
+
   it("rolls back a crashed posting and can safely retry", async () => {
     const data = await fixture();
     const expense = data.categories.find((category) => category.type === "EXPENSE")!;
@@ -1948,7 +2119,7 @@ describe("SqliteExpenseRepository", () => {
 
   it("archives categories as tombstones while keeping transaction category history", async () => {
     const data = await fixture();
-    const expense = data.categories.find((category) => category.type === "EXPENSE")!;
+    const expense = data.categories.find((category) => category.name === "Lunch")!;
     const { transaction, batch } = journalFixture(
       data.workspace.id,
       data.accounts,
@@ -1996,7 +2167,7 @@ describe("SqliteExpenseRepository", () => {
 
   it("rejects self-parenting and incompatible or cross-workspace category parents", async () => {
     const data = await fixture();
-    const expense = data.categories.find((category) => category.type === "EXPENSE")!;
+    const expense = data.categories.find((category) => category.type === "EXPENSE" && category.parentId === undefined)!;
     const income = data.categories.find((category) => category.type === "INCOME")!;
     const secondWorkspace = await data.repository.createWorkspace({
       name: "Second",
@@ -2037,7 +2208,6 @@ describe("SqliteExpenseRepository", () => {
       data.workspace.id,
       "Original parent",
       "EXPENSE",
-      expense.id,
     ));
     const movable = await data.repository.createCategory(categoryRecord(
       "10000000-0000-4000-8000-000000000008",
@@ -2074,18 +2244,19 @@ describe("SqliteExpenseRepository", () => {
       "EXPENSE",
       parent.id,
     ));
-    const grandchild = await data.repository.createCategory(categoryRecord(
+    await expect(data.repository.createCategory(categoryRecord(
       "10000000-0000-4000-8000-000000000006",
       data.workspace.id,
       "Grandchild",
       "EXPENSE",
       child.id,
-    ));
+    ))).rejects.toThrow("Only a top-level category can be a parent");
+    expect(await data.repository.getCategory("10000000-0000-4000-8000-000000000006")).toBeNull();
     const { transaction, batch } = journalFixture(
       data.workspace.id,
       await data.repository.listAccounts(data.workspace.id),
       data.cashAccount.id,
-      grandchild.id,
+      child.id,
     );
     await data.repository.postJournalBatch(batch, transaction);
     const replacementParent = await data.repository.createCategory(categoryRecord(
@@ -2093,12 +2264,11 @@ describe("SqliteExpenseRepository", () => {
       data.workspace.id,
       "Replacement parent",
       "EXPENSE",
-      expense.id,
     ));
 
     await expect(data.repository.updateCategory({
       ...parent,
-      parentId: grandchild.id,
+      parentId: child.id,
       updatedAt: "2026-01-03T00:00:00.000Z",
       sync: {
         ...parent.sync,
@@ -2106,6 +2276,16 @@ describe("SqliteExpenseRepository", () => {
         changeId: "30000000-0000-4000-8000-000000000001",
       },
     })).rejects.toThrow("cycle or self-parent");
+    await expect(data.repository.updateCategory({
+      ...parent,
+      parentId: replacementParent.id,
+      updatedAt: "2026-01-03T00:00:00.000Z",
+      sync: {
+        ...parent.sync,
+        revision: 1,
+        changeId: "30000000-0000-4000-8000-000000000005",
+      },
+    })).rejects.toThrow("Categories support at most two levels");
 
     await data.repository.updateCategory({
       ...child,
@@ -2118,20 +2298,70 @@ describe("SqliteExpenseRepository", () => {
       },
     });
     expect((await data.repository.getCategory(child.id))?.parentId).toBe(replacementParent.id);
-    expect((await data.repository.getCategory(grandchild.id))?.parentId).toBe(child.id);
     expect((await data.repository.getTransaction(transaction.id))?.splits[0]?.categoryId)
-      .toBe(grandchild.id);
+      .toBe(child.id);
+  });
+
+  it("returns exact transaction leaves and keeps category IDs stable through reparent and archive", async () => {
+    const data = await fixture();
+    const expense = data.categories.find((category) => category.name === "Lunch")!;
+    const parent = await data.repository.createCategory(categoryRecord(
+      "10000000-0000-4000-8000-000000000021",
+      data.workspace.id,
+      "Hierarchy parent",
+      "EXPENSE",
+    ));
+    const child = await data.repository.createCategory(categoryRecord(
+      "10000000-0000-4000-8000-000000000022",
+      data.workspace.id,
+      "Hierarchy child",
+      "EXPENSE",
+      parent.id,
+    ));
+    const standalone = await data.repository.createCategory(categoryRecord(
+      "10000000-0000-4000-8000-000000000023",
+      data.workspace.id,
+      "Hierarchy standalone",
+      "EXPENSE",
+    ));
+    const entryFor = async (categoryId: string) => (await data.repository.listCategoryHierarchy(data.workspace.id, true))
+      .find((entry) => entry.category.id === categoryId);
+
+    expect(await entryFor(parent.id)).toMatchObject({ depth: 1, role: "PARENT", eligibleForTransaction: false });
+    expect(await entryFor(child.id)).toMatchObject({ depth: 2, role: "CHILD_LEAF", eligibleForTransaction: true });
+    expect(await entryFor(standalone.id)).toMatchObject({
+      depth: 1,
+      role: "STANDALONE_LEAF",
+      eligibleForTransaction: true,
+    });
+    expect(await entryFor(expense.id)).toMatchObject({ eligibleForTransaction: true });
+
+    // Reparent the child under a different top-level category: IDs and parent links move, nothing is relabelled.
+    await data.repository.updateCategory({
+      ...child,
+      parentId: standalone.id,
+      updatedAt: "2026-01-03T00:00:00.000Z",
+      sync: { ...child.sync, revision: 1, changeId: "30000000-0000-4000-8000-000000000011" },
+    });
+    expect(await entryFor(parent.id)).toMatchObject({ role: "STANDALONE_LEAF", eligibleForTransaction: true });
+    expect(await entryFor(standalone.id)).toMatchObject({ role: "PARENT", eligibleForTransaction: false });
+    expect((await data.repository.getCategory(child.id))?.id).toBe(child.id);
+
+    // Archiving a child keeps its ID and reports it as inactive, not as a leaf.
+    await data.repository.archiveCategory(child.id, "2026-01-04T00:00:00.000Z");
+    expect(await entryFor(child.id)).toMatchObject({ role: "INACTIVE", eligibleForTransaction: false });
+    expect(await entryFor(standalone.id)).toMatchObject({ role: "STANDALONE_LEAF", eligibleForTransaction: true });
+    expect((await data.repository.getCategory(child.id))?.parentId).toBe(standalone.id);
+    expect((await data.repository.getCategory(child.id))?.archivedAt).toBe("2026-01-04T00:00:00.000Z");
   });
 
   it("blocks archiving while children are active, then preserves archived children without cascading", async () => {
     const data = await fixture();
-    const expense = data.categories.find((category) => category.type === "EXPENSE")!;
     const parent = await data.repository.createCategory(categoryRecord(
       "10000000-0000-4000-8000-000000000011",
       data.workspace.id,
       "Parent to archive",
       "EXPENSE",
-      expense.id,
     ));
     const child = await data.repository.createCategory(categoryRecord(
       "10000000-0000-4000-8000-000000000012",
@@ -2156,7 +2386,7 @@ describe("SqliteExpenseRepository", () => {
 
   it("validates a staged backup before any restore write", async () => {
     const data = await fixture();
-    const expense = data.categories.find((category) => category.name === "Food & dining")!;
+  const expense = data.categories.find((category) => category.name === "Lunch")!;
     const { transaction, batch } = journalFixture(
       data.workspace.id,
       data.accounts,
@@ -2216,7 +2446,7 @@ describe("SqliteExpenseRepository", () => {
       name: "Other",
       reportingCurrency: "INR",
     });
-    const expense = data.categories.find((category) => category.name === "Food & dining")!;
+    const expense = data.categories.find((category) => category.name === "Lunch")!;
     const firstJournal = journalFixture(
       data.workspace.id,
       data.accounts,
@@ -2302,9 +2532,44 @@ describe("SqliteExpenseRepository", () => {
     expect((await data.repository.createBackup()).checksum).toBe(baseline.checksum);
   });
 
+  it("rejects category snapshots deeper than two levels without touching the active database", async () => {
+    const data = await fixture();
+    const baseline = await data.repository.createBackup();
+    const categories = baseline.contents.categories;
+    const parent = categories.find((category) =>
+      category.parentId === undefined && categories.some((child) => child.parentId === category.id)
+    );
+    const root = categories.find((category) =>
+      category.parentId === undefined &&
+      category.id !== parent?.id &&
+      category.workspaceId === parent?.workspaceId &&
+      category.type === parent?.type &&
+      !categories.some((child) => child.parentId === category.id)
+    );
+    expect(parent, "preset parent").toBeDefined();
+    expect(root, "standalone root").toBeDefined();
+
+    const deepContents = {
+      ...baseline.contents,
+      categories: categories.map((category) =>
+        category.id === parent!.id ? { ...category, parentId: root!.id } : category
+      ),
+    };
+    const deep = {
+      ...baseline,
+      contents: deepContents,
+      checksum: snapshotChecksum(deepContents),
+    };
+    await expect(data.repository.validateBackup(deep)).rejects.toThrow(
+      /exceeds the maximum category depth/,
+    );
+    await expect(data.repository.restoreBackup(deep)).rejects.toBeInstanceOf(BackupValidationError);
+    expect((await data.repository.createBackup()).checksum).toBe(baseline.checksum);
+  });
+
   it("rejects unbalanced journal data even when the snapshot checksum is valid", async () => {
     const data = await fixture();
-    const expense = data.categories.find((category) => category.name === "Food & dining")!;
+    const expense = data.categories.find((category) => category.name === "Lunch")!;
     const { transaction, batch } = journalFixture(
       data.workspace.id,
       data.accounts,
@@ -2576,7 +2841,7 @@ describe("SqliteExpenseRepository", () => {
 
   it("persists, archives and restores budgets as exact durable records", async () => {
     const data = await fixture();
-    const category = data.categories.find((item) => item.name === "Food & dining")!;
+    const category = data.categories.find((item) => item.name === "Lunch")!;
     const budget: Budget = {
       id: "90000000-0000-4000-8000-000000000001",
       workspaceId: data.workspace.id,

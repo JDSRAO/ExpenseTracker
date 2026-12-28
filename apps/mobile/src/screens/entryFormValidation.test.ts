@@ -161,6 +161,29 @@ describe("fast entry validation and error targeting", () => {
     expect(partial.remainingMinor).toBe(434);
   });
 
+  it("rejects a parent category id that is not among the leaf options", () => {
+    // Options are leaf-only (parents with active children are excluded upstream),
+    // so a stale or parent id must fail validation with an explicit message.
+    const leafOnly = [{ id: "dining", name: "Dining out", path: "Food -> Dining out" }];
+
+    const single = validateEntryForm({
+      ...validValues,
+      categoryId: "food",
+      categories: leafOnly,
+    });
+    expect(single.errors.category).toBe("Choose an available category.");
+
+    const split = validateSplitAllocations({
+      amount: "12.34",
+      currency: "INR",
+      scale: 2,
+      categoryType: "expense",
+      categories: leafOnly,
+      allocations: [{ key: "row-1", categoryId: "food", amount: "12.34" }],
+    });
+    expect(split.errors.allocations).toBe("Choose an available expense category for every allocation.");
+  });
+
   it("keeps an unclassified repository failure general", () => {
     expect(
       classifyEntryRepositoryError(new Error("Disk is unavailable.")),

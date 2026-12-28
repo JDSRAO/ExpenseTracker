@@ -1,6 +1,6 @@
 # 007 - Verify hierarchy workflows
 
-**Status:** pending
+**Status:** done
 
 **Plan:** [Subcategory management](../plan.md)
 
