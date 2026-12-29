@@ -70,7 +70,7 @@ printf 'sdk.dir=/opt/android\n' > apps/mobile/android/local.properties
 corepack enable
 corepack prepare pnpm@10.14.0 --activate
 pnpm install --frozen-lockfile
-pnpm run build:mobile-dependencies -- --cache-dir=/turbo-cache
+pnpm run build:mobile-dependencies --cache-dir=/turbo-cache
 cd apps/mobile/android
 ./gradlew assembleRelease --console=plain --build-cache${architectures ? ` -PreactNativeArchitectures=${architectures}` : ""}
 apk="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)"
