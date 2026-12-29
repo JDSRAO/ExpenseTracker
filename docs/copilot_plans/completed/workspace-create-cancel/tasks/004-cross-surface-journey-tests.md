@@ -1,6 +1,6 @@
 # 004 - Cross-surface journey tests
 
-**Status:** pending
+**Status:** done
 
 Plan: [../plan.md](../plan.md)
 

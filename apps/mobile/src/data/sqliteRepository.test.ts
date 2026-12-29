@@ -116,6 +116,14 @@ describe("SqliteFinanceRepository workspace currency", () => {
     expect(defaulted.currency).toBe("INR");
   });
 
+  it("selects the newly created workspace as active", async () => {
+    const repository = await openRepository();
+
+    const created = await repository.createWorkspace("Travel", "USD");
+
+    expect(await repository.activeWorkspaceId()).toBe(created.id);
+  });
+
   it("rejects an unsupported currency code without creating a workspace", async () => {
     const repository = await openRepository();
     const before = (await repository.workspaces()).length;

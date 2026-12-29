@@ -1,6 +1,6 @@
 # 002 - Wire header picker to shared form
 
-**Status:** pending
+**Status:** done
 
 Plan: [../plan.md](../plan.md)
 

@@ -1,6 +1,6 @@
 # Workspace creation cancel and consistent journey
 
-**Status:** planned
+**Status:** completed
 
 ## Goal and user value
 Give users a Cancel action when creating a workspace, protect unsaved input, and make the "add workspace" journey identical wherever it is opened (header workspace picker and global workspace switcher sheet).

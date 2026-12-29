@@ -1,6 +1,6 @@
 # 003 - Wire switcher sheet to shared form
 
-**Status:** pending
+**Status:** done
 
 Plan: [../plan.md](../plan.md)
 

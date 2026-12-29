@@ -24,13 +24,27 @@ const navigationMocks = vi.hoisted(() => ({
   navigate: vi.fn(),
 }));
 
+// Shared with the real WorkspaceHeader rendered in the dirty-draft navigation case below.
+const headerMocks = vi.hoisted(() => ({
+  alert: vi.fn(),
+  screenNavigate: vi.fn(),
+  selectWorkspace: vi.fn(),
+  createWorkspace: vi.fn(),
+}));
+
 vi.mock("react-native", () => {
   return {
     ActivityIndicator: "ActivityIndicator",
+    Alert: { alert: headerMocks.alert },
+    Modal: "Modal",
     Platform: { OS: "ios" },
+    PixelRatio: { getFontScale: () => 1 },
     Pressable: "Pressable",
+    ScrollView: "ScrollView",
+    StyleSheet: { hairlineWidth: 1, create: (styles: unknown) => styles },
     Text: "Text",
     View: "View",
+    useWindowDimensions: () => ({ width: 390, height: 844 }),
   };
 });
 
@@ -52,17 +66,52 @@ vi.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 24, right: 0, bottom: 34, left: 0 }),
 }));
 
-vi.mock("@expense/ui", () => {
+vi.mock("@expense/ui", async () => {
+  const ReactModule = await import("react");
+  const Native = await import("react-native");
   return {
+    AppText: ({ children, ...props }: { children?: React.ReactNode }) =>
+      ReactModule.createElement(Native.View, props, children),
+    Button: ({
+      label,
+      accessibilityLabel,
+      onPress,
+    }: {
+      label: string;
+      accessibilityLabel?: string;
+      onPress: () => void;
+    }) =>
+      ReactModule.createElement(
+        Native.Pressable,
+        { accessibilityRole: "button", accessibilityLabel: accessibilityLabel ?? label, onPress },
+        ReactModule.createElement(Native.View, null, label),
+      ),
+    Card: ({ children }: { children?: React.ReactNode }) =>
+      ReactModule.createElement(Native.View, null, children),
+    Field: ({
+      label,
+      value,
+      onChangeText,
+    }: {
+      label: string;
+      value?: string;
+      onChangeText?: (text: string) => void;
+    }) => ReactModule.createElement("TextInput", { accessibilityLabel: label, value, onChangeText }),
+    Row: ({ children }: { children?: React.ReactNode }) =>
+      ReactModule.createElement(Native.View, null, children),
     ThemeProvider: ({ children }: { children?: React.ReactNode }) => children,
     ToastProvider: ({ children }: { children?: React.ReactNode }) => children,
     useTheme: () => ({
       theme: {
         dark: false,
+        spacing: { sm: 8, md: 12, lg: 20 },
+        radius: { pill: 999, md: 8 },
         colors: {
           primary: "#176B45",
+          onPrimary: "#FFFFFF",
           muted: "#667085",
           surface: "#FFFFFF",
+          surfaceStrong: "#EEEEEE",
           background: "#F5F5F5",
           text: "#17211B",
           border: "#D0D5DD",
@@ -138,6 +187,7 @@ vi.mock("@react-navigation/native", async () => {
   return {
     DarkTheme: { colors: {} },
     DefaultTheme: { colors: {} },
+    useNavigation: () => ({ navigate: headerMocks.screenNavigate }),
     createNavigationContainerRef: () => ({
       isReady: () => navigationMocks.isReady,
       navigate: (...args: unknown[]) => navigationMocks.navigate(...args),
@@ -212,8 +262,20 @@ vi.mock("./state/FinanceProvider", () => ({
     error: financeMocks.state.error,
     recovery: financeMocks.state.recovery,
     retry: financeMocks.retry,
+    workspace: { id: "personal", name: "Personal", currency: "INR" },
+    workspaces: [{ id: "personal", name: "Personal", currency: "INR" }],
+    selectWorkspace: headerMocks.selectWorkspace,
+    createWorkspace: headerMocks.createWorkspace,
   }),
 }));
+
+vi.mock("./components/CurrencyPicker", async () => {
+  const ReactModule = await import("react");
+  return {
+    CurrencyPicker: ({ value }: { value?: string }) =>
+      ReactModule.createElement("CurrencyPicker", { accessibilityLabel: "Workspace currency", value }),
+  };
+});
 
 function mockScreenModule(name: string) {
   return async () => {
@@ -272,6 +334,7 @@ import {
   handleExpenseReminderResponse,
   resetExpenseReminderNavigationForTests,
 } from "./App";
+import { WorkspaceHeader } from "./components/WorkspaceHeader";
 
 let renderer: TestRenderer.ReactTestRenderer | undefined;
 
@@ -286,6 +349,10 @@ afterEach(() => {
   financeMocks.retry.mockReset();
   navigationMocks.isReady = true;
   navigationMocks.navigate.mockReset();
+  headerMocks.alert.mockReset();
+  headerMocks.screenNavigate.mockReset();
+  headerMocks.selectWorkspace.mockReset();
+  headerMocks.createWorkspace.mockReset();
   resetExpenseReminderNavigationForTests();
 });
 
@@ -518,5 +585,64 @@ describe("expense reminder navigation", () => {
       }),
     ).toBe(false);
     expect(navigationMocks.navigate).not.toHaveBeenCalled();
+  });
+});
+
+// App.tsx does not mount the header directly (screens are stubbed above), so this case renders
+// the real WorkspaceHeader container with the navigation hook stubbed and asserts the shared
+// dirty-draft guard for the settings link.
+describe("dirty draft navigating to settings from the workspace header", () => {
+  function pressableLabelled(label: string): TestRenderer.ReactTestInstance {
+    const match = renderer!.root
+      .findAll((item) => item.props.accessibilityLabel === label)
+      .find((item) => String(item.type) === "Pressable");
+    if (!match) throw new Error(`No pressable labelled "${label}"`);
+    return match;
+  }
+
+  function alertButton(text: string): { onPress?: () => void } {
+    const call = headerMocks.alert.mock.calls.at(-1);
+    if (!call) throw new Error("Alert.alert was not called");
+    const button = (call[2] as { text: string; onPress?: () => void }[]).find(
+      (item) => item.text === text,
+    );
+    if (!button) throw new Error(`No alert button "${text}"`);
+    return button;
+  }
+
+  it("shows Keep editing / Discard for a dirty draft and navigates to settings only after Discard", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<WorkspaceHeader title="Overview" />);
+    });
+    await act(async () => {
+      renderer!.root
+        .findAll((item) => String(item.type) === "Pressable")[0]
+        ?.props.onPress();
+    });
+    await act(async () => {
+      pressableLabelled("Create workspace").props.onPress();
+    });
+    await act(async () => {
+      renderer!.root
+        .findAll((item) => item.props.accessibilityLabel === "Workspace name")
+        .find((item) => String(item.type) === "TextInput")
+        ?.props.onChangeText("Travel");
+    });
+
+    await act(async () => {
+      pressableLabelled("Open Workspace settings").props.onPress();
+    });
+
+    expect(headerMocks.alert).toHaveBeenCalledTimes(1);
+    expect(
+      (headerMocks.alert.mock.calls.at(-1)![2] as { text: string }[]).map((item) => item.text),
+    ).toEqual(["Keep editing", "Discard"]);
+    expect(headerMocks.screenNavigate).not.toHaveBeenCalled();
+
+    await act(async () => {
+      alertButton("Discard").onPress?.();
+    });
+
+    expect(headerMocks.screenNavigate).toHaveBeenCalledWith("WorkspaceSettings");
   });
 });

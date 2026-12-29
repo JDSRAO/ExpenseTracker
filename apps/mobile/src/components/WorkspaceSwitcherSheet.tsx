@@ -1,4 +1,4 @@
-import { AppText, Button, Field, Row, useTheme } from "@expense/ui";
+import { AppText, Button, Row, useTheme } from "@expense/ui";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -17,6 +17,10 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { RootStackParamList } from "../navigation/types";
 import { useFinance } from "../state/FinanceProvider";
+import {
+  CreateWorkspaceForm,
+  type CreateWorkspaceFormHandle,
+} from "./CreateWorkspaceForm";
 
 type NativeViewRef = React.ComponentRef<typeof View>;
 
@@ -45,10 +49,13 @@ export function WorkspaceSwitcherSheet({
     useFinance();
   const [adding, setAdding] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [reduceMotion, setReduceMotion] = useState(false);
   const panelHeadingRef = useRef<NativeViewRef>(null);
+  const createTileRef = useRef<NativeViewRef>(null);
+  const createFormRef = useRef<CreateWorkspaceFormHandle>(null);
+  // An action (navigation or workspace selection) waiting for the draft to be discarded.
+  const pendingActionRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -68,14 +75,58 @@ export function WorkspaceSwitcherSheet({
     }
   }, [visible]);
 
-  const addWorkspace = async (): Promise<void> => {
+  // Every close path resets the create form and its error so stale input never reappears.
+  const closeSheet = (): void => {
+    setAdding(false);
+    setError("");
+    onClose();
+  };
+
+  // The form calls onDone after a clean dismiss or after Discard. Close, then run any action
+  // waiting on that; otherwise return focus to the Create workspace tile.
+  const handleFormDone = (): void => {
+    const pending = pendingActionRef.current;
+    pendingActionRef.current = null;
+    closeSheet();
+    if (pending) {
+      pending();
+    } else {
+      focusNode(createTileRef.current);
+    }
+  };
+
+  // Android back, the backdrop and the Close control go through the form's dirty-draft guard.
+  const requestClose = (): void => {
+    if (createFormRef.current) {
+      createFormRef.current.requestDismiss();
+    } else {
+      closeSheet();
+    }
+  };
+
+  // Leaving the sheet (settings links, workspace selection) must not silently drop a dirty draft.
+  // Keep editing clears the pending action via onKeepEditing, so it cannot run on a later Discard.
+  // While saving, the form ignores dismissal, so the action is not queued at all.
+  const requestLeave = (action: () => void): void => {
+    if (saving) {
+      return;
+    }
+    if (createFormRef.current) {
+      pendingActionRef.current = action;
+      createFormRef.current.requestDismiss();
+    } else {
+      closeSheet();
+      action();
+    }
+  };
+
+  // The form swallows rejections, so failures are surfaced through `error`.
+  const addWorkspace = async (name: string, currency: string): Promise<void> => {
+    setError("");
     setSaving(true);
     try {
-      await createWorkspace(name);
-      setName("");
-      setAdding(false);
-      setError("");
-      onClose();
+      await createWorkspace(name, currency);
+      closeSheet();
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : "Could not create workspace.",
@@ -90,13 +141,13 @@ export function WorkspaceSwitcherSheet({
       animationType={reduceMotion ? "none" : "slide"}
       transparent
       visible={visible}
-      onRequestClose={onClose}
+      onRequestClose={requestClose}
     >
       <View style={{ flex: 1, justifyContent: "flex-end" }}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Dismiss workspace panel"
-          onPress={onClose}
+          onPress={requestClose}
           style={[
             StyleSheet.absoluteFill,
             { backgroundColor: "rgba(0,0,0,0.4)" },
@@ -126,10 +177,9 @@ export function WorkspaceSwitcherSheet({
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Open App settings"
-                onPress={() => {
-                  onClose();
-                  navigation.navigate("Settings");
-                }}
+                onPress={() =>
+                  requestLeave(() => navigation.navigate("Settings"))
+                }
                 style={{
                   minWidth: 44,
                   minHeight: 44,
@@ -143,7 +193,7 @@ export function WorkspaceSwitcherSheet({
                   color={theme.colors.text}
                 />
               </Pressable>
-              <Button label="Close" variant="secondary" onPress={onClose} />
+              <Button label="Close" variant="secondary" onPress={requestClose} />
             </Row>
           </Row>
           <ScrollView
@@ -172,6 +222,7 @@ export function WorkspaceSwitcherSheet({
               }}
             >
               <Pressable
+                ref={createTileRef}
                 accessibilityRole="button"
                 accessibilityLabel="Create workspace"
                 onPress={() => setAdding(true)}
@@ -192,10 +243,9 @@ export function WorkspaceSwitcherSheet({
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Open Workspace settings"
-                onPress={() => {
-                  onClose();
-                  navigation.navigate("WorkspaceSettings");
-                }}
+                onPress={() =>
+                  requestLeave(() => navigation.navigate("WorkspaceSettings"))
+                }
                 style={{
                   minHeight: 56,
                   flex: compactHeader ? undefined : 1,
@@ -241,10 +291,9 @@ export function WorkspaceSwitcherSheet({
                           index === 0 ? 0 : StyleSheet.hairlineWidth,
                         borderTopColor: theme.colors.border,
                       }}
-                      onPress={() => {
-                        void selectWorkspace(item.id);
-                        onClose();
-                      }}
+                      onPress={() =>
+                        requestLeave(() => void selectWorkspace(item.id))
+                      }
                     >
                       <Row>
                         <AppText>{item.name}</AppText>
@@ -258,20 +307,16 @@ export function WorkspaceSwitcherSheet({
               </View>
             ) : null}
             {adding ? (
-              <View style={{ gap: theme.spacing.sm }}>
-                <Field
-                  label="Workspace name"
-                  value={name}
-                  onChangeText={setName}
-                  editable={!saving}
-                  error={error}
-                />
-                <Button
-                  label="Save workspace"
-                  busy={saving}
-                  onPress={() => void addWorkspace()}
-                />
-              </View>
+              <CreateWorkspaceForm
+                ref={createFormRef}
+                onCreate={addWorkspace}
+                onDone={handleFormDone}
+                onKeepEditing={() => {
+                  pendingActionRef.current = null;
+                }}
+                error={error}
+                saving={saving}
+              />
             ) : null}
           </ScrollView>
         </View>

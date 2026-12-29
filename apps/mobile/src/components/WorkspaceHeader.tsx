@@ -1,14 +1,13 @@
-import { AppText, Button, Field, Row, useTheme } from "@expense/ui";
-import { defaultWorkspaceDisplayFormats } from "@expense/domain";
+import { AppText, Button, Row, useTheme } from "@expense/ui";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Modal, PixelRatio, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import type { RootStackParamList } from "../navigation/types";
 import { useFinance } from "../state/FinanceProvider";
-import { CurrencyPicker } from "./CurrencyPicker";
+import { CreateWorkspaceForm, type CreateWorkspaceFormHandle } from "./CreateWorkspaceForm";
 
 // Omit `title` on stack screens whose native header already shows the screen
 // title; the workspace switcher stays in the body either way.
@@ -28,22 +27,65 @@ export function WorkspaceHeader({
     useFinance();
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
-  const [name, setName] = useState("");
-  const [currency, setCurrency] = useState("INR");
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const createFormRef = useRef<CreateWorkspaceFormHandle>(null);
+  // An action (navigation or workspace selection) waiting for the draft to be discarded.
+  const pendingActionRef = useRef<(() => void) | null>(null);
 
-  const addWorkspace = async (): Promise<void> => {
+  // Every close path resets the create form and its error so stale input never reappears.
+  const closePicker = (): void => {
+    setAdding(false);
+    setError("");
+    setOpen(false);
+  };
+
+  // The form calls onDone after a clean dismiss or after Discard; run any action waiting on that.
+  const handleFormDone = (): void => {
+    const pending = pendingActionRef.current;
+    pendingActionRef.current = null;
+    closePicker();
+    pending?.();
+  };
+
+  // Android back and the Close control go through the form's dirty-draft guard.
+  const requestClose = (): void => {
+    if (createFormRef.current) {
+      createFormRef.current.requestDismiss();
+    } else {
+      closePicker();
+    }
+  };
+
+  // Leaving the picker (settings links, workspace selection) must not silently drop a dirty draft.
+  // Keep editing clears the pending action via onKeepEditing, so it cannot run on a later Discard.
+  // While saving, the form ignores dismissal, so the action is not queued at all.
+  const requestLeave = (action: () => void): void => {
+    if (saving) {
+      return;
+    }
+    if (createFormRef.current) {
+      pendingActionRef.current = action;
+      createFormRef.current.requestDismiss();
+    } else {
+      closePicker();
+      action();
+    }
+  };
+
+  // The form swallows rejections, so failures are surfaced through `error`.
+  const addWorkspace = async (name: string, currency: string): Promise<void> => {
+    setError("");
+    setSaving(true);
     try {
       await createWorkspace(name, currency);
-      setName("");
-      setCurrency("INR");
-      setAdding(false);
-      setError("");
-      setOpen(false);
+      closePicker();
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : "Could not create workspace.",
       );
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -69,7 +111,10 @@ export function WorkspaceHeader({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Switch workspace. Current workspace: ${workspace.name}`}
-          onPress={() => setOpen(true)}
+          onPress={() => {
+            pendingActionRef.current = null;
+            setOpen(true);
+          }}
           style={{
             minHeight: 44,
             justifyContent: "center",
@@ -121,7 +166,7 @@ export function WorkspaceHeader({
         animationType="slide"
         presentationStyle="pageSheet"
         visible={open}
-        onRequestClose={() => setOpen(false)}
+        onRequestClose={requestClose}
       >
         <SafeAreaView
           style={{
@@ -139,8 +184,7 @@ export function WorkspaceHeader({
                 accessibilityRole="button"
                 accessibilityLabel="Open App settings"
                 onPress={() => {
-                  setOpen(false);
-                  navigation.navigate("Settings");
+                  requestLeave(() => navigation.navigate("Settings"));
                 }}
                 style={{
                   minWidth: 44,
@@ -158,7 +202,7 @@ export function WorkspaceHeader({
               <Button
                 label="Close"
                 variant="secondary"
-                onPress={() => setOpen(false)}
+                onPress={requestClose}
               />
             </Row>
           </Row>
@@ -167,8 +211,7 @@ export function WorkspaceHeader({
             accessibilityLabel="Open Workspace settings"
             variant="secondary"
             onPress={() => {
-              setOpen(false);
-              navigation.navigate("WorkspaceSettings");
+              requestLeave(() => navigation.navigate("WorkspaceSettings"));
             }}
           />
           <ScrollView
@@ -207,8 +250,7 @@ export function WorkspaceHeader({
                         borderTopColor: theme.colors.border,
                       }}
                       onPress={() => {
-                        void selectWorkspace(item.id);
-                        setOpen(false);
+                        requestLeave(() => void selectWorkspace(item.id));
                       }}
                     >
                       <Row>
@@ -229,26 +271,16 @@ export function WorkspaceHeader({
                 onPress={() => setAdding(true)}
               />
             ) : (
-              <View>
-                <Field
-                  label="Workspace name"
-                  value={name}
-                  onChangeText={setName}
-                  error={error}
-                />
-                <AppText variant="caption" color={theme.colors.muted}>
-                  Reporting currency
-                </AppText>
-                <CurrencyPicker
-                  value={currency}
-                  numberFormat={defaultWorkspaceDisplayFormats(currency).numberFormat}
-                  onChange={setCurrency}
-                />
-                <Button
-                  label="Save workspace"
-                  onPress={() => void addWorkspace()}
-                />
-              </View>
+              <CreateWorkspaceForm
+                ref={createFormRef}
+                onCreate={addWorkspace}
+                onDone={handleFormDone}
+                onKeepEditing={() => {
+                  pendingActionRef.current = null;
+                }}
+                error={error}
+                saving={saving}
+              />
             )}
           </ScrollView>
         </SafeAreaView>

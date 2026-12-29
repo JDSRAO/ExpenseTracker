@@ -1,6 +1,6 @@
 # 001 - Extract shared create-workspace form
 
-**Status:** pending
+**Status:** done
 
 Plan: [../plan.md](../plan.md)
 
