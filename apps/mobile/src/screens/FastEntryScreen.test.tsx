@@ -31,12 +31,24 @@ const mocks = vi.hoisted(() => ({
   persistReceipt: vi.fn(),
   documentPicker: vi.fn(),
   keyboardDismiss: vi.fn(),
+  keyboardListeners: new Map<string, () => void>(),
+  setAccessibilityFocus: vi.fn(),
+  announceForAccessibility: vi.fn(),
+  // Accessibility labels of TextInputs that received focus() through their ref.
+  focusedInputs: [] as string[],
 }));
 
 vi.mock("react-native", () => ({
   Alert: { alert: mocks.alert },
+  AccessibilityInfo: {
+    setAccessibilityFocus: mocks.setAccessibilityFocus,
+    announceForAccessibility: mocks.announceForAccessibility,
+  },
   Keyboard: {
-    addListener: () => ({ remove: vi.fn() }),
+    addListener: (event: string, listener: () => void) => {
+      mocks.keyboardListeners.set(event, listener);
+      return { remove: vi.fn() };
+    },
     dismiss: mocks.keyboardDismiss,
   },
   Modal: "Modal",
@@ -46,6 +58,7 @@ vi.mock("react-native", () => ({
   Text: "Text",
   TextInput: "TextInput",
   View: "View",
+  findNodeHandle: (node: unknown) => node,
 }));
 
 vi.mock("react-native-safe-area-context", () => ({
@@ -338,6 +351,18 @@ function renderReminderEntry(): TestRenderer.ReactTestRenderer {
         goBack: mocks.goBack,
       } as never}
     />,
+    {
+      createNodeMock: (element) => ({
+        measureLayout: (_relative: unknown, onSuccess: (...args: number[]) => void) => onSuccess(0, 120, 0, 0),
+        scrollTo: vi.fn(),
+        focus: () => {
+          if (element.type === "TextInput") {
+            const props = element.props as { accessibilityLabel?: unknown };
+            mocks.focusedInputs.push(String(props.accessibilityLabel));
+          }
+        },
+      }),
+    },
   );
 }
 
@@ -361,6 +386,12 @@ function selectTransactionType(
   if (!field) throw new Error("Could not find transaction type dropdown");
   act(() => field.props.onPress?.());
   pressByLabel(root, `Select ${typeName}`);
+}
+
+function clearDropdownSelection(root: TestRenderer.ReactTestRenderer, label: string): void {
+  const dropdown = root.root.findAll((node) => node.props.label === label)[0];
+  if (!dropdown) throw new Error(`Could not find dropdown "${label}"`);
+  act(() => dropdown.props.onSelect?.(""));
 }
 
 function setField(root: TestRenderer.ReactTestRenderer, label: string, value: string): void {
@@ -388,6 +419,11 @@ beforeEach(() => {
   mocks.replace.mockReset();
   mocks.goBack.mockReset();
   mocks.alert.mockReset();
+  mocks.keyboardDismiss.mockClear();
+  mocks.keyboardListeners.clear();
+  mocks.setAccessibilityFocus.mockClear();
+  mocks.announceForAccessibility.mockClear();
+  mocks.focusedInputs.length = 0;
   mocks.documentPicker.mockReset();
   mocks.keyboardDismiss.mockReset();
   mocks.documentPicker.mockResolvedValue({
@@ -789,6 +825,79 @@ describe("FastEntry staged state", () => {
         (node) => node.props.accessibilityLabel === "Amount (INR)",
       ).props.error,
     ).toContain("no more than 2 decimal places");
+  });
+
+  it("does not dismiss the keyboard again when the amount is focused after a failed Proceed", async () => {
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = renderReminderEntry();
+    });
+
+    clearDropdownSelection(renderer, "Account");
+    pressByLabel(renderer, "Continue to review");
+    expect(mocks.keyboardDismiss).toHaveBeenCalledTimes(1);
+
+    // Submit closed the keyboard, then the user taps the amount field and it shows again.
+    act(() => mocks.keyboardListeners.get("keyboardDidHide")?.());
+    mocks.keyboardDismiss.mockClear();
+    act(() => mocks.keyboardListeners.get("keyboardDidShow")?.());
+
+    expect(mocks.keyboardDismiss).not.toHaveBeenCalled();
+  });
+
+  it("clears only the edited field's error when a valid amount is typed", async () => {
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = renderReminderEntry();
+    });
+
+    clearDropdownSelection(renderer, "Account");
+    pressByLabel(renderer, "Continue to review");
+    const amountError = (): unknown =>
+      renderer.root.find((node) => node.props.accessibilityLabel === "Amount (INR)").props.error;
+    const accountError = (): boolean =>
+      textContent(renderer).includes("Choose an available account.");
+
+    expect(amountError()).toBeDefined();
+    expect(accountError()).toBe(true);
+
+    setField(renderer, "Amount (INR)", "12.34");
+
+    expect(amountError()).toBeUndefined();
+    expect(accountError()).toBe(true);
+  });
+
+  it("focuses the amount TextInput and announces the first invalid field after a failed Proceed", async () => {
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = renderReminderEntry();
+    });
+
+    clearDropdownSelection(renderer, "Account");
+    pressByLabel(renderer, "Continue to review");
+    const amountMessage = renderer.root.find(
+      (node) => node.props.accessibilityLabel === "Amount (INR)",
+    ).props.error;
+
+    expect(amountMessage).toBeDefined();
+    expect(mocks.focusedInputs).toEqual(["Amount (INR)"]);
+    expect(mocks.setAccessibilityFocus).not.toHaveBeenCalled();
+    expect(mocks.announceForAccessibility).toHaveBeenCalledWith(amountMessage);
+  });
+
+  it("falls back to accessibility focus when the first invalid field is not a text input", async () => {
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = renderReminderEntry();
+    });
+
+    setField(renderer, "Amount (INR)", "12.34");
+    clearDropdownSelection(renderer, "Account");
+    pressByLabel(renderer, "Continue to review");
+
+    expect(mocks.focusedInputs).toEqual([]);
+    expect(mocks.setAccessibilityFocus).toHaveBeenCalledTimes(1);
+    expect(mocks.announceForAccessibility).toHaveBeenCalledTimes(1);
   });
 
   it("preserves keyboard-safe scrolling and dismisses the keyboard before validation navigation", async () => {

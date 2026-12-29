@@ -138,6 +138,21 @@ export function transactionFilterCount(
   );
 }
 
+// Counts filter groups (Type, Category, Account, Direction, Date), not individual
+// selected values. Used for the Filters badge and label so they match the groups
+// shown in the applied-filter summary.
+export function transactionFilterGroupCount(
+  selection: TransactionFilterSelection,
+): number {
+  return (
+    Number(selection.types.length > 0) +
+    Number(selection.categoryIds.length > 0) +
+    Number(selection.accountId !== undefined) +
+    Number(selection.direction !== "all") +
+    Number(selection.date.preset !== "all")
+  );
+}
+
 export function isValidFinancialDate(value: string): boolean {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) return false;

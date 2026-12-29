@@ -1,6 +1,6 @@
 # 005 - Add transactions screen tests
 
-**Status:** pending
+**Status:** done
 
 ## Goal
 

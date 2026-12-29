@@ -15,6 +15,7 @@ import * as Crypto from "expo-crypto";
 import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
 import {
+  AccessibilityInfo,
   Alert,
   Keyboard,
   Modal,
@@ -23,6 +24,7 @@ import {
   ScrollView,
   Text,
   View,
+  findNodeHandle,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { isReceiptAttachmentSizeAllowed, isSupportedReceiptAttachmentMimeType } from "@expense/import-export";
@@ -113,7 +115,23 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
   const fieldAnchors = useRef<
     Partial<Record<EntryField, React.ElementRef<typeof View>>>
   >({});
-  const [keyboardVisible, setKeyboardVisible] = useState(false);
+  // Bumped on each failed submit; the effect below focuses the first invalid field.
+  const [focusRequest, setFocusRequest] = useState<{
+    id: number;
+    field: EntryField;
+    message: string;
+    // First allocation row, used when the allocations error is the first invalid field.
+    allocationKey?: string | undefined;
+  } | null>(null);
+  const focusRequestIdRef = useRef(0);
+  // Refs for TextInput-backed fields that can be the first invalid field.
+  type FieldInput = React.ElementRef<typeof Field>;
+  const amountInputRef = useRef<FieldInput>(null);
+  const merchantInputRef = useRef<FieldInput>(null);
+  const transferRateInputRef = useRef<FieldInput>(null);
+  const destinationAmountInputRef = useRef<FieldInput>(null);
+  const feeAmountInputRef = useRef<FieldInput>(null);
+  const allocationAmountInputRefs = useRef<Record<string, FieldInput | null>>({});
   const [transfer, setTransfer] = useState<{
     sourceAccountId: string;
     destinationAccountId: string;
@@ -183,42 +201,89 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
     [entryStage],
   );
 
-  useEffect(() => {
-    const showSubscription = Keyboard.addListener("keyboardDidShow", () =>
-      setKeyboardVisible(true),
-    );
-    const hideSubscription = Keyboard.addListener("keyboardDidHide", () =>
-      setKeyboardVisible(false),
-    );
-    return () => {
-      showSubscription.remove();
-      hideSubscription.remove();
-    };
-  }, []);
-
   const firstInvalidField = firstInvalidEntryField(fieldErrors);
   useEffect(() => {
-    if (!firstInvalidField) return;
     if (firstInvalidField === "merchant" || firstInvalidField === "allocations") {
       setMoreDetailsOpen(true);
     }
-    if (keyboardVisible) {
-      Keyboard.dismiss();
-      return;
-    }
-    const anchor = fieldAnchors.current[firstInvalidField];
-    const scrollView = scrollRef.current;
-    if (!anchor || !scrollView) return;
+  }, [firstInvalidField]);
 
+  // Runs only after a failed submit. It must not run on per-field error clearing,
+  // so typing never moves focus or scroll.
+  useEffect(() => {
+    if (!focusRequest) return;
     const frame = requestAnimationFrame(() => {
-      anchor.measureLayout(
-        scrollView,
-        (_x, y) => scrollView.scrollTo({ y: Math.max(0, y - 16), animated: true }),
-        () => undefined,
-      );
+      // Merchant and allocations may mount only after More details opens.
+      const anchor = fieldAnchors.current[focusRequest.field];
+      const scrollView = scrollRef.current;
+      if (anchor && scrollView) {
+        anchor.measureLayout(
+          scrollView,
+          (_x, y) => scrollView.scrollTo({ y: Math.max(0, y - 16), animated: true }),
+          () => undefined,
+        );
+      }
+      // Text inputs get real keyboard focus; other controls get accessibility focus.
+      let input: FieldInput | null = null;
+      switch (focusRequest.field) {
+        case "amount":
+          input = amountInputRef.current;
+          break;
+        case "merchant":
+          input = merchantInputRef.current;
+          break;
+        case "transferRate":
+          input = transferRateInputRef.current;
+          break;
+        case "destinationAmount":
+          input = destinationAmountInputRef.current;
+          break;
+        case "feeAmount":
+          input = feeAmountInputRef.current;
+          break;
+        case "allocations":
+          input = focusRequest.allocationKey
+            ? (allocationAmountInputRefs.current[focusRequest.allocationKey] ?? null)
+            : null;
+          break;
+        default:
+          input = null;
+      }
+      if (input) {
+        input.focus();
+      } else {
+        const handle = anchor ? findNodeHandle(anchor) : null;
+        if (handle != null) AccessibilityInfo.setAccessibilityFocus(handle);
+      }
+      AccessibilityInfo.announceForAccessibility(focusRequest.message);
     });
     return () => cancelAnimationFrame(frame);
-  }, [fieldErrors, firstInvalidField, keyboardVisible]);
+  }, [focusRequest]);
+
+  const showFieldErrors = (errors: EntryFieldErrors): void => {
+    setFieldErrors(errors);
+    const field = firstInvalidEntryField(errors);
+    const message = field ? errors[field] : undefined;
+    if (!field || !message) return;
+    focusRequestIdRef.current += 1;
+    setFocusRequest({
+      id: focusRequestIdRef.current,
+      field,
+      message,
+      allocationKey: allocations[0]?.key,
+    });
+  };
+
+
+  // Clears one field's error when that field is edited; other errors stay until the next submit.
+  const clearFieldError = useCallback((field: EntryField): void => {
+    setFieldErrors((current) => {
+      if (current[field] === undefined) return current;
+      const next = { ...current };
+      delete next[field];
+      return next;
+    });
+  }, []);
 
   const loadOptions = useCallback(async () => {
     const reminderEntry = route.params?.initialType === "expense";
@@ -656,7 +721,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
       feeExpenseCategoryId: transfer.feeExpenseCategoryId,
       expenseCategories,
     });
-    setFieldErrors(validation.errors);
+    showFieldErrors(validation.errors);
     const firstInvalid = firstInvalidEntryField(validation.errors);
     if (firstInvalid) {
       if (firstInvalid === "merchant" || firstInvalid === "allocations") {
@@ -700,7 +765,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
       feeExpenseCategoryId: transfer.feeExpenseCategoryId,
       expenseCategories,
     });
-    setFieldErrors(detailsValidation.errors);
+    showFieldErrors(detailsValidation.errors);
     const firstInvalid = firstInvalidEntryField(detailsValidation.errors);
     if (firstInvalid) {
       if (firstInvalid === "merchant" || firstInvalid === "allocations") {
@@ -731,7 +796,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
         },
         direction === "repayment" ? selectedCard?.outstandingMinor : undefined,
       );
-      setFieldErrors(validation.errors);
+      showFieldErrors(validation.errors);
       if (firstInvalidEntryField(validation.errors)) {
         Keyboard.dismiss();
         return;
@@ -776,7 +841,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
         .catch((cause: unknown) => {
           const failure = classifyEntryRepositoryError(cause);
           if (failure.kind === "field") {
-            setFieldErrors(failure.errors);
+            showFieldErrors(failure.errors);
             setGeneralError("");
             Keyboard.dismiss();
           } else {
@@ -805,7 +870,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
         accounts,
         expenseCategories,
       });
-      setFieldErrors(validation.errors);
+      showFieldErrors(validation.errors);
       if (firstInvalidEntryField(validation.errors)) {
         Keyboard.dismiss();
         return;
@@ -852,7 +917,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
       } catch (cause) {
         const failure = classifyEntryRepositoryError(cause);
         if (failure.kind === "field") {
-          setFieldErrors(failure.errors);
+          showFieldErrors(failure.errors);
           setGeneralError("");
           Keyboard.dismiss();
         } else {
@@ -882,7 +947,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
       splitCategoryType: type,
       allocations,
     });
-    setFieldErrors(validation.errors);
+    showFieldErrors(validation.errors);
     if (firstInvalidEntryField(validation.errors)) {
       Keyboard.dismiss();
       return;
@@ -917,7 +982,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
     } catch (cause) {
       const failure = classifyEntryRepositoryError(cause);
       if (failure.kind === "field") {
-        setFieldErrors(failure.errors);
+        showFieldErrors(failure.errors);
         setGeneralError("");
         Keyboard.dismiss();
       } else {
@@ -1011,6 +1076,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
     }
     setShowDatePicker(false);
     setDate(dateAfterPickerChange(date, eventType, selectedDate));
+    clearFieldError("date");
   };
 
   const setFieldAnchor = (
@@ -1155,9 +1221,13 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
               collapsable={false}
             >
               <Field
+                ref={amountInputRef}
                 label={`Amount (${workspace.currency})`}
                 value={amount}
-                onChangeText={setAmount}
+                onChangeText={(value) => {
+                  setAmount(value);
+                  clearFieldError("amount");
+                }}
                 keyboardType="decimal-pad"
                 placeholder="0.00"
                 autoFocus
@@ -1175,9 +1245,13 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
               collapsable={false}
             >
               <Field
+                ref={merchantInputRef}
                 label="Description or merchant"
                 value={merchant}
-                onChangeText={setMerchant}
+                onChangeText={(value) => {
+                  setMerchant(value);
+                  clearFieldError("merchant");
+                }}
                 autoCapitalize="sentences"
                 {...(fieldErrors.merchant
                   ? {
@@ -1238,6 +1312,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                   onPress={() => {
                     setDate(formatLocalFinancialDate(datePickerDraft));
                     setShowDatePicker(false);
+                    clearFieldError("date");
                   }}
                 />
               </Row>
@@ -1274,7 +1349,10 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                   label="Category"
                   options={sortedCategories}
                   selectedId={categoryId}
-                  onSelect={setCategoryId}
+                  onSelect={(id) => {
+                    setCategoryId(id);
+                    clearFieldError("category");
+                  }}
                   disabled={loadingOptions}
                   emptyMessage={
                     loadingOptions
@@ -1297,7 +1375,10 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                 label="Account"
                 options={sortedAccounts}
                 selectedId={accountId}
-                onSelect={setAccountId}
+                onSelect={(id) => {
+                  setAccountId(id);
+                  clearFieldError("account");
+                }}
                 disabled={loadingOptions}
                 emptyMessage={
                   loadingOptions ? "Loading accounts…" : "No accounts available."
@@ -1313,7 +1394,10 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                 label="Payment mode"
                 options={sortedPaymentModes}
                 selectedId={paymentModeId}
-                onSelect={setPaymentModeId}
+                onSelect={(id) => {
+                  setPaymentModeId(id);
+                  clearFieldError("paymentMode");
+                }}
                 disabled={loadingOptions}
                 emptyMessage={
                   loadingOptions
@@ -1404,17 +1488,21 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                     emptyMessage={`No ${type} categories available.`}
                   />
                   <Field
+                    ref={(node) => {
+                      allocationAmountInputRefs.current[allocation.key] = node;
+                    }}
                     label={`Allocation ${index + 1} amount (${workspace.currency})`}
                     value={allocation.amount}
-                    onChangeText={(value) =>
+                    onChangeText={(value) => {
                       setAllocations((current) =>
                         current.map((row) =>
                           row.key === allocation.key
                             ? { ...row, amount: value }
                             : row,
                         ),
-                      )
-                    }
+                      );
+                      clearFieldError("allocations");
+                    }}
                     keyboardType="decimal-pad"
                     placeholder="0.00"
                     accessibilityHint="Enter an exact amount in the transaction currency."
@@ -1522,7 +1610,10 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                 label="Credit card liability"
                 options={sortedCardAccounts}
                 selectedId={cardAccountId}
-                onSelect={setCardAccountId}
+                onSelect={(id) => {
+                  setCardAccountId(id);
+                  clearFieldError("cardAccount");
+                }}
                 disabled={loadingOptions}
                 emptyMessage={
                   loadingOptions
@@ -1557,7 +1648,10 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                     label="Payment account"
                     options={sortedAssetAccounts}
                     selectedId={accountId}
-                    onSelect={setAccountId}
+                    onSelect={(id) => {
+                      setAccountId(id);
+                      clearFieldError("fundingAccount");
+                    }}
                     disabled={loadingOptions}
                     emptyMessage={
                       loadingOptions
@@ -1578,7 +1672,10 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                     label="Expense category"
                     options={sortedCategories}
                     selectedId={categoryId}
-                    onSelect={setCategoryId}
+                    onSelect={(id) => {
+                      setCategoryId(id);
+                      clearFieldError("category");
+                    }}
                     disabled={loadingOptions}
                     emptyMessage={
                       loadingOptions
@@ -1606,9 +1703,10 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                 label="Source account"
                 options={sortedTransferAccounts}
                 selectedId={transfer.sourceAccountId}
-                onSelect={(id) =>
-                  setTransfer((t) => ({ ...t, sourceAccountId: id }))
-                }
+                onSelect={(id) => {
+                  setTransfer((t) => ({ ...t, sourceAccountId: id }));
+                  clearFieldError("transferSource");
+                }}
                 disabled={loadingOptions}
                 emptyMessage={
                   loadingOptions
@@ -1627,9 +1725,10 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                 label="Destination account"
                 options={sortedTransferAccounts}
                 selectedId={transfer.destinationAccountId}
-                onSelect={(id) =>
-                  setTransfer((t) => ({ ...t, destinationAccountId: id }))
-                }
+                onSelect={(id) => {
+                  setTransfer((t) => ({ ...t, destinationAccountId: id }));
+                  clearFieldError("transferDestination");
+                }}
                 disabled={loadingOptions}
                 emptyMessage={
                   loadingOptions
@@ -1652,11 +1751,13 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                 collapsable={false}
               >
               <Field
+                ref={transferRateInputRef}
                 label={`Exchange rate (${transferSource?.currency} to ${transferDestination?.currency})`}
                 value={transfer.transferRate}
-                onChangeText={(v) =>
-                  setTransfer((t) => ({ ...t, transferRate: v }))
-                }
+                onChangeText={(v) => {
+                  setTransfer((t) => ({ ...t, transferRate: v }));
+                  clearFieldError("transferRate");
+                }}
                 keyboardType="decimal-pad"
                 placeholder="e.g. 83 or 83/1"
                 {...(fieldErrors.transferRate
@@ -1672,14 +1773,16 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                 collapsable={false}
               >
                 <Field
+                  ref={destinationAmountInputRef}
                   label={`Destination amount (${transferDestination?.currency})`}
                   value={transfer.destinationAmount}
-                  onChangeText={(value) =>
+                  onChangeText={(value) => {
                     setTransfer((current) => ({
                       ...current,
                       destinationAmount: value,
-                    }))
-                  }
+                    }));
+                    clearFieldError("destinationAmount");
+                  }}
                   keyboardType="decimal-pad"
                   placeholder="0.00"
                   accessibilityHint="Enter exact destination minor units; do not include currency symbols."
@@ -1699,14 +1802,16 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                 collapsable={false}
               >
               <Field
+                ref={feeAmountInputRef}
                 label={`Transfer fee (optional, ${transferSource?.currency ?? "source currency"})`}
                 value={transfer.feeAmount}
-                onChangeText={(value) =>
+                onChangeText={(value) => {
                   setTransfer((current) => ({
                     ...current,
                     feeAmount: value,
-                  }))
-                }
+                  }));
+                  clearFieldError("feeAmount");
+                }}
                 keyboardType="decimal-pad"
                 placeholder="0.00"
                 {...(fieldErrors.feeAmount
@@ -1728,12 +1833,13 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                     label="Fee expense category"
                     options={sortedFeeCategories}
                     selectedId={transfer.feeExpenseCategoryId}
-                    onSelect={(id) =>
+                    onSelect={(id) => {
                       setTransfer((current) => ({
                         ...current,
                         feeExpenseCategoryId: id,
-                      }))
-                    }
+                      }));
+                      clearFieldError("feeCategory");
+                    }}
                     disabled={loadingOptions}
                     emptyMessage={
                       loadingOptions

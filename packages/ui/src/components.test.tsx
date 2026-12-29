@@ -1,7 +1,8 @@
-import type { ReactElement, ReactNode } from "react";
+import { createRef, type ReactElement, type ReactNode } from "react";
 import TestRenderer, { act } from "react-test-renderer";
 import { describe, expect, it, vi } from "vitest";
-import { Button, DropdownField, LedgerRow } from "./components";
+import type { TextInput } from "react-native";
+import { Button, DropdownField, Field, LedgerRow } from "./components";
 import { ThemeProvider, useTheme, type Theme, type ThemeMode } from "./theme";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -217,6 +218,52 @@ describe("Button theme roles", () => {
       colors.highlight,
     );
     expect(styleOf(labelText(renderer.root, "Upgrade")).color).toBe(colors.onHighlight);
+  });
+});
+
+describe("Field trailing slot and ref", () => {
+  it("renders a trailing node in the same row as the TextInput", () => {
+    const { renderer } = renderInTheme(
+      "light",
+      <Field
+        label="Amount"
+        value="12.50"
+        onChangeText={() => undefined}
+        trailing={<Button label="Clear" variant="secondary" onPress={() => undefined} />}
+      />,
+    );
+    const input = renderer.root.findAll(
+      (node) => isHost(node, "TextInput") && node.props.accessibilityLabel === "Amount",
+    )[0]!;
+    expect(input.props.value).toBe("12.50");
+    const rows = renderer.root.findAll(
+      (node) => isHost(node, "View") && styleOf(node).flexDirection === "row",
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.findAll((node) => isHost(node, "TextInput"))).toHaveLength(1);
+    expect(hostPressable(rows[0]!, "Clear")).toBeDefined();
+  });
+
+  it("forwards a ref to the TextInput so callers can focus it", () => {
+    const focus = vi.fn();
+    const ref = createRef<TextInput>();
+    let renderer!: TestRenderer.ReactTestRenderer;
+    act(() => {
+      renderer = TestRenderer.create(
+        <ThemeProvider initialMode="light">
+          <Field label="Amount" value="" onChangeText={() => undefined} ref={ref} />
+        </ThemeProvider>,
+        {
+          createNodeMock: (element) =>
+            element.type === "TextInput" ? { focus } : null,
+        },
+      );
+    });
+
+    expect(ref.current).not.toBeNull();
+    ref.current?.focus();
+    expect(focus).toHaveBeenCalledTimes(1);
+    expect(renderer.root.findAll((node) => isHost(node, "TextInput"))).toHaveLength(1);
   });
 });
 

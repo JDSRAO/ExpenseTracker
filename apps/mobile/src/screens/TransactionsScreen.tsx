@@ -13,7 +13,7 @@ import DateTimePicker from "@react-native-community/datetimepicker";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Modal,
@@ -39,12 +39,10 @@ import {
   emptyTransactionFilters,
   groupTransactionsByPeriod,
   pickerDateFromFinancialDate,
-  removeTransactionFilter,
-  transactionFilterCount,
+  transactionFilterGroupCount,
   transactionQueryFromFilters,
   toggleFilterValue,
   type DateFilter,
-  type TransactionFilterKey,
   type TransactionFilterSelection,
 } from "./transactionFilters";
 
@@ -59,6 +57,15 @@ const transactionTypes: readonly { id: TransactionType; name: string }[] = [
 
 type DatePickerTarget = "startDate" | "endDate";
 
+// 44x44 pt minimum hit area for icon controls inside the search field.
+const trailingIconButtonStyle = {
+  minWidth: 44,
+  minHeight: 44,
+  alignItems: "center",
+  justifyContent: "center",
+  borderRadius: 22,
+} as const;
+
 export function TransactionsScreen(): React.JSX.Element {
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -67,6 +74,7 @@ export function TransactionsScreen(): React.JSX.Element {
   const insets = useSafeAreaInsets();
   const tabBarHeight = useBottomTabBarHeight();
   const [search, setSearch] = useState("");
+  const searchInputRef = useRef<React.ComponentRef<typeof Field>>(null);
   const [sort, setSort] = useState<"newest" | "oldest" | "merchant">("newest");
   const [applied, setApplied] = useState(emptyTransactionFilters);
   const [draft, setDraft] = useState(emptyTransactionFilters);
@@ -113,7 +121,7 @@ export function TransactionsScreen(): React.JSX.Element {
   // Leaf-only category options arrive grouped by the data layer; keep that order
   // so child leaves stay under their parent heading instead of being re-sorted.
   const sortedCategories = filterOptions?.categories ?? [];
-  const activeFilterCount = transactionFilterCount(applied);
+  const activeFilterCount = transactionFilterGroupCount(applied);
   const customRangeError = dateRangeError(draft.date);
   useEffect(() => {
     setApplied(emptyTransactionFilters());
@@ -139,11 +147,10 @@ export function TransactionsScreen(): React.JSX.Element {
     setApplied(emptyTransactionFilters());
   };
 
-  const removeApplied = (
-    key: TransactionFilterKey,
-    value?: string,
-  ): void => {
-    setApplied((current) => removeTransactionFilter(current, key, value));
+  // Clearing the search keeps focus in the input so the user can type a new query.
+  const clearSearch = (): void => {
+    setSearch("");
+    searchInputRef.current?.focus();
   };
 
   const selectDatePreset = (
@@ -210,37 +217,90 @@ export function TransactionsScreen(): React.JSX.Element {
       <WorkspaceHeader title="Transactions" />
       <View style={{ marginBottom: theme.spacing.sm }}>
         <Field
+          ref={searchInputRef}
           label="Search descriptions, categories, or accounts"
           value={search}
           onChangeText={setSearch}
           placeholder="Search transactions"
           returnKeyType="search"
+          trailing={
+            <View style={{ flexDirection: "row", alignItems: "center" }}>
+              {search.length > 0 ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear search"
+                  onPress={clearSearch}
+                  style={trailingIconButtonStyle}
+                >
+                  <MaterialCommunityIcons
+                    name="close-circle"
+                    size={20}
+                    color={theme.colors.muted}
+                  />
+                </Pressable>
+              ) : null}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={
+                  activeFilterCount > 0
+                    ? `Filters, ${activeFilterCount} active`
+                    : "Filters"
+                }
+                onPress={openFilters}
+                style={[
+                  trailingIconButtonStyle,
+                  activeFilterCount > 0
+                    ? { backgroundColor: theme.colors.surfaceStrong }
+                    : null,
+                ]}
+              >
+                <MaterialCommunityIcons
+                  name={activeFilterCount > 0 ? "filter" : "filter-outline"}
+                  size={22}
+                  color={
+                    activeFilterCount > 0
+                      ? theme.colors.primary
+                      : theme.colors.muted
+                  }
+                />
+                {activeFilterCount > 0 ? (
+                  <View
+                    accessible={false}
+                    style={{
+                      position: "absolute",
+                      top: 4,
+                      right: 4,
+                      minWidth: 18,
+                      height: 18,
+                      borderRadius: 9,
+                      paddingHorizontal: 4,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      backgroundColor: theme.colors.primary,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        color: theme.colors.onPrimary,
+                        fontSize: 11,
+                        fontWeight: "700",
+                      }}
+                    >
+                      {activeFilterCount}
+                    </Text>
+                  </View>
+                ) : null}
+              </Pressable>
+            </View>
+          }
         />
       </View>
-      <Row style={{ justifyContent: "flex-start", marginBottom: theme.spacing.sm }}>
-        <Button
-          label={
-            activeFilterCount > 0
-              ? `Filters (${activeFilterCount})`
-              : "Filters"
-          }
-          variant="secondary"
-          onPress={openFilters}
-          accessibilityLabel={`Filters${activeFilterCount > 0 ? `, ${activeFilterCount} active` : ""}`}
-        />
-        {activeFilterCount > 0 ? (
-          <Button
-            label="Clear all"
-            variant="secondary"
-            onPress={clearAppliedFilters}
-          />
-        ) : null}
-      </Row>
-      <AppliedFilterChips
+      <AppliedFilterSummary
         selection={applied}
         accounts={filterOptions?.accounts ?? []}
         categories={filterOptions?.categories ?? []}
-        onRemove={removeApplied}
+        onOpen={openFilters}
+        onClear={clearAppliedFilters}
       />
       <View
         accessibilityLabel="Sort transactions"
@@ -752,105 +812,114 @@ function DateChoice({
   );
 }
 
-function AppliedFilterChips({
-  selection,
-  accounts,
-  categories,
-  onRemove,
-}: {
-  selection: TransactionFilterSelection;
-  accounts: readonly EntryOption[];
-  categories: readonly EntryOption[];
-  onRemove: (key: TransactionFilterKey, value?: string) => void;
-}): React.JSX.Element | null {
-  const chips: { key: TransactionFilterKey; value?: string; label: string }[] =
-    [];
-  for (const type of selection.types) {
-    chips.push({
-      key: "type",
-      value: type,
-      label: transactionTypes.find((item) => item.id === type)?.name ?? type,
+type AppliedFilterSegment = { label: string; values: string[] };
+
+function appliedFilterSegments(
+  selection: TransactionFilterSelection,
+  accounts: readonly EntryOption[],
+  categories: readonly EntryOption[],
+): AppliedFilterSegment[] {
+  const segments: AppliedFilterSegment[] = [];
+  if (selection.types.length > 0) {
+    segments.push({
+      label: "Type",
+      values: selection.types.map(
+        (type) => transactionTypes.find((item) => item.id === type)?.name ?? type,
+      ),
     });
   }
-  for (const id of selection.categoryIds) {
-    chips.push({
-      key: "category",
-      value: id,
-      label: categories.find((item) => item.id === id)?.path ?? categories.find((item) => item.id === id)?.name ?? id,
+  if (selection.categoryIds.length > 0) {
+    segments.push({
+      label: "Category",
+      values: selection.categoryIds.map((id) => {
+        const category = categories.find((item) => item.id === id);
+        return category?.path ?? category?.name ?? id;
+      }),
     });
   }
   if (selection.accountId) {
-    chips.push({
-      key: "account",
-      label: accounts.find((item) => item.id === selection.accountId)?.name ?? selection.accountId,
+    segments.push({
+      label: "Account",
+      values: [
+        accounts.find((item) => item.id === selection.accountId)?.name ??
+          selection.accountId,
+      ],
     });
   }
   if (selection.direction !== "all") {
-    chips.push({
-      key: "direction",
-      label: selection.direction === "in" ? "Money in" : "Money out",
+    segments.push({
+      label: "Direction",
+      values: [selection.direction === "in" ? "Money in" : "Money out"],
     });
   }
   if (selection.date.preset !== "all") {
     const date = selection.date;
-    chips.push({
-      key: "date",
-      label:
+    segments.push({
+      label: "Date",
+      values: [
         date.preset === "custom"
           ? `${date.startDate} – ${date.endDate}`
           : date.preset === "this-month"
             ? "This month"
             : "Last month",
+      ],
     });
   }
-  if (chips.length === 0) return null;
-
-  return (
-    <View
-      accessibilityLabel="Applied filters"
-      style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 8 }}
-    >
-      {chips.map((chip, index) => (
-        <AppliedFilterChip
-          key={`${chip.key}-${chip.value ?? "single"}-${index}`}
-          label={chip.label}
-          onPress={() => onRemove(chip.key, chip.value)}
-        />
-      ))}
-    </View>
-  );
+  return segments;
 }
 
-function AppliedFilterChip({
-  label,
-  onPress,
+function AppliedFilterSummary({
+  selection,
+  accounts,
+  categories,
+  onOpen,
+  onClear,
 }: {
-  label: string;
-  onPress: () => void;
-}): React.JSX.Element {
+  selection: TransactionFilterSelection;
+  accounts: readonly EntryOption[];
+  categories: readonly EntryOption[];
+  onOpen: () => void;
+  onClear: () => void;
+}): React.JSX.Element | null {
   const { theme } = useTheme();
+  const segments = appliedFilterSegments(selection, accounts, categories);
+  if (segments.length === 0) return null;
+
+  const visibleText = segments
+    .map(({ label, values }) => {
+      const extra = values.length > 1 ? ` +${values.length - 1}` : "";
+      return `${label}: ${values[0]}${extra}`;
+    })
+    .join(" · ");
+  const fullText = segments
+    .map(({ label, values }) => `${label}: ${values.join(", ")}`)
+    .join(" · ");
+
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`Remove ${label} filter`}
-      accessibilityHint="Removes this filter and updates the results"
-      onPress={onPress}
+    <Row
       style={{
-        minHeight: 48,
-        flexDirection: "row",
         alignItems: "center",
-        gap: 6,
-        borderWidth: 1,
-        borderColor: theme.colors.border,
-        borderRadius: theme.radius.pill,
-        backgroundColor: theme.colors.surfaceStrong,
-        paddingHorizontal: theme.spacing.md,
+        gap: theme.spacing.sm,
+        marginBottom: theme.spacing.sm,
       }}
     >
-      <AppText variant="caption">{label}</AppText>
-      <AppText variant="caption" color={theme.colors.muted}>
-        ×
-      </AppText>
-    </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Applied filters: ${fullText}`}
+        accessibilityHint="Opens filters to change or remove them"
+        onPress={onOpen}
+        style={{ flex: 1, minWidth: 0, minHeight: 48, justifyContent: "center" }}
+      >
+        <Text
+          numberOfLines={1}
+          ellipsizeMode="tail"
+          style={{ color: theme.colors.text, fontSize: 13, fontWeight: "500" }}
+        >
+          {visibleText}
+        </Text>
+      </Pressable>
+      <Button label="Clear all" variant="secondary" onPress={onClear} />
+    </Row>
   );
 }
+

@@ -1,6 +1,6 @@
 # 002 - Add Field trailing slot
 
-**Status:** pending
+**Status:** done
 
 ## Goal
 

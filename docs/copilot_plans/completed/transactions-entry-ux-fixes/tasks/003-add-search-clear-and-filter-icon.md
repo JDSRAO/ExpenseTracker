@@ -1,6 +1,6 @@
 # 003 - Add search clear and filter icon
 
-**Status:** pending
+**Status:** done
 
 ## Goal
 

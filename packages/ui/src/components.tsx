@@ -1,5 +1,5 @@
 import type { PropsWithChildren, ReactNode } from "react";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, forwardRef, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   AccessibilityInfo,
@@ -597,39 +597,58 @@ export function Button({
   );
 }
 
-export function Field({
-  label,
-  error,
-  ...inputProps
-}: TextInputProps & { label: string; error?: string }): React.JSX.Element {
+type FieldProps = TextInputProps & {
+  label: string;
+  error?: string;
+  /** Optional control rendered inside the input row, after the TextInput. */
+  trailing?: ReactNode;
+};
+
+export const Field = forwardRef<TextInput, FieldProps>(function Field(
+  { label, error, trailing, ...inputProps },
+  ref,
+): React.JSX.Element {
   const { theme } = useTheme();
+  const hasTrailing = trailing !== undefined && trailing !== null && trailing !== false;
+  const input = (
+    <TextInput
+      {...inputProps}
+      ref={ref}
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: inputProps.editable === false }}
+      placeholderTextColor={theme.colors.muted}
+      style={[
+        styles.input,
+        hasTrailing ? styles.inputGrow : null,
+        {
+          color: theme.colors.text,
+          backgroundColor: theme.colors.surface,
+          borderColor: error ? theme.colors.danger : theme.colors.border,
+          borderRadius: theme.radius.md,
+          minHeight: 56,
+        },
+      ]}
+    />
+  );
   return (
     <View style={styles.field}>
       <AppText variant="caption" color={theme.colors.muted}>
         {label}
       </AppText>
-      <TextInput
-        {...inputProps}
-        accessibilityLabel={label}
-        accessibilityState={{ disabled: inputProps.editable === false }}
-        placeholderTextColor={theme.colors.muted}
-        style={[
-          styles.input,
-          {
-            color: theme.colors.text,
-            backgroundColor: theme.colors.surface,
-            borderColor: error ? theme.colors.danger : theme.colors.border,
-            borderRadius: theme.radius.md,
-            minHeight: 56,
-          },
-        ]}
-      />
+      {hasTrailing ? (
+        <View style={styles.inputRow}>
+          {input}
+          {trailing}
+        </View>
+      ) : (
+        input
+      )}
       {error ? (
         <Text style={{ color: theme.colors.danger }}>{error}</Text>
       ) : null}
     </View>
   );
-}
+});
 
 export function DropdownField({
   label,
@@ -956,6 +975,8 @@ const styles = StyleSheet.create({
   },
   buttonText: { fontSize: 16, fontWeight: "700" },
   field: { gap: 6, marginBottom: 12 },
+  inputRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  inputGrow: { flex: 1 },
   input: {
     minHeight: 48,
     borderWidth: 1,

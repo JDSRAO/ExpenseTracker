@@ -1,6 +1,6 @@
 # 004 - Add applied filter summary
 
-**Status:** pending
+**Status:** done
 
 ## Goal
 

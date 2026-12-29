@@ -1,6 +1,6 @@
 # 001 - Fix amount keyboard and validation
 
-**Status:** pending
+**Status:** done
 
 ## Goal
 

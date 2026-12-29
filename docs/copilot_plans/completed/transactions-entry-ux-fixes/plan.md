@@ -1,6 +1,6 @@
 # Transactions and Entry UX Fixes
 
-**Status:** planned
+**Status:** completed
 
 ## Goal and user value
 

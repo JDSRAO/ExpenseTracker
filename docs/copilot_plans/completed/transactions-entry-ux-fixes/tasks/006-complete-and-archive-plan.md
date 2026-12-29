@@ -1,6 +1,6 @@
 # 006 - Complete and archive plan
 
-**Status:** pending
+**Status:** done
 
 ## Goal
 
