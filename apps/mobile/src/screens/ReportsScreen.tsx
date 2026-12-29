@@ -26,7 +26,7 @@ import { File, Paths } from "expo-file-system";
 import * as FileSystemLegacy from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, Modal, Platform, ScrollView, View } from "react-native";
+import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import { useNavigation } from "@react-navigation/native";
@@ -137,6 +137,35 @@ export function ReportsScreen(): React.JSX.Element {
   );
   const { data: options } = useRepositoryData(optionsLoad, refreshToken);
   const { data: paymentModes } = useRepositoryData(modesLoad, refreshToken);
+  const tileLoad = useCallback(
+    () => Promise.all([
+      repository.reports(workspaceId, {
+        kind: "ACCOUNT_BALANCE",
+        dateRange: { preset: "ALL_TIME" },
+        refundPolicy: appliedFilters.refundPolicy,
+      }),
+      repository.reports(workspaceId, {
+        kind: "CATEGORY",
+        dateRange: appliedFilters.date.preset === "ALL_TIME"
+          ? { preset: "ALL_TIME" }
+          : appliedFilters.date.preset === "CURRENT_MONTH"
+            ? resolveMobilePeriod({ kind: "CURRENT_MONTH" })
+            : appliedFilters.date.preset === "LAST_MONTH"
+              ? resolveMobilePeriod({ kind: "LAST_MONTH" })
+              : resolveMobilePeriod({
+                  kind: "CUSTOM",
+                  from: appliedFilters.date.from,
+                  through: appliedFilters.date.through,
+                }),
+        ...(appliedFilters.accountIds.length ? { accountIds: appliedFilters.accountIds } : {}),
+        ...(appliedFilters.categoryIds.length ? { categoryIds: appliedFilters.categoryIds } : {}),
+        ...(appliedFilters.paymentModeIds.length ? { paymentModeIds: appliedFilters.paymentModeIds } : {}),
+        refundPolicy: appliedFilters.refundPolicy,
+      }),
+    ]).then((results) => results.flat()),
+    [repository, workspaceId, appliedFilters],
+  );
+  const { data: tileData } = useRepositoryData(tileLoad, refreshToken);
   const exportReport = useCallback(async (
     report: ReportView,
     format: ReportExportFormat,
@@ -307,6 +336,14 @@ export function ReportsScreen(): React.JSX.Element {
     && !selectedReport.empty
     && selectedReport.rows.length > 0
     && Platform.OS !== "web";
+  const accountTileReport = tileData?.find((report) => report.kind === "ACCOUNT_BALANCE");
+  const categoryTileReport = tileData?.find((report) => report.kind === "CATEGORY");
+  const accountTileValue = accountTileReport
+    ? reportTileExactValue(accountTileReport, workspace.numberFormat)
+    : "View balances";
+  const categoryTileValue = categoryTileReport
+    ? reportTileExactValue(categoryTileReport, workspace.numberFormat)
+    : "View category spending";
   return (
     <Screen padded={false}>
       <ScrollView
@@ -317,25 +354,64 @@ export function ReportsScreen(): React.JSX.Element {
         }}
       >
         <WorkspaceHeader title="Reports" />
-        <HeroSurface accessibilityLabel={`${selectedName} report`}>
-          <AppText variant="caption" color={theme.colors.muted}>
-            Active period · {periodLabel}
-          </AppText>
+        <HeroSurface accessibilityLabel="Reports period and filters">
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: theme.spacing.md }}>
-            <View style={{ flex: 1, gap: theme.spacing.sm }}>
+            <View style={{ flex: 1, gap: theme.spacing.xs }}>
+              <AppText variant="caption" color={theme.colors.muted}>Report overview</AppText>
               <AppText variant="heading">{selectedName}</AppText>
-              {!loading && !error && selectedReport?.status === "available" && selectedReport.highlights[0] ? (
-                <AppText variant="heading">{selectedReport.highlights[0]}</AppText>
+              {!loading && !error && selectedReport?.status === "available" && selectedReport.highlights?.[0] ? (
+                <AppText variant="amount">{selectedReport.highlights[0]}</AppText>
               ) : null}
             </View>
             <Button label="Filters" variant="secondary" onPress={openFilters} />
           </View>
           <AppText variant="caption" color={theme.colors.muted}>
+            Active period · {periodLabel}
+          </AppText>
+          <AppText variant="caption" color={theme.colors.muted}>
             {activeFilterCount === 0 ? "No extra filters" : `${activeFilterCount} active filter${activeFilterCount === 1 ? "" : "s"}`}
           </AppText>
           <AppText variant="caption" color={theme.colors.muted}>{activeFilterSummary}</AppText>
         </HeroSurface>
-        <LedgerGroup title="Quick reports">
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.md }}>
+          <View style={{ flexBasis: "48%", flexGrow: 1, gap: theme.spacing.xs }}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Open Accounts"
+              onPress={() => navigation.navigate("AccountAnalysis", { initialSegment: "balances" })}
+              style={{ minHeight: 112, borderRadius: 16, borderWidth: 1, borderColor: theme.colors.border, padding: theme.spacing.md, gap: theme.spacing.xs }}
+            >
+              <AppText variant="heading">Accounts</AppText>
+              <AppText variant="caption" color={theme.colors.muted}>Current balances</AppText>
+              <AppText variant="amount">{accountTileValue}</AppText>
+            </Pressable>
+            <Button
+              label="Manage accounts"
+              accessibilityLabel="Manage accounts"
+              variant="secondary"
+              onPress={() => navigation.navigate("Accounts")}
+            />
+          </View>
+          <View style={{ flexBasis: "48%", flexGrow: 1, gap: theme.spacing.xs }}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Open Categories"
+              onPress={() => setSelectedKind("CATEGORY")}
+              style={{ minHeight: 112, borderRadius: 16, borderWidth: 1, borderColor: theme.colors.border, padding: theme.spacing.md, gap: theme.spacing.xs }}
+            >
+              <AppText variant="heading">Categories</AppText>
+              <AppText variant="caption" color={theme.colors.muted}>Selected period · {periodLabel}</AppText>
+              <AppText variant="amount">{categoryTileValue}</AppText>
+            </Pressable>
+            <Button
+              label="Manage categories"
+              accessibilityLabel="Manage categories"
+              variant="secondary"
+              onPress={() => navigation.navigate("Categories")}
+            />
+          </View>
+        </View>
+        <LedgerGroup title="Financial reports">
           <View style={{ flexDirection: "row", flexWrap: "wrap", padding: theme.spacing.sm, gap: theme.spacing.sm }}>
             {QUICK_REPORT_OPTIONS.map((option) => (
               <View key={option.kind} style={{ flexBasis: "48%", flexGrow: 1 }}>
@@ -381,7 +457,7 @@ export function ReportsScreen(): React.JSX.Element {
             </View>
           )}
         </LedgerGroup>
-        {loading ? <ActivityIndicator /> : null}
+        {loading ? <ActivityIndicator accessibilityLabel="Loading reports" /> : null}
         {error ? (
           <EmptyState
             title={recovery?.title ?? "Reports unavailable"}
@@ -444,9 +520,27 @@ export function ReportsScreen(): React.JSX.Element {
               </AppText>
             ) : null}
             {selectedReport.status === "available" && selectedReport.empty ? (
-              <AppText variant="caption" color={theme.colors.muted}>
-                No posted data matches these report filters.
-              </AppText>
+              <View style={{ gap: theme.spacing.sm }}>
+                <AppText variant="caption" color={theme.colors.muted}>
+                  No posted data matches these report filters.
+                </AppText>
+                {selectedReport.kind === "CATEGORY" ? (
+                  <Button
+                    label="Manage categories"
+                    accessibilityLabel="Manage categories"
+                    variant="secondary"
+                    onPress={() => navigation.navigate("Categories")}
+                  />
+                ) : null}
+                {selectedReport.kind === "ACCOUNT_BALANCE" ? (
+                  <Button
+                    label="Manage accounts"
+                    accessibilityLabel="Manage accounts"
+                    variant="secondary"
+                    onPress={() => navigation.navigate("Accounts")}
+                  />
+                ) : null}
+              </View>
             ) : null}
             <View style={{ paddingHorizontal: theme.spacing.sm, paddingBottom: theme.spacing.sm, gap: theme.spacing.sm }}>
               {exportAvailable ? (
@@ -490,7 +584,7 @@ export function ReportsScreen(): React.JSX.Element {
                 selectedReport.kind === "ACCOUNT_BALANCE") &&
               !selectedReport.empty &&
               selectedReport.rows.length > 0 ? (() => {
-                const presentation = selectedReportPresentation(selectedReport, workspace.numberFormat);
+                const presentation = selectedReportPresentation(selectedReport, workspace.numberFormat, options);
                 return (
                   <View>
                     <ReportChartFrame
@@ -623,7 +717,7 @@ export function ReportsScreen(): React.JSX.Element {
                 choices={[
                   { label: "All accounts", selected: draftFilters.accountIds.length === 0, onPress: () => setDraftFilters((current) => ({ ...current, accountIds: [] })) },
                   ...options.accounts.map((account) => ({
-                    label: account.name,
+                    label: archivedEntryLabel(account.name, account.active),
                     selected: draftFilters.accountIds.includes(account.id),
                     onPress: () => setDraftFilters((current) => ({
                       ...current,
@@ -645,7 +739,7 @@ export function ReportsScreen(): React.JSX.Element {
                   <FilterChoices
                     label="Income categories"
                     choices={options.incomeCategories.map((category) => ({
-                      label: category.name,
+                      label: archivedEntryLabel(category.name, category.active),
                       selected: draftFilters.categoryIds.includes(category.id),
                       onPress: () => setDraftFilters((current) => ({
                         ...current,
@@ -658,7 +752,7 @@ export function ReportsScreen(): React.JSX.Element {
                   <FilterChoices
                     label="Expense categories"
                     choices={options.expenseCategories.map((category) => ({
-                      label: category.name,
+                      label: archivedEntryLabel(category.name, category.active),
                       selected: draftFilters.categoryIds.includes(category.id),
                       onPress: () => setDraftFilters((current) => ({
                         ...current,
@@ -675,7 +769,7 @@ export function ReportsScreen(): React.JSX.Element {
                 choices={[
                   { label: "All payment modes", selected: draftFilters.paymentModeIds.length === 0, onPress: () => setDraftFilters((current) => ({ ...current, paymentModeIds: [] })) },
                   ...paymentModes.map((mode) => ({
-                    label: mode.name,
+                    label: archivedEntryLabel(mode.name, mode.active),
                     selected: draftFilters.paymentModeIds.includes(mode.id),
                     onPress: () => setDraftFilters((current) => ({
                       ...current,
@@ -749,6 +843,44 @@ function formatCompositionPercent(basisPoints: number): string {
   return `${(basisPoints / 100).toFixed(1)}%`;
 }
 
+function reportTileExactValue(report: ReportView, numberFormat: NumberFormatPreset): string {
+  if (report.status !== "available" || report.empty) return "No data";
+  if (report.kind === "ACCOUNT_BALANCE") {
+    const presentation = report.accountPresentation ?? report.presentation?.accountPresentation;
+    const firstAsset = presentation?.assets[0];
+    if (firstAsset) {
+      return formatMoney(
+        firstAsset.exact.amountMinor,
+        firstAsset.exact.currency,
+        firstAsset.exact.scale,
+        numberFormat,
+      );
+    }
+  }
+  if (report.kind === "CATEGORY") {
+    const presentation = report.categoryComposition ?? report.presentation?.categoryComposition;
+    const firstCategory = presentation?.rows[0];
+    if (firstCategory) {
+      return formatMoney(
+        firstCategory.amount.converted.amountMinor,
+        firstCategory.amount.converted.currency,
+        firstCategory.amount.converted.scale,
+        numberFormat,
+      );
+    }
+  }
+  const highlight = report.highlights.find((value) => value.length > 0);
+  if (highlight) return highlight;
+  const firstRow = report.rows[0];
+  if (!firstRow) return "No data";
+  return formatMoney(
+    firstRow.amount.converted.amountMinor,
+    firstRow.amount.converted.currency,
+    firstRow.amount.converted.scale,
+    numberFormat,
+  );
+}
+
 function statusText(status: ExecutableReportRow["status"]): string {
   if (status === "EXCEEDED") return "Exceeded";
   if (status === "WARNING") return "Warning";
@@ -772,7 +904,11 @@ function mixedCurrencyLabel(report: ReportView): string {
   return `${reportingCurrency} · Mixed original currencies: ${reportingCurrency}, ${originalCurrencies}`;
 }
 
-function selectedReportPresentation(report: ReportView, numberFormat: NumberFormatPreset): {
+function selectedReportPresentation(
+  report: ReportView,
+  numberFormat: NumberFormatPreset,
+  options?: EntryOptions | null,
+): {
   readonly exactRows: readonly {
     readonly label: string;
     readonly exactText: string;
@@ -858,7 +994,7 @@ function selectedReportPresentation(report: ReportView, numberFormat: NumberForm
       const amount = row.amount.converted;
       const exactText = formatMoney(amount.amountMinor, amount.currency, amount.scale, numberFormat);
       return {
-        label: row.label,
+        label: archivedReportLabel(row.key, row.label, options),
         exactText,
         cue: "Positive composition value",
       };
@@ -872,7 +1008,7 @@ function selectedReportPresentation(report: ReportView, numberFormat: NumberForm
             const amount = row.amount.converted;
             return {
               key: row.key,
-              label: row.label,
+              label: archivedReportLabel(row.key, row.label, options),
               exactText: formatMoney(amount.amountMinor, amount.currency, amount.scale, numberFormat),
               percentText: formatCompositionPercent(row.chartRatioBasisPoints),
               ratio: row.chartRatioBasisPoints / 10_000,
@@ -928,12 +1064,12 @@ function selectedReportPresentation(report: ReportView, numberFormat: NumberForm
     if (presentation) {
       const exactRows = [
         ...presentation.assets.map((row) => ({
-          label: `Asset · ${row.label}`,
+          label: `Asset · ${archivedReportLabel(row.key, row.label, options)}`,
           exactText: formatMoney(row.exact.amountMinor, row.exact.currency, row.exact.scale, numberFormat),
           cue: "Asset",
         })),
         ...presentation.liabilities.map((row) => ({
-          label: `Liability · ${row.label}`,
+          label: `Liability · ${archivedReportLabel(row.key, row.label, options)}`,
           exactText: formatMoney(row.outstandingMinor, row.exact.currency, row.exact.scale, numberFormat),
           cue: "Outstanding debt",
         })),
@@ -945,14 +1081,14 @@ function selectedReportPresentation(report: ReportView, numberFormat: NumberForm
             title={report.name}
             assets={presentation.assets.map((row) => ({
               key: row.key,
-              label: row.label,
+              label: archivedReportLabel(row.key, row.label, options),
               exactText: formatMoney(row.exact.amountMinor, row.exact.currency, row.exact.scale, numberFormat),
               classification: "ASSET",
               chartRatioBasisPoints: row.chartRatioBasisPoints,
             }))}
             liabilities={presentation.liabilities.map((row) => ({
               key: row.key,
-              label: row.label,
+              label: archivedReportLabel(row.key, row.label, options),
               exactText: formatMoney(row.outstandingMinor, row.exact.currency, row.exact.scale, numberFormat),
               classification: "LIABILITY",
               chartRatioBasisPoints: row.chartRatioBasisPoints,
@@ -984,6 +1120,29 @@ function toggleFilterValue(values: readonly string[], value: string): string[] {
   return values.includes(value)
     ? values.filter((item) => item !== value)
     : [...values, value];
+}
+
+function archivedEntryLabel(label: string, active?: boolean): string {
+  return active === false ? `${label} (Archived)` : label;
+}
+
+function archivedReportLabel(
+  id: string,
+  label: string,
+  options: EntryOptions | null | undefined,
+): string {
+  if (!options) return label;
+  const entry =
+    options.accounts.find((item) => item.id === id) ??
+    options.incomeCategories.find((item) => item.id === id) ??
+    options.expenseCategories.find((item) => item.id === id) ??
+    options.paymentModes.find((item) => item.id === id);
+  if (entry?.active === false) return `${label} (Archived)`;
+  if (options.categoryReferences?.some((item) =>
+    item.id === id && item.status === "archived")) {
+    return `${label} (Archived)`;
+  }
+  return label;
 }
 
 function reportPeriodLabel(date: ReportDateFilter): string {

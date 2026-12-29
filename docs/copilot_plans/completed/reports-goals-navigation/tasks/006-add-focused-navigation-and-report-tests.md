@@ -1,4 +1,4 @@
-**Status:** pending
+**Status:** done
 
 # 006 - Add focused navigation and report tests
 

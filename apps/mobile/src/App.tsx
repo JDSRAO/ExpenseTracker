@@ -20,6 +20,7 @@ import { CategoriesScreen } from "./screens/CategoriesScreen";
 import { BudgetsScreen } from "./screens/BudgetsScreen";
 import { FastEntryScreen } from "./screens/FastEntryScreen";
 import { ReportsScreen } from "./screens/ReportsScreen";
+import { AccountAnalysisScreen } from "./screens/AccountAnalysisScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { PaymentModesScreen } from "./screens/PaymentModesScreen";
 import { TransactionDetailScreen } from "./screens/TransactionDetailScreen";
@@ -150,11 +151,11 @@ export function Tabs(): React.JSX.Element {
         }}
       />
       <Tab.Screen
-        name="Accounts"
-        component={AccountsScreen}
+        name="Goals"
+        component={GoalsScreen}
         options={{
           tabBarIcon: ({ color, size }) => (
-            <MaterialCommunityIcons name="wallet-outline" size={size} color={color} />
+            <MaterialCommunityIcons name="target" size={size} color={color} />
           ),
         }}
       />
@@ -356,6 +357,16 @@ export function AppNavigation(): React.JSX.Element {
           name="Categories"
           component={CategoriesScreen}
           options={{ title: "Manage categories" }}
+        />
+        <Stack.Screen
+          name="Accounts"
+          component={AccountsScreen}
+          options={{ title: "Manage accounts" }}
+        />
+        <Stack.Screen
+          name="AccountAnalysis"
+          component={AccountAnalysisScreen}
+          options={{ title: "Account analysis" }}
         />
         <Stack.Screen
           name="PaymentModes"

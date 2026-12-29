@@ -18,16 +18,23 @@ export type SourceAccountSpendingItem = ReportChartItem & {
 export function sourceAccountSpendingItems(
   rows: readonly ExecutableReportRow[],
   numberFormat: NumberFormatPreset,
+  archivedAccountIds?: ReadonlySet<string>,
 ): readonly SourceAccountSpendingItem[] {
   return rows
     .filter((row) => row.amount.converted.amountMinor > 0)
     .slice()
-    .sort((left, right) => right.amount.converted.amountMinor - left.amount.converted.amountMinor)
+    .sort((left, right) => {
+      const leftAmountMinor = left.amount.converted.amountMinor;
+      const rightAmountMinor = right.amount.converted.amountMinor;
+      if (leftAmountMinor > rightAmountMinor) return -1;
+      if (leftAmountMinor < rightAmountMinor) return 1;
+      return 0;
+    })
     .map((row) => {
       const amount = row.amount.converted;
       return {
         key: row.key,
-        label: row.label,
+        label: archivedAccountIds?.has(row.key) ? `${row.label} (Archived)` : row.label,
         exactText: formatMoney(amount.amountMinor, amount.currency, amount.scale, numberFormat),
         ratio: (row.chartRatioBasisPoints ?? 0) / 10_000,
         cue: "Expense amount",
@@ -38,13 +45,15 @@ export function sourceAccountSpendingItems(
 export function AccountSpendingChart({
   rows,
   numberFormat,
+  archivedAccountIds,
 }: {
   readonly rows: readonly ExecutableReportRow[];
   readonly numberFormat: NumberFormatPreset;
+  readonly archivedAccountIds?: ReadonlySet<string>;
 }): React.JSX.Element {
   const { theme } = useTheme();
   const { width: windowWidth } = useWindowDimensions();
-  const items = sourceAccountSpendingItems(rows, numberFormat);
+  const items = sourceAccountSpendingItems(rows, numberFormat, archivedAccountIds);
 
   if (items.length === 0) {
     return (

@@ -481,6 +481,121 @@ describe("ReportsScreen floating action button", () => {
 });
 
 describe("ReportsScreen", () => {
+  it("shows an explicit loading state while report data is pending", async () => {
+    mocks.reports.mockImplementationOnce(() => new Promise(() => undefined));
+    await act(async () => {
+      renderer = TestRenderer.create(<ReportsScreen />);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    expect((renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Loading reports")).toHaveLength(1);
+  });
+
+  it("labels archived accounts and categories in report choices and historical rows", async () => {
+    mocks.entryOptions.mockResolvedValue({
+      accounts: [{ id: "archived-account", name: "Old bank", active: false }],
+      incomeCategories: [{ id: "archived-category", name: "Old salary", active: false }],
+      expenseCategories: [],
+      paymentModes: [],
+    });
+    mocks.reports.mockResolvedValue([{
+      id: "accounts",
+      kind: "ACCOUNT_BALANCE",
+      name: "Account balances",
+      status: "available",
+      empty: false,
+      rows: [],
+      accountPresentation: {
+        context: { reportingCurrency: "USD", mixed: false },
+        assets: [{
+          key: "archived-account",
+          label: "Old bank",
+          exact: { amountMinor: 1000, currency: "USD", scale: 2 },
+          outstandingMinor: 1000,
+          classification: "ASSET",
+          chartRatioBasisPoints: 10000,
+          sourceEntryIds: [],
+        }],
+        liabilities: [],
+      },
+      parameters: { workspaceId: "workspace-1", kind: "ACCOUNT_BALANCE", dateRange: { preset: "ALL_TIME" }, reportingCurrency: "USD", refundPolicy: "ORIGINAL_DATE" },
+      generatedAt: "2026-12-23T10:00:00.000Z",
+      filterSummary: "all dates · USD",
+      summary: {},
+      schemaVersion: 1,
+    }]);
+    await act(async () => {
+      renderer = TestRenderer.create(<ReportsScreen />);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const accountBalance = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Account balances")
+      .find((item) => String(item.type) === "Pressable");
+    await act(async () => {
+      accountBalance?.props.onPress();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(renderedText(renderer as TestRenderer.ReactTestRenderer)).toContain("Old bank (Archived)");
+  });
+
+  it("renders Account and Category landing tiles with period context", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<ReportsScreen />);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    const text = renderedText(renderer as TestRenderer.ReactTestRenderer);
+    expect(text).toContain("Active period");
+    expect(text).toContain("Account");
+    expect(text).toContain("Category");
+    expect(text).toContain("Current balances");
+  });
+
+  it("navigates the Account tile to Account analysis", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<ReportsScreen />);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    const accountTile = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Open Accounts")
+      .find((item) => String(item.type) === "Pressable");
+    await act(async () => { accountTile?.props.onPress(); });
+    expect(mocks.navigate).toHaveBeenCalledWith("AccountAnalysis", { initialSegment: "balances" });
+  });
+
+  it("provides direct management actions from the Account and Category tiles", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<ReportsScreen />);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+
+    const manageAccounts = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Manage accounts");
+    const manageCategories = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Manage categories");
+
+    expect(manageAccounts.length).toBeGreaterThanOrEqual(1);
+    expect(manageCategories.length).toBeGreaterThanOrEqual(1);
+    await act(async () => { manageAccounts[0]?.props.onPress(); });
+    expect(mocks.navigate).toHaveBeenLastCalledWith("Accounts");
+    await act(async () => { manageCategories[0]?.props.onPress(); });
+    expect(mocks.navigate).toHaveBeenLastCalledWith("Categories");
+  });
+
+  it("selects the existing CATEGORY report from the Category tile", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<ReportsScreen />);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    const categoryTile = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Open Categories")
+      .find((item) => String(item.type) === "Pressable");
+    await act(async () => { categoryTile?.props.onPress(); });
+    expect(mocks.reports.mock.calls.some((call) => {
+      const parameters = call[1] as { kind?: string } | undefined;
+      return parameters?.kind === "CATEGORY";
+    })).toBe(true);
+  });
+
   it("leads with one selected report title and its primary summary", async () => {
     await act(async () => {
       renderer = TestRenderer.create(<ReportsScreen />);
@@ -593,7 +708,10 @@ describe("ReportsScreen", () => {
       renderer = TestRenderer.create(<ReportsScreen />);
       await new Promise((resolve) => setTimeout(resolve, 10));
     });
-    const [workspaceId, parameters] = mocks.reports.mock.calls.at(-1) as [
+    const [workspaceId, parameters] = mocks.reports.mock.calls.find((call) => {
+      const reportParameters = call[1] as { kind?: string } | undefined;
+      return reportParameters?.kind === "CASH_FLOW";
+    }) as [
       string,
       {
         kind: string;
@@ -933,6 +1051,11 @@ describe("ReportsScreen", () => {
     await act(async () => { control?.props.onPress(); });
     const text = renderedText(renderer as TestRenderer.ReactTestRenderer);
     expect(text).toContain("No posted data matches these report filters.");
+    const manageCategories = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Manage categories");
+    expect(manageCategories.length).toBeGreaterThanOrEqual(1);
+    await act(async () => { manageCategories[0]?.props.onPress(); });
+    expect(mocks.navigate).toHaveBeenLastCalledWith("Categories");
     expect((renderer as TestRenderer.ReactTestRenderer).root
       .findAll((item) => item.props.accessibilityLabel === "Category spending donut")).toHaveLength(0);
   });

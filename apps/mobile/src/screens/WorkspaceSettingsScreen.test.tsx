@@ -346,7 +346,7 @@ describe("WorkspaceSettingsScreen rows", () => {
     };
 
     await press("Accounts, 1 account");
-    expect(mocks.navigate).toHaveBeenLastCalledWith("Tabs", { screen: "Accounts" });
+    expect(mocks.navigate).toHaveBeenLastCalledWith("Accounts");
     await press("Budgets, No budgets yet");
     expect(mocks.navigate).toHaveBeenLastCalledWith("Tabs", { screen: "Budgets" });
     await press("Goals, Savings targets and progress");
@@ -361,6 +361,22 @@ describe("WorkspaceSettingsScreen rows", () => {
     expect(mocks.navigate).toHaveBeenLastCalledWith("Reconciliation", {
       accountId: "account-1",
     });
+  });
+
+  it("keeps Accounts and Categories linked to their existing management routes", async () => {
+    mocks.repository.accounts.mockResolvedValue(liabilityAccounts);
+    mocks.repository.budgets.mockResolvedValue([]);
+    const root = await renderScreen();
+
+    await act(async () => {
+      pressableByLabel(root, "Accounts, 2 accounts · 1 liability").props.onPress();
+    });
+    expect(mocks.navigate).toHaveBeenLastCalledWith("Accounts");
+
+    await act(async () => {
+      pressableByLabel(root, "Categories, Income and expense categories").props.onPress();
+    });
+    expect(mocks.navigate).toHaveBeenLastCalledWith("Categories");
   });
 });
 

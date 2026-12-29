@@ -288,6 +288,7 @@ function mockScreenModule(name: string) {
 }
 
 vi.mock("./screens/AccountsScreen", mockScreenModule("AccountsScreen"));
+vi.mock("./screens/AccountAnalysisScreen", mockScreenModule("AccountAnalysisScreen"));
 vi.mock("./screens/CategoriesScreen", mockScreenModule("CategoriesScreen"));
 vi.mock("./screens/BudgetsScreen", mockScreenModule("BudgetsScreen"));
 vi.mock("./screens/FastEntryScreen", mockScreenModule("FastEntryScreen"));
@@ -435,12 +436,12 @@ describe("bottom navigation behavior", () => {
       "Reports",
       "Transactions",
       "Budgets",
-      "Accounts",
+      "Goals",
       "Open workspace switcher",
     ]);
     expect(tabs[0]!.props.accessibilityState.selected).toBe(true);
 
-    for (const label of ["Reports", "Transactions", "Budgets", "Accounts"]) {
+    for (const label of ["Reports", "Transactions", "Budgets", "Goals"]) {
       await act(async () => {
         renderer!.root
           .findAll((item) => item.props.accessibilityRole === "tab")
@@ -455,6 +456,12 @@ describe("bottom navigation behavior", () => {
           .accessibilityState.selected,
       ).toBe(true);
     }
+
+    expect(
+      renderer!.root
+        .findAll((item) => item.props.children === "GoalsScreen screen")
+        .length,
+    ).toBeGreaterThan(0);
   });
 
   it("opens the workspace switcher from the Workspace tab without selecting it", async () => {
@@ -527,6 +534,28 @@ describe("bottom navigation behavior", () => {
     expect(renderer!.root.findAll((item) =>
       item.props.accessibilityLabel === "Open Tabs",
     )).not.toHaveLength(0);
+
+    await act(async () => {
+      renderer!.root
+        .findAll((item) => item.props.accessibilityLabel === "Open AccountAnalysis")[0]
+        ?.props.onPress();
+    });
+    expect(
+      renderer!.root
+        .findAll((node) => node.props.children === "AccountAnalysisScreen screen")
+        .length,
+    ).toBeGreaterThan(0);
+
+    await act(async () => {
+      renderer!.root
+        .findAll((item) => item.props.accessibilityLabel === "Back")[0]
+        ?.props.onPress();
+    });
+    expect(
+      renderer!.root.findAll((item) =>
+        item.props.accessibilityLabel === "Open Tabs",
+      ),
+    ).not.toHaveLength(0);
   });
 });
 

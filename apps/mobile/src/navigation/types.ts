@@ -2,15 +2,19 @@ import type { NavigatorScreenParams } from "@react-navigation/native";
 import type { RepeatDraft } from "../data/types";
 
 export type TabsParamList = {
+  Reports: undefined;
   Transactions: undefined;
   Budgets: undefined;
-  Accounts: undefined;
-  Reports: undefined;
+  Goals: undefined;
   Workspace: undefined;
 };
 
 export type RootStackParamList = {
   Tabs: NavigatorScreenParams<TabsParamList>;
+  Accounts: undefined;
+  AccountAnalysis:
+    | { initialSegment?: "balances" | "spending" }
+    | undefined;
   WorkspaceSettings: undefined;
   Settings: undefined;
   About: undefined;

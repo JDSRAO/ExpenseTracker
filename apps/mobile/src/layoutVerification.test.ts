@@ -25,7 +25,7 @@ describe("layout and navigation invariants", () => {
       "Reports",
       "Transactions",
       "Budgets",
-      "Accounts",
+      "Goals",
       "Workspace",
     ];
 
@@ -48,6 +48,9 @@ describe("layout and navigation invariants", () => {
       "utf8",
     );
     expect(types).toMatch(/WorkspaceSettings:\s*undefined/);
+    expect(types).toMatch(/Goals:\s*undefined/);
+    expect(types).toMatch(/AccountAnalysis:[\s\S]*?initialSegment\?:\s*"balances"\s*\|\s*"spending"/);
+    expect(types).toMatch(/Accounts:\s*undefined/);
   });
 
   it("registers Settings as a root stack route", () => {
@@ -79,6 +82,8 @@ describe("layout and navigation invariants", () => {
       "Reconciliation",
       "CreditCardStatements",
       "Goals",
+      "Accounts",
+      "AccountAnalysis",
       "RecurringTransactions",
     ];
 
@@ -126,6 +131,15 @@ describe("layout and navigation invariants", () => {
     expect(reports).toMatch(/flexBasis:\s*"48%"/);
     expect(reports).toMatch(/gap:\s*theme\.spacing\.md/);
 
+    const accountAnalysis = readFileSync(
+      new URL("./screens/AccountAnalysisScreen.tsx", import.meta.url),
+      "utf8",
+    );
+    expect(accountAnalysis).toMatch(/flexWrap:\s*"wrap"/);
+    expect(accountAnalysis).toMatch(/flexBasis:\s*"48%"/);
+    expect(accountAnalysis).toMatch(/minHeight:\s*44/);
+    expect(accountAnalysis).toMatch(/accessibilityState=\{\{\s*selected:/);
+
     const presentation = readFileSync(
       new URL("../../../packages/ui/src/reportPresentation.tsx", import.meta.url),
       "utf8",
@@ -133,6 +147,15 @@ describe("layout and navigation invariants", () => {
     expect(presentation).toMatch(/width="100%"/);
     expect(presentation).toMatch(/justifyContent:\s*"space-between"/);
     expect(presentation).toMatch(/ReportExactTable/);
+    expect(reports).toMatch(/formatMoney\(/);
+    expect(reports).toMatch(/paddingBottom:\s*Math\.max\(112,\s*tabBarHeight \+ 48\)/);
+  });
+
+  it("preserves native stack back behavior and does not disable predictive Back", () => {
+    const source = appSource();
+    expect(source).not.toMatch(/gestureEnabled:\s*false/);
+    expect(source).not.toMatch(/headerBackVisible:\s*false/);
+    expect(source).not.toMatch(/backBehavior:\s*"none"/);
   });
 
   it("uses safe-area insets and 48dp workspace sheet rows", () => {
@@ -217,7 +240,7 @@ describe("layout and navigation invariants", () => {
     expect(reports).toMatch(/setDraftFilters/);
   });
 
-  it("does not introduce financial calculations into Overview or Reports UI", () => {
+  it("does not introduce financial calculations into Overview, Reports, or account-spending UI", () => {
     for (const fileName of ["ReportsScreen.tsx"] as const) {
       const source = screenSource(fileName);
       expect(source).not.toMatch(/\b(?:parseFloat|parseInt)\s*\(/);
@@ -227,6 +250,17 @@ describe("layout and navigation invariants", () => {
       expect(source).not.toMatch(/\b(?:amountMinor|netMinor)\b\s*\//);
       expect(source).not.toMatch(/\.reduce\s*\(/);
     }
+
+    const accountSpending = readFileSync(
+      new URL("./components/AccountSpendingChart.tsx", import.meta.url),
+      "utf8",
+    );
+    expect(accountSpending).not.toMatch(/\b(?:parseFloat|parseInt)\s*\(/);
+    expect(accountSpending).not.toMatch(/\b(?:amountMinor|netMinor)\b\s*\+/);
+    expect(accountSpending).not.toMatch(/\b(?:amountMinor|netMinor)\b\s*-/);
+    expect(accountSpending).not.toMatch(/\b(?:amountMinor|netMinor)\b\s*\*/);
+    expect(accountSpending).not.toMatch(/\b(?:amountMinor|netMinor)\b\s*\//);
+    expect(accountSpending).not.toMatch(/\.reduce\s*\(/);
   });
 
   it("uses grouped sections and reflowing ledger rows for transactions", () => {

@@ -1,4 +1,4 @@
-**Status:** pending
+**Status:** done
 
 # 007 - Verify responsive and native behavior
 

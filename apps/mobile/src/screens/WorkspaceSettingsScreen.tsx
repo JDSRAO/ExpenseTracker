@@ -187,7 +187,7 @@ export function WorkspaceSettingsScreen(): React.JSX.Element {
     if (accountState.status === "loaded" && accountState.items.length === 1) {
       navigation.navigate("Reconciliation", { accountId: accountState.items[0]!.id });
     } else {
-      navigation.navigate("Tabs", { screen: "Accounts" });
+      navigation.navigate("Accounts");
     }
   };
 
@@ -468,7 +468,7 @@ export function WorkspaceSettingsScreen(): React.JSX.Element {
             title="Accounts"
             summary={accountSummaryText}
             accessibilityLabel={`Accounts, ${accountSummaryText}`}
-            onPress={() => navigation.navigate("Tabs", { screen: "Accounts" })}
+            onPress={() => navigation.navigate("Accounts")}
             addLabel="Add account"
             onAdd={() => navigation.navigate("AccountEditor", {})}
           />

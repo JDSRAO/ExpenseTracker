@@ -9,8 +9,6 @@ import {
   useTheme,
 } from "@expense/ui";
 import { useNavigation } from "@react-navigation/native";
-import type { CompositeNavigationProp } from "@react-navigation/native";
-import { useBottomTabBarHeight, type BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useCallback, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -26,7 +24,7 @@ import {
 } from "../data/accounts";
 import { resolveMobilePeriod } from "../data/period";
 import type { AccountView } from "../data/types";
-import type { RootStackParamList, TabsParamList } from "../navigation/types";
+import type { RootStackParamList } from "../navigation/types";
 import { useRepositoryData } from "../hooks/useRepositoryData";
 import { useFinance } from "../state/FinanceProvider";
 
@@ -40,17 +38,11 @@ function isManageableAccount(account: AccountView): boolean {
 
 export function AccountsScreen(): React.JSX.Element {
   const navigation =
-    useNavigation<
-      CompositeNavigationProp<
-        BottomTabNavigationProp<TabsParamList, "Accounts">,
-        NativeStackNavigationProp<RootStackParamList>
-      >
-    >();
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { repository, workspaceId, workspace, refreshToken } =
     useFinance();
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
-  const tabBarHeight = useBottomTabBarHeight();
   const [actionAccount, setActionAccount] = useState<AccountView | null>(null);
   const [actionSheetOpen, setActionSheetOpen] = useState(false);
 
@@ -83,7 +75,7 @@ export function AccountsScreen(): React.JSX.Element {
       <ScrollView
         contentContainerStyle={{
           padding: theme.spacing.lg,
-          paddingBottom: Math.max(112, tabBarHeight + 48),
+          paddingBottom: 112,
           gap: theme.spacing.md,
         }}
         keyboardShouldPersistTaps="handled"
@@ -229,10 +221,7 @@ export function AccountsScreen(): React.JSX.Element {
       </ScrollView>
       <FloatingActionButton
         onPress={() => navigation.navigate("FastEntry")}
-        bottom={
-          tabBarHeight +
-          Math.max(theme.spacing.lg, insets.bottom)
-        }
+        bottom={Math.max(theme.spacing.lg, insets.bottom)}
       />
     </Screen>
   );
