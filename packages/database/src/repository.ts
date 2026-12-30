@@ -3535,10 +3535,8 @@ export class SqliteExpenseRepository implements ExpenseRepository {
     assertSavingsGoal(goal, account);
 
     const balance = await this.getAccountBalance(account.id, asOf);
-    if (balance.currency !== account.currency || balance.amountMinor < 0) {
-      if (balance.amountMinor < 0) {
-        throw new ConflictError("Savings allocations cannot exceed a negative ledger-derived account balance");
-      }
+    if (balance.currency !== account.currency) {
+      throw new ConflictError("Savings goal account currency must match the ledger-derived account balance");
     }
 
     const allocations = await this.listGoalAllocations(goal.workspaceId, false);

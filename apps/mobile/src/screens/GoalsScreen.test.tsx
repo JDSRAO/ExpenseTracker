@@ -26,6 +26,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock("react-native", () => ({
   ActivityIndicator: "ActivityIndicator",
   Alert: { alert: mocks.alert },
+  Modal: ({ visible, children }: { visible: boolean; children?: React.ReactNode }) =>
+    visible ? React.createElement("Modal", null, children) : null,
   Pressable: "Pressable",
   ScrollView: "ScrollView",
   Text: "Text",
@@ -36,6 +38,18 @@ vi.mock("react-native", () => ({
 vi.mock("@react-navigation/native", () => ({
   useNavigation: () => ({ navigate: mocks.navigate }),
 }));
+
+vi.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
+
+vi.mock("@expo/vector-icons", async () => {
+  const ReactModule = await import("react");
+  return {
+    MaterialCommunityIcons: ({ name }: { name: string }) =>
+      ReactModule.createElement("MaterialCommunityIcons", { name }),
+  };
+});
 
 vi.mock("../state/FinanceProvider", () => ({
   useFinance: () => ({
@@ -117,11 +131,15 @@ vi.mock("@expense/ui", async () => {
     useTheme: () => ({
       theme: {
         spacing: { sm: 8, md: 12, lg: 20 },
+        radius: { sm: 10, md: 18, pill: 999 },
         colors: {
           primary: "#176B45",
+          onPrimary: "#FFFFFF",
           danger: "#B42318",
           success: "#16794A",
           muted: "#667085",
+          surfaceStrong: "#EEF1EF",
+          border: "#DCE4DC",
         },
       },
     }),
@@ -330,8 +348,7 @@ describe("GoalsScreen", () => {
     let root!: TestRenderer.ReactTestRenderer;
     await act(async () => { root = TestRenderer.create(<GoalsScreen />); });
     await act(async () => { pressByLabel(root, "More actions for Emergency"); });
-    const actions = mocks.alert.mock.calls.at(-1)![2] as readonly { text: string; onPress?: () => void }[];
-    await act(async () => { actions.find((action) => action.text === "Edit goal")?.onPress?.(); });
+    await act(async () => { pressByLabel(root, "Edit Emergency"); });
     expect(mocks.navigate).toHaveBeenCalledWith("GoalEditor", { kind: "savings", goalId: "savings-1" });
     await act(async () => { pressByLabel(root, "Add Funds"); });
     expect(mocks.navigate).toHaveBeenCalledWith("GoalFunding", { goalId: "savings-1" });
@@ -341,8 +358,7 @@ describe("GoalsScreen", () => {
     let root!: TestRenderer.ReactTestRenderer;
     await act(async () => { root = TestRenderer.create(<GoalsScreen />); });
     await act(async () => { pressByLabel(root, "More actions for Emergency"); });
-    const actions = mocks.alert.mock.calls.at(-1)![2] as readonly { text: string; onPress?: () => void }[];
-    await act(async () => { actions.find((action) => action.text === "Archive goal")?.onPress?.(); });
+    await act(async () => { pressByLabel(root, "Archive Emergency"); });
     expect(mocks.alert).toHaveBeenCalledWith(
       "Archive savings goal?",
       expect.stringContaining("does not move money"),
@@ -467,14 +483,8 @@ describe("GoalsScreen", () => {
     let root!: TestRenderer.ReactTestRenderer;
     await act(async () => { root = TestRenderer.create(<GoalsScreen />); });
     await act(async () => { pressByLabel(root, "More actions for Emergency"); });
-    expect(mocks.alert).toHaveBeenCalledWith(
-      "Emergency goal actions",
-      "Choose an action",
-      expect.arrayContaining([
-        expect.objectContaining({ text: "Edit goal" }),
-        expect.objectContaining({ text: "Archive goal" }),
-      ]),
-    );
+    expect(root.root.findAll((node) => node.props.accessibilityLabel === "Edit Emergency").length).toBe(1);
+    expect(root.root.findAll((node) => node.props.accessibilityLabel === "Archive Emergency").length).toBe(1);
   });
 
   it("renders exact target progress and no-data debt trend fallback", async () => {
@@ -543,8 +553,7 @@ describe("GoalsScreen", () => {
     await act(async () => { root = TestRenderer.create(<GoalsScreen />); });
     await act(async () => { pressByLabel(root, "Debt"); });
     await act(async () => { pressByLabel(root, "More actions for Card payoff"); });
-    const actions = mocks.alert.mock.calls.at(-1)![2] as readonly { text: string; onPress?: () => void }[];
-    await act(async () => { actions.find((action) => action.text === "Edit goal")?.onPress?.(); });
+    await act(async () => { pressByLabel(root, "Edit Card payoff"); });
     expect(mocks.navigate).toHaveBeenCalledWith("GoalEditor", { kind: "debt", goalId: "debt-1" });
   });
 

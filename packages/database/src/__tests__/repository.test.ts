@@ -1250,6 +1250,69 @@ describe("SqliteExpenseRepository", () => {
     expect((await data.repository.getSavingsGoal(goal.id))?.allocation.amountMinor).toBe(1000);
   });
 
+  it("allows an unallocated savings goal while preserving allocation increases against negative balance", async () => {
+    const data = await fixture();
+    const opening = buildOpeningBalanceEntry(
+      ledgerContext(data.workspace.id, "2026-01-02", 700),
+      data.accounts,
+      {
+        transactionId: "11111111-1111-4111-8111-111111111111",
+        memo: "Negative cash opening balance",
+        accountId: data.cashAccount.id,
+        openingEquityAccountId: data.openingEquityAccount.id,
+        amount: { amountMinor: -5000, currency: "INR", scale: 2 },
+        rates: {},
+      },
+    );
+    await data.repository.postJournalBatch({
+      id: "22222222-2222-4222-8222-222222222222",
+      transactionId: "11111111-1111-4111-8111-111111111111",
+      workspaceId: data.workspace.id,
+      createdAt: NOW,
+      updatedAt: NOW,
+      schemaVersion: 15,
+      source: "test",
+      entries: [opening],
+      idempotencyKey: "batch:negative-cash-opening",
+      sync: {
+        revision: 0,
+        originClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        updatedByClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        changeId: "33333333-3333-4333-8333-333333333333",
+        status: "local-only",
+        dependsOnChangeIds: [],
+      },
+    } as JournalBatch);
+
+    const savings: SavingsGoal = {
+      id: "44444444-4444-4444-8444-444444444444",
+      workspaceId: data.workspace.id,
+      name: "Unfunded goal",
+      accountId: data.cashAccount.id,
+      targetAmount: { amountMinor: 1000, currency: "INR", scale: 2 },
+      allocation: { amountMinor: 0, currency: "INR", scale: 2 },
+      createdAt: NOW,
+      updatedAt: NOW,
+      schemaVersion: 15,
+      source: "test",
+      sync: {
+        revision: 0,
+        originClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        updatedByClientId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        changeId: "55555555-5555-4555-8555-555555555555",
+        status: "local-only",
+        dependsOnChangeIds: [],
+      },
+    };
+
+    await expect(data.repository.createSavingsGoal(savings)).resolves.toEqual(savings);
+    await expect(data.repository.updateSavingsGoal({
+      ...savings,
+      allocation: { amountMinor: 1, currency: "INR", scale: 2 },
+      sync: { ...savings.sync, revision: 1, changeId: "66666666-6666-4666-8666-666666666666" },
+    })).rejects.toMatchObject({ code: "CONFLICT" });
+  });
+
   it("persists goal metadata atomically and rejects allocation and relationship violations", async () => {
     const data = await fixture();
     const durable = {

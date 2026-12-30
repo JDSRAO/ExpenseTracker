@@ -8,9 +8,11 @@ import {
   useTheme,
 } from "@expense/ui";
 import { useCallback, useState } from "react";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { ActivityIndicator, Alert, Pressable, ScrollView, View } from "react-native";
+import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WorkspaceHeader } from "../components/WorkspaceHeader";
 import { displayCalendarDate } from "../data/displayFormat";
 import type { DateFormat } from "@expense/domain";
@@ -27,6 +29,7 @@ type GoalKind = "savings" | "debt";
 export function GoalsScreen(): React.JSX.Element {
   const { repository, workspaceId, refreshToken, refresh, workspace } = useFinance();
   const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const load = useCallback(
     () => repository.goals(workspaceId),
@@ -34,6 +37,8 @@ export function GoalsScreen(): React.JSX.Element {
   );
   const { data, loading, error, recovery, retry } = useRepositoryData(load, refreshToken);
   const [kind, setKind] = useState<GoalKind>("savings");
+  const [actionKind, setActionKind] = useState<GoalKind | null>(null);
+  const [actionGoal, setActionGoal] = useState<SavingsGoalView | DebtGoalView | null>(null);
 
   const confirmArchive = (goalKind: GoalKind, goal: SavingsGoalView | DebtGoalView): void => {
     Alert.alert(
@@ -63,6 +68,16 @@ export function GoalsScreen(): React.JSX.Element {
     );
   };
 
+  const openGoalActions = (goalKind: GoalKind, goal: SavingsGoalView | DebtGoalView): void => {
+    setActionKind(goalKind);
+    setActionGoal(goal);
+  };
+
+  const closeGoalActions = (): void => {
+    setActionKind(null);
+    setActionGoal(null);
+  };
+
 
   return (
     <Screen padded={false}>
@@ -88,24 +103,62 @@ export function GoalsScreen(): React.JSX.Element {
         ) : null}
         {data ? (
           <>
-            <Row>
-              <Button
-                label="Savings"
-                onPress={() => setKind("savings")}
-                variant={kind === "savings" ? "primary" : "secondary"}
+            <View
+              style={{
+                flexDirection: "row",
+                alignSelf: "stretch",
+                minHeight: 48,
+                marginBottom: theme.spacing.lg,
+                borderRadius: theme.radius.md,
+                backgroundColor: theme.colors.surfaceStrong,
+                borderWidth: 1,
+                borderColor: theme.colors.border,
+                padding: 4,
+              }}
+            >
+              <Pressable
                 accessibilityRole="tab"
                 accessibilityLabel="Savings"
                 accessibilityState={{ selected: kind === "savings" }}
-              />
-              <Button
-                label="Debt"
-                onPress={() => setKind("debt")}
-                variant={kind === "debt" ? "primary" : "secondary"}
+                onPress={() => setKind("savings")}
+                style={{
+                  flex: 1,
+                  minHeight: 40,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  borderRadius: theme.radius.sm,
+                  backgroundColor: kind === "savings" ? theme.colors.primary : "transparent",
+                }}
+              >
+                <AppText
+                  variant="body"
+                  color={kind === "savings" ? theme.colors.onPrimary : theme.colors.muted}
+                >
+                  Savings
+                </AppText>
+              </Pressable>
+              <Pressable
                 accessibilityRole="tab"
                 accessibilityLabel="Debt"
                 accessibilityState={{ selected: kind === "debt" }}
-              />
-            </Row>
+                onPress={() => setKind("debt")}
+                style={{
+                  flex: 1,
+                  minHeight: 40,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  borderRadius: theme.radius.sm,
+                  backgroundColor: kind === "debt" ? theme.colors.primary : "transparent",
+                }}
+              >
+                <AppText
+                  variant="body"
+                  color={kind === "debt" ? theme.colors.onPrimary : theme.colors.muted}
+                >
+                  Debt
+                </AppText>
+              </Pressable>
+            </View>
             {kind === "savings" ? (
               <>
                 {(data.assetAccounts.length) === 0 ? (
@@ -115,11 +168,13 @@ export function GoalsScreen(): React.JSX.Element {
                     action={<Button label="Refresh" onPress={retry} />}
                   />
                 ) : (
-                  <Button
-                    label="+ New savings goal"
-                    onPress={() => navigation.navigate("GoalEditor", { kind: "savings" })}
-                    accessibilityLabel="Create savings goal"
-                  />
+                  <View style={{ alignItems: "flex-end", marginBottom: theme.spacing.lg }}>
+                    <Button
+                      label="+ New goal"
+                      onPress={() => navigation.navigate("GoalEditor", { kind: "savings" })}
+                      accessibilityLabel="Create savings goal"
+                    />
+                  </View>
                 )}
                 {data.savingsGoals.filter((goal) => !goal.archived).length === 0 ? (
                   <EmptyState
@@ -128,7 +183,10 @@ export function GoalsScreen(): React.JSX.Element {
                   />
                 ) : null}
                 {data.savingsGoals.filter((goal) => !goal.archived).length > 0 ? (
-                  <Card accessibilityLabel="Shared account allocation capacity">
+                  <Card
+                    accessibilityLabel="Shared account allocation capacity"
+                    style={{ marginBottom: theme.spacing.lg }}
+                  >
                     <AppText variant="heading" accessibilityRole="header">Shared-account allocation capacity</AppText>
                     {data.assetAccounts.map((account) => {
                       const goals = data.savingsGoals.filter((goal) => !goal.archived && goal.accountId === account.id);
@@ -205,9 +263,8 @@ export function GoalsScreen(): React.JSX.Element {
                     key={goal.id}
                     goal={goal}
                     dateFormat={workspace.dateFormat}
-                    onEdit={() => navigation.navigate("GoalEditor", { kind: "savings", goalId: goal.id })}
                     onAdd={() => navigation.navigate("GoalFunding", { goalId: goal.id })}
-                    onArchive={() => confirmArchive("savings", goal)}
+                    onActions={() => openGoalActions("savings", goal)}
                     onDetail={() => navigation.navigate("GoalDetail", { kind: "savings", goalId: goal.id })}
                   />
                 ))}
@@ -221,11 +278,13 @@ export function GoalsScreen(): React.JSX.Element {
                     action={<Button label="Refresh" onPress={retry} />}
                   />
                 ) : (
-                  <Button
-                    label="+ New debt goal"
-                    onPress={() => navigation.navigate("GoalEditor", { kind: "debt" })}
-                    accessibilityLabel="Create debt goal"
-                  />
+                  <View style={{ alignItems: "flex-end", marginBottom: theme.spacing.lg }}>
+                    <Button
+                      label="+ New goal"
+                      onPress={() => navigation.navigate("GoalEditor", { kind: "debt" })}
+                      accessibilityLabel="Create debt goal"
+                    />
+                  </View>
                 )}
                 {data.debtGoals.filter((goal) => !goal.archived).length === 0 ? (
                   <EmptyState
@@ -237,8 +296,7 @@ export function GoalsScreen(): React.JSX.Element {
                   <DebtGoalCard
                     key={goal.id}
                     goal={goal}
-                    onEdit={() => navigation.navigate("GoalEditor", { kind: "debt", goalId: goal.id })}
-                    onArchive={() => confirmArchive("debt", goal)}
+                    onActions={() => openGoalActions("debt", goal)}
                     onDetail={() => navigation.navigate("GoalDetail", { kind: "debt", goalId: goal.id })}
                   />
                 ))}
@@ -247,6 +305,92 @@ export function GoalsScreen(): React.JSX.Element {
           </>
         ) : null}
       </ScrollView>
+      <Modal
+        animationType="slide"
+        transparent
+        visible={actionKind !== null && actionGoal !== null}
+        onRequestClose={closeGoalActions}
+      >
+        <View style={{ flex: 1, justifyContent: "flex-end" }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss goal actions"
+            onPress={closeGoalActions}
+            style={{
+              position: "absolute",
+              top: 0,
+              right: 0,
+              bottom: 0,
+              left: 0,
+              backgroundColor: "rgba(0,0,0,0.4)",
+            }}
+          />
+          <View
+            style={{
+              backgroundColor: theme.colors.background,
+              borderTopLeftRadius: theme.radius.lg,
+              borderTopRightRadius: theme.radius.lg,
+              paddingTop: theme.spacing.lg,
+              paddingBottom: Math.max(insets.bottom, theme.spacing.lg),
+              paddingHorizontal: theme.spacing.lg,
+              gap: theme.spacing.sm,
+            }}
+          >
+            <View style={{ minHeight: 44, justifyContent: "center" }}>
+              <AppText variant="heading" accessibilityRole="header">
+                {actionGoal?.name ?? "Goal"} actions
+              </AppText>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Edit ${actionGoal?.name ?? "goal"}`}
+              onPress={() => {
+                if (!actionKind || !actionGoal) return;
+                const goalId = actionGoal.id;
+                const kindToEdit = actionKind;
+                closeGoalActions();
+                navigation.navigate("GoalEditor", { kind: kindToEdit, goalId });
+              }}
+              style={{
+                minHeight: 48,
+                justifyContent: "center",
+                paddingHorizontal: theme.spacing.md,
+                borderRadius: theme.radius.md,
+                borderWidth: 1,
+                borderColor: theme.colors.border,
+                backgroundColor: theme.colors.surface,
+              }}
+            >
+              <AppText>Edit goal</AppText>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Archive ${actionGoal?.name ?? "goal"}`}
+              onPress={() => {
+                if (!actionKind || !actionGoal) return;
+                const kindToArchive = actionKind;
+                const goalToArchive = actionGoal;
+                closeGoalActions();
+                confirmArchive(kindToArchive, goalToArchive);
+              }}
+              style={{
+                minHeight: 48,
+                justifyContent: "center",
+                paddingHorizontal: theme.spacing.md,
+                borderRadius: theme.radius.md,
+                borderWidth: 1,
+                borderColor: theme.colors.danger,
+                backgroundColor: theme.colors.surface,
+              }}
+            >
+              <AppText color={theme.colors.danger}>Archive goal</AppText>
+            </Pressable>
+            <View style={{ alignItems: "flex-end", marginTop: theme.spacing.xs }}>
+              <Button label="Cancel" variant="secondary" onPress={closeGoalActions} />
+            </View>
+          </View>
+        </View>
+      </Modal>
     </Screen>
   );
 }
@@ -254,66 +398,94 @@ export function GoalsScreen(): React.JSX.Element {
 function SavingsGoalCard({
   goal,
   dateFormat,
-  onEdit,
   onAdd,
-  onArchive,
+  onActions,
   onDetail,
 }: {
   goal: SavingsGoalView;
   dateFormat: DateFormat;
-  onEdit: () => void;
   onAdd: () => void;
-  onArchive: () => void;
+  onActions: () => void;
   onDetail: () => void;
 }): React.JSX.Element {
   const { theme } = useTheme();
   const [focused, setFocused] = useState(false);
   const fundingUnavailable = goal.accountArchived || goal.derivedState === "ACCOUNT_ARCHIVED";
-  const openActions = (): void => {
-    Alert.alert(
-      `${goal.name} goal actions`,
-      "Choose an action",
-      [
-        { text: "Edit goal", onPress: onEdit },
-        { text: "Archive goal", style: "destructive", onPress: onArchive },
-        { text: "Cancel", style: "cancel" },
-      ],
-    );
-  };
   return (
-    <View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${goal.name} savings goal card`}
-        accessibilityHint="Open full savings goal details"
-        accessibilityState={{ disabled: false }}
-        hitSlop={6}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        android_ripple={{ color: theme.colors.primary }}
-        onPress={onDetail}
-        style={({ pressed }) => ({
-          opacity: pressed ? 0.88 : 1,
-          marginBottom: theme.spacing.sm,
-        })}
-      >
-        <Card style={focused ? { borderWidth: 2, borderColor: theme.colors.primary } : undefined}>
-          <Row style={{ flexWrap: "wrap", alignItems: "flex-start" }}>
-            <AppText variant="heading" accessibilityRole="header">{goal.name}</AppText>
-            {goal.accountArchived ? <AppText variant="caption" color={theme.colors.danger}>Archived account</AppText> : null}
-          </Row>
-          <AppText>Target: {goal.targetAmountLabel}</AppText>
-          {goal.targetProgressLabel ? <AppText>{goal.targetProgressLabel}</AppText> : null}
-          {goal.targetRemainingLabel ? <AppText variant="caption">Target remaining: {goal.targetRemainingLabel}</AppText> : null}
+    <Card
+      accessibilityLabel={`${goal.name}. Savings goal summary`}
+      style={{
+        marginBottom: theme.spacing.md,
+        borderWidth: focused ? 2 : 1,
+        borderColor: focused ? theme.colors.primary : theme.colors.border,
+      }}
+    >
+      <Row style={{ alignItems: "flex-start", marginBottom: theme.spacing.sm }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${goal.name} savings goal card`}
+          accessibilityHint="Open full savings goal details"
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          android_ripple={{ color: theme.colors.primary }}
+          onPress={onDetail}
+          style={({ pressed }) => ({
+            flex: 1,
+            opacity: pressed ? 0.88 : 1,
+          })}
+        >
+          <AppText variant="heading" accessibilityRole="header">{goal.name}</AppText>
+          {goal.accountArchived ? (
+            <AppText variant="caption" color={theme.colors.danger}>Archived account</AppText>
+          ) : null}
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`More actions for ${goal.name}`}
+          hitSlop={8}
+          onPress={onActions}
+          style={{
+            width: 44,
+            height: 44,
+            marginTop: -theme.spacing.sm,
+            marginRight: -theme.spacing.sm,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <MaterialCommunityIcons
+            name="dots-horizontal"
+            size={22}
+            color={theme.colors.muted}
+          />
+        </Pressable>
+      </Row>
+      <View>
+        <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: theme.spacing.sm }}>
+          <AppText variant="caption" color={theme.colors.muted}>
+            Target: {goal.targetAmountLabel}
+          </AppText>
+          {goal.targetProgressLabel ? (
+            <AppText variant="caption" color={theme.colors.primary}>
+              {goal.targetProgressLabel}
+            </AppText>
+          ) : null}
+        </View>
           {goal.targetProgressLabel ? (
             <View
               accessibilityLabel={`Savings target progress bar: ${goal.allocationLabel} of ${goal.targetAmountLabel}, ${goal.targetProgressPercent ?? 0} percent`}
               accessibilityRole="progressbar"
-              style={{ height: 10, borderRadius: 5, backgroundColor: theme.colors.surfaceStrong, marginTop: theme.spacing.xs }}
+              style={{ height: 8, borderRadius: 4, backgroundColor: theme.colors.surfaceStrong, marginTop: theme.spacing.sm }}
             >
-              <View style={{ height: 10, borderRadius: 5, width: `${goal.targetProgressPercent ?? 0}%`, backgroundColor: goal.derivedState === "SHORTFALL" ? theme.colors.danger : theme.colors.primary }} />
+              <View style={{ height: 8, borderRadius: 4, width: `${goal.targetProgressPercent ?? 0}%`, backgroundColor: goal.derivedState === "SHORTFALL" ? theme.colors.danger : theme.colors.primary }} />
             </View>
           ) : null}
+        <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", marginTop: theme.spacing.md }}>
+          <View style={{ flexShrink: 1, paddingRight: theme.spacing.sm }}>
+            {goal.targetRemainingLabel ? (
+              <AppText variant="caption" color={theme.colors.muted}>Target remaining:</AppText>
+            ) : null}
+            {goal.targetRemainingLabel ? <AppText>{goal.targetRemainingLabel}</AppText> : null}
           {goal.derivedState === "SHORTFALL" && goal.shortfallLabel ? (
             <AppText variant="caption" color={theme.colors.danger}>Shortfall: {goal.shortfallLabel}</AppText>
           ) : null}
@@ -326,77 +498,116 @@ function SavingsGoalCard({
             </AppText>
           ) : null}
           {goal.targetDate ? <AppText variant="caption">Target date: {displayCalendarDate(goal.targetDate, dateFormat)}</AppText> : null}
-        </Card>
+          </View>
+          {!fundingUnavailable ? (
+            <Button label="+ Add funds" onPress={onAdd} accessibilityLabel="Add Funds" />
+          ) : null}
+        </View>
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`View goal details: ${goal.name}`}
+        onPress={onDetail}
+        style={{
+          minHeight: 44,
+          marginTop: theme.spacing.md,
+          borderTopWidth: 1,
+          borderTopColor: theme.colors.border,
+          flexDirection: "row",
+          alignItems: "flex-end",
+          justifyContent: "space-between",
+          paddingTop: theme.spacing.sm,
+        }}
+      >
+        <AppText variant="caption" color={theme.colors.muted}>View goal details</AppText>
+        <MaterialCommunityIcons name="chevron-right" size={18} color={theme.colors.muted} />
       </Pressable>
-      <Row style={{ marginTop: theme.spacing.sm, flexWrap: "wrap", alignItems: "stretch" }}>
-        {!fundingUnavailable ? <Button label="Add Funds" onPress={onAdd} /> : null}
-        <Button label="More" accessibilityLabel={`More actions for ${goal.name}`} onPress={openActions} variant="secondary" />
-      </Row>
-      <Button label={`View goal details: ${goal.name}`} onPress={onDetail} variant="secondary" />
-    </View>
+    </Card>
   );
 }
 
 function DebtGoalCard({
   goal,
-  onEdit,
-  onArchive,
+  onActions,
   onDetail,
 }: {
   goal: DebtGoalView;
-  onEdit: () => void;
-  onArchive: () => void;
+  onActions: () => void;
   onDetail: () => void;
 }): React.JSX.Element {
   const { theme } = useTheme();
   const [focused, setFocused] = useState(false);
-  const openActions = (): void => {
-    Alert.alert(
-      `${goal.name} goal actions`,
-      "Choose an action",
-      [
-        { text: "Edit goal", onPress: onEdit },
-        { text: "Archive goal", style: "destructive", onPress: onArchive },
-        { text: "Cancel", style: "cancel" },
-      ],
-    );
-  };
   return (
-    <View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${goal.name} debt goal card`}
-        accessibilityHint="Open full debt goal details"
-        accessibilityState={{ disabled: false }}
-        hitSlop={6}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        android_ripple={{ color: theme.colors.primary }}
-        onPress={onDetail}
-        style={({ pressed }) => ({
-          opacity: pressed ? 0.88 : 1,
-          marginBottom: theme.spacing.sm,
-        })}
-      >
-        <Card style={focused ? { borderWidth: 2, borderColor: theme.colors.primary } : undefined}>
-          <Row style={{ flexWrap: "wrap", alignItems: "flex-start" }}>
-            <AppText variant="heading" accessibilityRole="header">{goal.name}</AppText>
-            {goal.accountArchived ? <AppText variant="caption" color={theme.colors.danger}>Archived account</AppText> : null}
-          </Row>
-          <AppText variant="caption">Target liability: {goal.targetBalanceLabel}</AppText>
-          <AppText variant="caption">{`${goal.targetProgressLabel}: ${goal.targetProgressPercent}%`}</AppText>
+    <Card
+      accessibilityLabel={`${goal.name}. Debt goal summary`}
+      style={{
+        marginBottom: theme.spacing.md,
+        borderWidth: focused ? 2 : 1,
+        borderColor: focused ? theme.colors.primary : theme.colors.border,
+      }}
+    >
+      <Row style={{ alignItems: "flex-start", marginBottom: theme.spacing.sm }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${goal.name} debt goal card`}
+          accessibilityHint="Open full debt goal details"
+          hitSlop={6}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          android_ripple={{ color: theme.colors.primary }}
+          onPress={onDetail}
+          style={({ pressed }) => ({
+            flex: 1,
+            opacity: pressed ? 0.88 : 1,
+          })}
+        >
+          <AppText variant="heading" accessibilityRole="header">{goal.name}</AppText>
+          {goal.accountArchived ? (
+            <AppText variant="caption" color={theme.colors.danger}>Archived account</AppText>
+          ) : null}
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`More actions for ${goal.name}`}
+          hitSlop={8}
+          onPress={onActions}
+          style={{
+            width: 44,
+            height: 44,
+            marginTop: -theme.spacing.sm,
+            marginRight: -theme.spacing.sm,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <MaterialCommunityIcons
+            name="dots-horizontal"
+            size={22}
+            color={theme.colors.muted}
+          />
+        </Pressable>
+      </Row>
+      <View>
+        <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: theme.spacing.sm }}>
+          <AppText variant="caption" color={theme.colors.muted}>Target liability: {goal.targetBalanceLabel}</AppText>
+          <AppText variant="caption" color={goal.targetReached ? theme.colors.success : theme.colors.primary}>
+            {`${goal.targetProgressPercent}%`}
+          </AppText>
+        </View>
+        <AppText variant="caption" color={theme.colors.muted}>{`${goal.targetProgressLabel}: ${goal.targetProgressPercent}%`}</AppText>
+          <View
+            accessibilityRole="progressbar"
+            accessibilityLabel={`Debt target progress bar: ${goal.remainingLabel} remaining of target ${goal.targetBalanceLabel}, ${goal.targetProgressPercent} percent`}
+            style={{ height: 8, borderRadius: 4, backgroundColor: theme.colors.surfaceStrong, marginTop: theme.spacing.sm }}
+          >
+            <View style={{ height: 8, borderRadius: 4, width: `${goal.targetProgressPercent}%`, backgroundColor: goal.targetReached ? theme.colors.success : theme.colors.primary }} />
+          </View>
+        <View style={{ marginTop: theme.spacing.md }}>
           {goal.targetReached ? (
             <AppText color={theme.colors.success}>Target reached</AppText>
           ) : (
             <AppText>Remaining debt: {goal.remainingLabel}</AppText>
           )}
-          <View
-            accessibilityRole="progressbar"
-            accessibilityLabel={`Debt target progress bar: ${goal.remainingLabel} remaining of target ${goal.targetBalanceLabel}, ${goal.targetProgressPercent} percent`}
-            style={{ height: 10, borderRadius: 5, backgroundColor: theme.colors.surfaceStrong, marginTop: theme.spacing.xs }}
-          >
-            <View style={{ height: 10, borderRadius: 5, width: `${goal.targetProgressPercent}%`, backgroundColor: goal.targetReached ? theme.colors.success : theme.colors.primary }} />
-          </View>
           {goal.balanceState === "CREDIT" ? (
             <AppText variant="caption" color={theme.colors.success}>The account is in credit.</AppText>
           ) : null}
@@ -408,12 +619,26 @@ function DebtGoalCard({
               Debt regressed by {goal.netLiabilityChangeLabel} since baseline.
             </AppText>
           ) : null}
-        </Card>
+        </View>
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`View goal details: ${goal.name}`}
+        onPress={onDetail}
+        style={{
+          minHeight: 44,
+          marginTop: theme.spacing.md,
+          borderTopWidth: 1,
+          borderTopColor: theme.colors.border,
+          flexDirection: "row",
+          alignItems: "flex-end",
+          justifyContent: "space-between",
+          paddingTop: theme.spacing.sm,
+        }}
+      >
+        <AppText variant="caption" color={theme.colors.muted}>View goal details</AppText>
+        <MaterialCommunityIcons name="chevron-right" size={18} color={theme.colors.muted} />
       </Pressable>
-      <Row style={{ marginTop: theme.spacing.sm }}>
-        <Button label="More" accessibilityLabel={`More actions for ${goal.name}`} onPress={openActions} variant="secondary" />
-      </Row>
-      <Button label={`View goal details: ${goal.name}`} onPress={onDetail} variant="secondary" />
-    </View>
+    </Card>
   );
 }
