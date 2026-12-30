@@ -858,6 +858,7 @@ export type FinanceRepository = {
   createCategory(input: NewCategoryInput): Promise<void>;
   updateCategory(input: UpdateCategoryInput): Promise<void>;
   archiveCategory(id: string): Promise<void>;
+  unarchiveCategory(id: string): Promise<void>;
   paymentModes(workspaceId: string): Promise<readonly PaymentModeView[]>;
   createPaymentMode(input: NewPaymentModeInput): Promise<void>;
   updatePaymentMode(input: UpdatePaymentModeInput): Promise<void>;

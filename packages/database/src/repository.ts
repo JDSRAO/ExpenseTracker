@@ -749,7 +749,21 @@ export class SqliteExpenseRepository implements ExpenseRepository {
 
   private accountForCategory(category: Category, existing?: Account): Account {
     const base = existing ?? this.categoryAccount(category);
-    return { ...base, ...category, name: category.name, type: category.type, classification: category.type, active: category.active };
+    const { archivedAt: _existingArchivedAt, ...baseWithoutArchive } = base;
+    void _existingArchivedAt;
+    const { archivedAt: _categoryArchivedAt, ...categoryWithoutArchive } = category;
+    void _categoryArchivedAt;
+    const account: Account = {
+      ...baseWithoutArchive,
+      ...categoryWithoutArchive,
+      name: category.name,
+      type: category.type,
+      classification: category.type,
+      active: category.active,
+    };
+    return category.archivedAt === undefined
+      ? account
+      : { ...account, archivedAt: category.archivedAt };
   }
 
   public async createCategory(category: Category): Promise<Category> {
@@ -1173,6 +1187,27 @@ export class SqliteExpenseRepository implements ExpenseRepository {
     const current = await this.getCategory(id);
     if (current === null) throw new NotFoundError("category", id);
     await this.updateCategory({ ...this.withArchive(current, archivedAt), active: false }, "ARCHIVE");
+  }
+
+  public async unarchiveCategory(id: string, unarchivedAt = this.now()): Promise<void> {
+    const current = await this.getCategory(id);
+    if (current === null) throw new NotFoundError("category", id);
+    if (current.archivedAt === undefined) {
+      throw new ConflictError("Category is not archived");
+    }
+    const { archivedAt: _archivedAt, ...rest } = current;
+    void _archivedAt;
+    await this.updateCategory({
+      ...rest,
+      active: true,
+      updatedAt: unarchivedAt,
+      sync: {
+        ...current.sync,
+        revision: current.sync.revision + 1,
+        updatedByClientId: this.clientId,
+        changeId: this.id(),
+      },
+    });
   }
 
   public async archivePaymentMode(id: string, archivedAt = this.now()): Promise<void> {

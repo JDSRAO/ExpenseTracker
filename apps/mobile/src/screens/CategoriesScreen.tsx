@@ -79,6 +79,11 @@ export function CategoriesScreen(): React.JSX.Element {
     message: string;
   } | null>(null);
   const [archivingId, setArchivingId] = useState<string | null>(null);
+  const [unarchivingId, setUnarchivingId] = useState<string | null>(null);
+  const [unarchiveError, setUnarchiveError] = useState<{
+    categoryId: string;
+    message: string;
+  } | null>(null);
   const [successMessage, setSuccessMessage] = useState("");
 
   const load = useCallback(
@@ -241,6 +246,43 @@ export function CategoriesScreen(): React.JSX.Element {
           text: "Archive category",
           style: "destructive",
           onPress: () => void archive(category),
+        },
+      ],
+    );
+  };
+
+  const unarchive = async (category: CategoryView): Promise<void> => {
+    setUnarchivingId(category.id);
+    setUnarchiveError(null);
+    setSuccessMessage("");
+    try {
+      await repository.unarchiveCategory(category.id);
+      setSuccessMessage(
+        `${category.name} restored. It is available for new activity again.`,
+      );
+      refresh();
+    } catch (cause) {
+      setUnarchiveError({
+        categoryId: category.id,
+        message:
+          cause instanceof Error
+            ? cause.message
+            : "The category could not be restored.",
+      });
+    } finally {
+      setUnarchivingId(null);
+    }
+  };
+
+  const confirmUnarchive = (category: CategoryView): void => {
+    Alert.alert(
+      `Restore ${category.name}?`,
+      "The category will be available for new activity again. Historical transaction labels stay unchanged.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Restore category",
+          onPress: () => void unarchive(category),
         },
       ],
     );
@@ -479,10 +521,28 @@ export function CategoriesScreen(): React.JSX.Element {
                   )?.name ?? category.icon ?? "Not selected"}
                 </AppText>
                 {category.archived ? (
-                  <AppText variant="caption">
-                    Archived categories stay available for historical
-                    transaction labels.
-                  </AppText>
+                  <View style={{ gap: theme.spacing.sm }}>
+                    <AppText variant="caption">
+                      Archived categories stay available for historical
+                      transaction labels.
+                    </AppText>
+                    {unarchiveError?.categoryId === category.id ? (
+                      <AppText
+                        accessibilityRole="alert"
+                        color={theme.colors.danger}
+                      >
+                        {unarchiveError.message} You can retry restoring this
+                        category.
+                      </AppText>
+                    ) : null}
+                    <Button
+                      label="Restore category"
+                      variant="secondary"
+                      accessibilityLabel={`Restore ${category.name}`}
+                      busy={unarchivingId === category.id}
+                      onPress={() => confirmUnarchive(category)}
+                    />
+                  </View>
                 ) : (
                   <View style={{ gap: theme.spacing.sm }}>
                     <Button

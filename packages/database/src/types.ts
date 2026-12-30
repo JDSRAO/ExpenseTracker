@@ -312,6 +312,7 @@ export interface ExpenseRepository {
   listCategoryHierarchy(workspaceId: string, includeArchived?: boolean): Promise<readonly CategoryHierarchyEntry[]>;
   updateCategory(category: Category): Promise<Category>;
   archiveCategory(id: string, archivedAt: string): Promise<void>;
+  unarchiveCategory(id: string, unarchivedAt: string): Promise<void>;
 
   createPaymentMode(paymentMode: PaymentMode): Promise<PaymentMode>;
   getPaymentMode(id: string): Promise<PaymentMode | null>;

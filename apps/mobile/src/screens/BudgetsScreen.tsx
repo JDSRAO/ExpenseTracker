@@ -150,12 +150,22 @@ export function BudgetsScreen(): React.JSX.Element {
               </Row>
             </LedgerRow>
             <LedgerRow separator={false}>
-              <AppText variant="caption">
-                Rollover: {budget.rollover ? "enabled" : "disabled"}
-              </AppText>
-              <AppText variant="caption">
-                Status: {StatusText(budget.state)}
-              </AppText>
+              <View style={{ gap: theme.spacing.sm }}>
+                <AppText variant="caption">
+                  Rollover: {budget.rollover ? "enabled" : "disabled"}
+                </AppText>
+                <AppText variant="caption">
+                  Status: {StatusText(budget.state)}
+                </AppText>
+                <Button
+                  label="Edit budget"
+                  accessibilityLabel={`Edit ${budget.name}`}
+                  variant="secondary"
+                  onPress={() =>
+                    navigation.navigate("BudgetEditor", { budgetId: budget.id })
+                  }
+                />
+              </View>
             </LedgerRow>
           </LedgerGroup>
         ))}

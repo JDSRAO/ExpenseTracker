@@ -2353,6 +2353,11 @@ describe("SqliteExpenseRepository", () => {
     expect(await entryFor(standalone.id)).toMatchObject({ role: "STANDALONE_LEAF", eligibleForTransaction: true });
     expect((await data.repository.getCategory(child.id))?.parentId).toBe(standalone.id);
     expect((await data.repository.getCategory(child.id))?.archivedAt).toBe("2026-01-04T00:00:00.000Z");
+
+    await data.repository.unarchiveCategory(child.id, "2026-01-05T00:00:00.000Z");
+    expect(await entryFor(child.id)).toMatchObject({ role: "CHILD_LEAF", eligibleForTransaction: true });
+    expect((await data.repository.getCategory(child.id))?.archivedAt).toBeUndefined();
+    expect((await data.repository.getCategory(child.id))?.active).toBe(true);
   });
 
   it("blocks archiving while children are active, then preserves archived children without cascading", async () => {

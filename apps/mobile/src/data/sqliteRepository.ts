@@ -3219,6 +3219,11 @@ export class SqliteFinanceRepository implements FinanceRepository {
     await repository.archiveCategory(id, new Date().toISOString());
   }
 
+  async unarchiveCategory(id: string): Promise<void> {
+    const repository = await this.expenseRepository();
+    await repository.unarchiveCategory(id, new Date().toISOString());
+  }
+
   async paymentModes(workspaceId: string): Promise<readonly PaymentModeView[]> {
     const repository = await this.expenseRepository();
     const modes = await repository.listPaymentModes(workspaceId, true);

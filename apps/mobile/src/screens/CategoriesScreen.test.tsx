@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
     createCategory: vi.fn(),
     updateCategory: vi.fn(),
     archiveCategory: vi.fn(),
+    unarchiveCategory: vi.fn(),
   },
   refresh: vi.fn(),
 }));
@@ -319,6 +320,7 @@ beforeEach(() => {
   mocks.repository.createCategory.mockResolvedValue(undefined);
   mocks.repository.updateCategory.mockResolvedValue(undefined);
   mocks.repository.archiveCategory.mockResolvedValue(undefined);
+  mocks.repository.unarchiveCategory.mockResolvedValue(undefined);
 });
 
 afterEach(() => {
@@ -629,6 +631,40 @@ describe("CategoriesScreen lifecycle", () => {
       await Promise.resolve();
     });
     expect(mocks.repository.archiveCategory).toHaveBeenCalledWith("expense-1");
+    expect(mocks.refresh).toHaveBeenCalledOnce();
+  });
+
+  it("restores an archived category through a confirmed action", async () => {
+    mocks.repository.categories.mockResolvedValue([
+      ...categories,
+      {
+        id: "archived-expense",
+        name: "Old category",
+        type: "EXPENSE" as const,
+        color: "#B45309",
+        icon: "food",
+        active: false,
+        archived: true,
+        depth: 1,
+        role: "INACTIVE" as const,
+      },
+    ]);
+    await act(async () => {
+      renderer = TestRenderer.create(<CategoriesScreen />);
+      await Promise.resolve();
+    });
+    const root = renderer!;
+    act(() => pressByLabel(root, "Restore Old category"));
+    expect(mocks.alert).toHaveBeenCalledOnce();
+    expect(mocks.repository.unarchiveCategory).not.toHaveBeenCalled();
+    const buttons = mocks.alert.mock.calls[0]?.[2] as
+      | readonly { text?: string; onPress?: () => void }[]
+      | undefined;
+    await act(async () => {
+      buttons?.find((button) => button.text === "Restore category")?.onPress?.();
+      await Promise.resolve();
+    });
+    expect(mocks.repository.unarchiveCategory).toHaveBeenCalledWith("archived-expense");
     expect(mocks.refresh).toHaveBeenCalledOnce();
   });
 

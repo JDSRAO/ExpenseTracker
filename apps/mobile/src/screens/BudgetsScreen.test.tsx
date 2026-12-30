@@ -221,6 +221,30 @@ describe("BudgetsScreen floating action button", () => {
 });
 
 describe("BudgetsScreen monitoring", () => {
+  it("opens an existing budget in the edit screen", async () => {
+    budgetsData = [{
+      id: "budget-1",
+      name: "Groceries",
+      categoryName: "Overall",
+      period: "2026-12-01 to 2026-12-31",
+      spentLabel: "$500",
+      limitLabel: "$2,500",
+      remainingLabel: "$2,000",
+      utilization: 20,
+      state: "on-track",
+      rollover: false,
+    }];
+    await act(async () => {
+      renderer = TestRenderer.create(<BudgetsScreen />);
+    });
+    const edit = renderer!.root.findAll(
+      (item) => item.props.accessibilityLabel === "Edit Groceries",
+    )[0];
+    expect(edit).toBeDefined();
+    await act(async () => edit?.props.onPress());
+    expect(mocks.navigate).toHaveBeenCalledWith("BudgetEditor", { budgetId: "budget-1" });
+  });
+
   it("offers management from the empty state", async () => {
     await act(async () => {
       renderer = TestRenderer.create(<BudgetsScreen />);
