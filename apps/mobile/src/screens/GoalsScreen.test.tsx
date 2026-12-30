@@ -198,6 +198,9 @@ function goalsView() {
     assetAccounts: [{
       id: "asset-1", name: "Bank", active: true, currency: "INR", scale: 2,
       classification: "ASSET", accountType: "SAVINGS", outstandingMinor: 500000, outstandingLabel: "₹5,000",
+      savingsAllocatedLabel: "₹6,000",
+      savingsAvailableForIncreaseMinor: 0,
+      savingsAvailableForIncreaseLabel: "₹0",
     }],
     liabilityAccounts: [{
       id: "liability-1", name: "Credit card", active: true, currency: "INR", scale: 2,
@@ -271,6 +274,26 @@ describe("GoalsScreen", () => {
     await act(async () => { pressByLabel(root, "Save goal"); });
     expect(JSON.stringify(root.toJSON())).toContain("Could not save the goal.");
     expect(root.root.findAll((node) => node.props.accessibilityLabel === "Cancel").length).toBeGreaterThan(0);
+  });
+
+  it("shows available allocation and translates the balance conflict", async () => {
+    mocks.repository.createSavingsGoal.mockRejectedValue(
+      new Error("Savings allocation increase would exceed the ledger-derived account balance"),
+    );
+    let root!: TestRenderer.ReactTestRenderer;
+    await act(async () => { root = TestRenderer.create(<GoalsScreen />); });
+    await act(async () => { pressByLabel(root, "Create savings goal"); });
+    const textBeforeSave = JSON.stringify(root.toJSON());
+    expect(textBeforeSave).toContain("Available to allocate");
+    expect(textBeforeSave).toContain("₹0");
+    await act(async () => {
+      input(root, "Goal name").props.onChangeText("Emergency");
+      input(root, "Target amount").props.onChangeText("10000");
+      input(root, "Allocation from ledger asset balance").props.onChangeText("1000");
+    });
+    await act(async () => { pressByLabel(root, "Save goal"); });
+    expect(JSON.stringify(root.toJSON())).toContain("This allocation is too high");
+    expect(JSON.stringify(root.toJSON())).toContain("maximum available");
   });
 
   it("shows an archived-account state", async () => {

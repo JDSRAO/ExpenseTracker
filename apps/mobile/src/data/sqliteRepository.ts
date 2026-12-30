@@ -2152,6 +2152,12 @@ export class SqliteFinanceRepository implements FinanceRepository {
           .filter((account) => account.active && account.classification === "ASSET")
           .map(async (account): Promise<EntryOption> => {
             const balance = await repository.getAccountBalance(account.id, asOf);
+            const coverage = calculateSavingsGoalAllocationReadModel(
+              account,
+              savingsGoals,
+              entries,
+              asOf,
+            );
             return {
               id: account.id,
               name: account.name,
@@ -2162,6 +2168,9 @@ export class SqliteFinanceRepository implements FinanceRepository {
               accountType: account.type as "CASH" | "SAVINGS" | "CURRENT" | "DIGITAL_WALLET" | "CREDIT_CARD" | "CUSTOM",
               outstandingMinor: balance.amountMinor,
               outstandingLabel: formatMoney(balance.amountMinor, balance.currency, account.scale, numberFormat),
+              savingsAllocatedLabel: formatMoney(coverage.allocatedMinor, coverage.currency, coverage.scale, numberFormat),
+              savingsAvailableForIncreaseMinor: coverage.availableForIncreaseMinor,
+              savingsAvailableForIncreaseLabel: formatMoney(coverage.availableForIncreaseMinor, coverage.currency, coverage.scale, numberFormat),
             };
           }),
       ),

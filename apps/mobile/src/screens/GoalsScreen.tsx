@@ -191,7 +191,19 @@ export function GoalsScreen(): React.JSX.Element {
       resetForm();
       refresh();
     } catch (cause) {
-      setFormError(cause instanceof Error ? cause.message : "Could not save the goal.");
+      const message = cause instanceof Error ? cause.message : "";
+      if (message === "Savings allocation increase would exceed the ledger-derived account balance") {
+        const account = savingsAccounts.find((item) => item.id === accountId);
+        setFormError(
+          account?.savingsAvailableForIncreaseLabel
+            ? `This allocation is too high. The maximum available to allocate from this account is ${account.savingsAvailableForIncreaseLabel}. Reduce the allocation or choose another asset account.`
+            : "This allocation is too high for the account balance. Reduce the allocation or choose another asset account.",
+        );
+      } else if (message === "Savings allocations cannot exceed a negative ledger-derived account balance") {
+        setFormError("This account has no positive ledger balance available. Add money to the account or choose another asset account.");
+      } else {
+        setFormError(message || "Could not save the goal.");
+      }
     } finally {
       setSaving(false);
     }
@@ -226,6 +238,7 @@ export function GoalsScreen(): React.JSX.Element {
 
   const savingsAccounts = data?.assetAccounts ?? [];
   const liabilityAccounts = data?.liabilityAccounts ?? [];
+  const selectedSavingsAccount = savingsAccounts.find((item) => item.id === accountId);
 
   return (
     <Screen padded={false}>
@@ -348,6 +361,19 @@ export function GoalsScreen(): React.JSX.Element {
                       ? "Ledger balance is shown in the goal card; this allocation does not move money."
                       : "Starting balance comes from the current ledger-derived liability balance."}
                   </AppText>
+                ) : null}
+                {kind === "savings" && accountId ? (
+                  selectedSavingsAccount?.savingsAvailableForIncreaseLabel ? (
+                    <Card>
+                      <AppText variant="caption" color={theme.colors.muted}>Available to allocate</AppText>
+                      <AppText>{selectedSavingsAccount.savingsAvailableForIncreaseLabel}</AppText>
+                      {selectedSavingsAccount.savingsAllocatedLabel ? (
+                        <AppText variant="caption" color={theme.colors.muted}>
+                          Already earmarked: {selectedSavingsAccount.savingsAllocatedLabel}
+                        </AppText>
+                      ) : null}
+                    </Card>
+                  ) : null
                 ) : null}
                 <Field
                   label={kind === "savings" ? "Target amount" : "Target liability balance"}

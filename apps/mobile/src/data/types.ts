@@ -740,6 +740,9 @@ export type EntryOption = {
   accountType?: "CASH" | "SAVINGS" | "CURRENT" | "DIGITAL_WALLET" | "CREDIT_CARD" | "CUSTOM";
   outstandingMinor?: number;
   outstandingLabel?: string;
+  savingsAllocatedLabel?: string;
+  savingsAvailableForIncreaseMinor?: number;
+  savingsAvailableForIncreaseLabel?: string;
   /** Full display path for category options, for example "Bills -> Electricity". */
   path?: string;
   /** Parent name for a child leaf; undefined for standalone leaves. Used only as a section heading. */
