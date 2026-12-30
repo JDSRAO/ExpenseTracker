@@ -1,6 +1,6 @@
 # Goals tab redesign
 
-**Status:** planned
+**Status:** completed
 
 ## Goal and user value
 

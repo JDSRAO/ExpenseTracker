@@ -1,6 +1,6 @@
 # 002 - Add goal detail route
 
-**Status:** pending
+**Status:** done
 
 ## Relative links
 

@@ -1,6 +1,6 @@
 # 006 - Verify UX and update documentation
 
-**Status:** pending
+**Status:** done
 
 ## Relative links
 

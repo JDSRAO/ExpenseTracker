@@ -1,6 +1,6 @@
 # 005 - Consolidate capacity and accessibility states
 
-**Status:** pending
+**Status:** done
 
 ## Relative links
 

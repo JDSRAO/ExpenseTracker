@@ -1,6 +1,6 @@
 # 004 - Redesign debt goal cards
 
-**Status:** pending
+**Status:** done
 
 ## Relative links
 

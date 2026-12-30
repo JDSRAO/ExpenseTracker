@@ -1,6 +1,6 @@
 # 003 - Redesign savings goal cards
 
-**Status:** pending
+**Status:** done
 
 ## Relative links
 

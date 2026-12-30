@@ -10,7 +10,7 @@ import {
 import { useCallback, useState } from "react";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { ActivityIndicator, Alert, ScrollView, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, ScrollView, View } from "react-native";
 import { WorkspaceHeader } from "../components/WorkspaceHeader";
 import { displayCalendarDate } from "../data/displayFormat";
 import type { DateFormat } from "@expense/domain";
@@ -32,9 +32,8 @@ export function GoalsScreen(): React.JSX.Element {
     () => repository.goals(workspaceId),
     [repository, workspaceId],
   );
-  const { data, loading, error, retry } = useRepositoryData(load, refreshToken);
+  const { data, loading, error, recovery, retry } = useRepositoryData(load, refreshToken);
   const [kind, setKind] = useState<GoalKind>("savings");
-  const [archivingId, setArchivingId] = useState<string | null>(null);
 
   const confirmArchive = (goalKind: GoalKind, goal: SavingsGoalView | DebtGoalView): void => {
     Alert.alert(
@@ -48,7 +47,6 @@ export function GoalsScreen(): React.JSX.Element {
           text: "Archive goal",
           style: "destructive",
           onPress: async () => {
-            setArchivingId(goal.id);
             try {
               if (goalKind === "savings") await repository.archiveSavingsGoal(goal.id);
               else await repository.archiveDebtGoal(goal.id);
@@ -58,8 +56,6 @@ export function GoalsScreen(): React.JSX.Element {
                 "Goal not archived",
                 cause instanceof Error ? cause.message : "Could not archive the goal.",
               );
-            } finally {
-              setArchivingId(null);
             }
           },
         },
@@ -72,12 +68,22 @@ export function GoalsScreen(): React.JSX.Element {
     <Screen padded={false}>
       <ScrollView contentContainerStyle={{ padding: theme.spacing.lg, paddingBottom: theme.spacing.xl }}>
         <WorkspaceHeader />
-        {loading && !data ? <ActivityIndicator style={{ margin: 24 }} /> : null}
+        {loading && !data ? (
+          <ActivityIndicator
+            accessibilityLabel="Loading goals"
+            accessibilityHint="The savings and debt goals are being loaded."
+            style={{ margin: 24 }}
+          />
+        ) : null}
         {error ? (
           <EmptyState
-            title="Goals unavailable"
-            description={error}
-            action={<Button label="Try again" onPress={retry} />}
+            title={recovery?.title ?? "Goals unavailable"}
+            description={`${error} Try again to reload goals. No saved data is changed.`}
+            action={
+              recovery?.retryability === "non_retryable"
+                ? <AppText variant="caption" color={theme.colors.muted}>Restore a compatible backup, then retry.</AppText>
+                : <Button label="Try again" onPress={retry} accessibilityLabel="Try loading goals again" />
+            }
           />
         ) : null}
         {data ? (
@@ -87,11 +93,17 @@ export function GoalsScreen(): React.JSX.Element {
                 label="Savings"
                 onPress={() => setKind("savings")}
                 variant={kind === "savings" ? "primary" : "secondary"}
+                accessibilityRole="tab"
+                accessibilityLabel="Savings"
+                accessibilityState={{ selected: kind === "savings" }}
               />
               <Button
                 label="Debt"
                 onPress={() => setKind("debt")}
                 variant={kind === "debt" ? "primary" : "secondary"}
+                accessibilityRole="tab"
+                accessibilityLabel="Debt"
+                accessibilityState={{ selected: kind === "debt" }}
               />
             </Row>
             {kind === "savings" ? (
@@ -117,15 +129,26 @@ export function GoalsScreen(): React.JSX.Element {
                 ) : null}
                 {data.savingsGoals.filter((goal) => !goal.archived).length > 0 ? (
                   <Card accessibilityLabel="Shared account allocation capacity">
-                    <AppText variant="heading">Shared-account allocation capacity</AppText>
+                    <AppText variant="heading" accessibilityRole="header">Shared-account allocation capacity</AppText>
                     {data.assetAccounts.map((account) => {
                       const goals = data.savingsGoals.filter((goal) => !goal.archived && goal.accountId === account.id);
                       if (goals.length === 0) return null;
+                      const shortfallLabels = goals
+                        .map((goal) => goal.shortfallLabel)
+                        .filter((label): label is string => Boolean(label));
+                      const shortfallText = shortfallLabels.length > 0
+                        ? shortfallLabels.join(", ")
+                        : "None";
                       return (
-                        <Card key={account.id} accessibilityLabel={`${account.name} stacked allocation capacity`}>
-                          <AppText>{account.name}</AppText>
+                        <View
+                          key={account.id}
+                          accessibilityLabel={`${account.name}. Allocated ${account.savingsAllocatedLabel}. Available ${account.savingsAvailableForIncreaseLabel ?? "₹0"}. Shortfall ${shortfallText}.`}
+                          style={{ marginTop: theme.spacing.sm, gap: theme.spacing.xs }}
+                        >
+                          <AppText variant="heading">{account.name}</AppText>
                           <View
-                            accessibilityLabel={`${account.name} stacked allocation bar`}
+                            accessibilityLabel={`${account.name} allocation capacity. Allocated ${account.savingsAllocatedLabel}, ${account.savingsStackAllocatedPercent ?? 0} percent. Available ${account.savingsAvailableForIncreaseLabel ?? "₹0"}, ${account.savingsStackUnallocatedPercent ?? 0} percent. Shortfall ${shortfallText}, ${account.savingsStackShortfallPercent ?? 0} percent.`}
+                            accessibilityRole="progressbar"
                             style={{
                               height: 12,
                               borderRadius: 6,
@@ -137,7 +160,7 @@ export function GoalsScreen(): React.JSX.Element {
                             }}
                           >
                             <View
-                              accessibilityLabel={`Active allocations ${account.savingsAllocatedLabel}`}
+                              accessibilityLabel={`Allocated ${account.savingsAllocatedLabel}, ${account.savingsStackAllocatedPercent ?? 0} percent`}
                               style={{
                                 height: 12,
                                 width: `${account.savingsStackAllocatedPercent ?? 0}%`,
@@ -145,7 +168,7 @@ export function GoalsScreen(): React.JSX.Element {
                               }}
                             />
                             <View
-                              accessibilityLabel={`Unallocated capacity ${account.savingsAvailableForIncreaseLabel}`}
+                              accessibilityLabel={`Available ${account.savingsAvailableForIncreaseLabel ?? "₹0"}, ${account.savingsStackUnallocatedPercent ?? 0} percent`}
                               style={{
                                 height: 12,
                                 width: `${account.savingsStackUnallocatedPercent ?? 0}%`,
@@ -154,7 +177,7 @@ export function GoalsScreen(): React.JSX.Element {
                             />
                             {(account.savingsStackShortfallPercent ?? 0) > 0 ? (
                               <View
-                                accessibilityLabel={`Allocation shortfall ${account.savingsShortfallMinor ?? 0}`}
+                                accessibilityLabel={`Shortfall ${shortfallText}, ${account.savingsStackShortfallPercent ?? 0} percent`}
                                 style={{
                                   height: 12,
                                   width: `${account.savingsStackShortfallPercent ?? 0}%`,
@@ -163,18 +186,16 @@ export function GoalsScreen(): React.JSX.Element {
                               />
                             ) : null}
                           </View>
-                          {goals.map((goal) => (
-                            <AppText key={goal.id}>
-                              {goal.name}: {goal.allocationLabel}
+                          <AppText variant="caption">Active allocations: {account.savingsAllocatedLabel}</AppText>
+                          <AppText variant="caption">Available capacity: {account.savingsAvailableForIncreaseLabel ?? "₹0"}</AppText>
+                          {shortfallLabels.length > 0 ? (
+                            <AppText variant="caption" accessibilityRole="alert" color={theme.colors.danger}>
+                              Account shortfall: {shortfallLabels.join(", ")}
                             </AppText>
-                          ))}
-                          <AppText>Unallocated balance: {account.savingsAvailableForIncreaseLabel ?? "₹0"}</AppText>
-                          {goals.map((goal) => goal.shortfallLabel ? (
-                            <AppText key={`shortfall-${goal.id}`} color={theme.colors.danger}>
-                              {goal.name} shortfall: {goal.shortfallLabel}
-                            </AppText>
-                          ) : null)}
-                        </Card>
+                          ) : (
+                            <AppText variant="caption" color={theme.colors.success}>No allocation shortfall</AppText>
+                          )}
+                        </View>
                       );
                     })}
                   </Card>
@@ -184,10 +205,10 @@ export function GoalsScreen(): React.JSX.Element {
                     key={goal.id}
                     goal={goal}
                     dateFormat={workspace.dateFormat}
-                    archiving={archivingId === goal.id}
                     onEdit={() => navigation.navigate("GoalEditor", { kind: "savings", goalId: goal.id })}
                     onAdd={() => navigation.navigate("GoalFunding", { goalId: goal.id })}
                     onArchive={() => confirmArchive("savings", goal)}
+                    onDetail={() => navigation.navigate("GoalDetail", { kind: "savings", goalId: goal.id })}
                   />
                 ))}
               </>
@@ -216,10 +237,9 @@ export function GoalsScreen(): React.JSX.Element {
                   <DebtGoalCard
                     key={goal.id}
                     goal={goal}
-                    dateFormat={workspace.dateFormat}
-                    archiving={archivingId === goal.id}
                     onEdit={() => navigation.navigate("GoalEditor", { kind: "debt", goalId: goal.id })}
                     onArchive={() => confirmArchive("debt", goal)}
+                    onDetail={() => navigation.navigate("GoalDetail", { kind: "debt", goalId: goal.id })}
                   />
                 ))}
               </>
@@ -234,260 +254,166 @@ export function GoalsScreen(): React.JSX.Element {
 function SavingsGoalCard({
   goal,
   dateFormat,
-  archiving,
   onEdit,
   onAdd,
   onArchive,
+  onDetail,
 }: {
   goal: SavingsGoalView;
   dateFormat: DateFormat;
-  archiving: boolean;
   onEdit: () => void;
   onAdd: () => void;
   onArchive: () => void;
+  onDetail: () => void;
 }): React.JSX.Element {
   const { theme } = useTheme();
+  const [focused, setFocused] = useState(false);
+  const fundingUnavailable = goal.accountArchived || goal.derivedState === "ACCOUNT_ARCHIVED";
+  const openActions = (): void => {
+    Alert.alert(
+      `${goal.name} goal actions`,
+      "Choose an action",
+      [
+        { text: "Edit goal", onPress: onEdit },
+        { text: "Archive goal", style: "destructive", onPress: onArchive },
+        { text: "Cancel", style: "cancel" },
+      ],
+    );
+  };
   return (
-    <Card
-      accessibilityLabel={`${goal.name}. Savings earmark, not ledger balance. Account: ${goal.accountName}.`}
-    >
-      <Row>
-        <AppText variant="heading">{goal.name}</AppText>
-        {goal.accountArchived ? (
-          <AppText variant="caption" color={theme.colors.danger}>Archived account</AppText>
-        ) : null}
-      </Row>
-      <AppText variant="caption" color={theme.colors.muted}>
-        Savings earmark allocation: {goal.allocationLabel}
-      </AppText>
-      <AppText>Target: {goal.targetAmountLabel}</AppText>
-      {goal.targetRemainingLabel ? (
-        <AppText variant="caption">Target remaining: {goal.targetRemainingLabel}</AppText>
-      ) : null}
-      {goal.targetProgressLabel ? (
-        <View
-          accessibilityLabel={`Target progress: ${goal.targetProgressLabel}`}
-          style={{ marginTop: theme.spacing.sm, marginBottom: theme.spacing.sm }}
-        >
-          <AppText>{goal.targetProgressLabel}</AppText>
-          <View
-            accessibilityLabel={`Savings target progress bar: ${goal.targetProgressPercent ?? 0}%`}
-            style={{
-              height: 10,
-              borderRadius: 5,
-              backgroundColor: theme.colors.surfaceStrong,
-              marginTop: theme.spacing.xs,
-            }}
-          >
+    <View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${goal.name} savings goal card`}
+        accessibilityHint="Open full savings goal details"
+        accessibilityState={{ disabled: false }}
+        hitSlop={6}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        android_ripple={{ color: theme.colors.primary }}
+        onPress={onDetail}
+        style={({ pressed }) => ({
+          opacity: pressed ? 0.88 : 1,
+          marginBottom: theme.spacing.sm,
+        })}
+      >
+        <Card style={focused ? { borderWidth: 2, borderColor: theme.colors.primary } : undefined}>
+          <Row style={{ flexWrap: "wrap", alignItems: "flex-start" }}>
+            <AppText variant="heading" accessibilityRole="header">{goal.name}</AppText>
+            {goal.accountArchived ? <AppText variant="caption" color={theme.colors.danger}>Archived account</AppText> : null}
+          </Row>
+          <AppText>Target: {goal.targetAmountLabel}</AppText>
+          {goal.targetProgressLabel ? <AppText>{goal.targetProgressLabel}</AppText> : null}
+          {goal.targetRemainingLabel ? <AppText variant="caption">Target remaining: {goal.targetRemainingLabel}</AppText> : null}
+          {goal.targetProgressLabel ? (
             <View
-              style={{
-                height: 10,
-                borderRadius: 5,
-                width: `${goal.targetProgressPercent ?? 0}%`,
-                backgroundColor: goal.derivedState === "SHORTFALL" ? theme.colors.danger : theme.colors.primary,
-              }}
-            />
-          </View>
-          <AppText variant="caption">Progress exact: {goal.allocationLabel} of {goal.targetAmountLabel}</AppText>
-          {goal.derivedState ? <AppText variant="caption">State: {goal.derivedState}</AppText> : null}
-        </View>
-      ) : null}
-      {goal.targetDate ? <AppText variant="caption">Target date: {displayCalendarDate(goal.targetDate, dateFormat)}</AppText> : null}
-      <Row style={{ marginTop: theme.spacing.sm }}>
-        <AppText variant="caption">Ledger asset balance</AppText>
-        <AppText>{goal.ledgerBalanceLabel}</AppText>
+              accessibilityLabel={`Savings target progress bar: ${goal.allocationLabel} of ${goal.targetAmountLabel}, ${goal.targetProgressPercent ?? 0} percent`}
+              accessibilityRole="progressbar"
+              style={{ height: 10, borderRadius: 5, backgroundColor: theme.colors.surfaceStrong, marginTop: theme.spacing.xs }}
+            >
+              <View style={{ height: 10, borderRadius: 5, width: `${goal.targetProgressPercent ?? 0}%`, backgroundColor: goal.derivedState === "SHORTFALL" ? theme.colors.danger : theme.colors.primary }} />
+            </View>
+          ) : null}
+          {goal.derivedState === "SHORTFALL" && goal.shortfallLabel ? (
+            <AppText variant="caption" color={theme.colors.danger}>Shortfall: {goal.shortfallLabel}</AppText>
+          ) : null}
+          {goal.derivedState === "TARGET_REACHED" ? (
+            <AppText variant="caption" color={theme.colors.success}>Target reached</AppText>
+          ) : null}
+          {fundingUnavailable ? (
+            <AppText variant="caption" color={theme.colors.danger}>
+              Funding unavailable: account is archived. Restore the account to add funds.
+            </AppText>
+          ) : null}
+          {goal.targetDate ? <AppText variant="caption">Target date: {displayCalendarDate(goal.targetDate, dateFormat)}</AppText> : null}
+        </Card>
+      </Pressable>
+      <Row style={{ marginTop: theme.spacing.sm, flexWrap: "wrap", alignItems: "stretch" }}>
+        {!fundingUnavailable ? <Button label="Add Funds" onPress={onAdd} /> : null}
+        <Button label="More" accessibilityLabel={`More actions for ${goal.name}`} onPress={openActions} variant="secondary" />
       </Row>
-      <Row>
-        <AppText variant="caption">All active allocations</AppText>
-        <AppText>{goal.allocatedTotalLabel}</AppText>
-      </Row>
-      <Row>
-        <AppText variant="caption">Available to allocate</AppText>
-        <AppText>{goal.availableForIncreaseLabel}</AppText>
-      </Row>
-      {goal.shortfallLabel ? (
-        <AppText color={theme.colors.danger}>
-          Allocation shortfall: {goal.shortfallLabel}. Allocations are preserved.
-        </AppText>
-      ) : null}
-      {goal.accountArchived ? (
-        <AppText color={theme.colors.danger}>Funding unavailable: account is archived.</AppText>
-      ) : null}
-      <AppText variant="heading">Funding history</AppText>
-      {goal.fundingHistory && goal.fundingHistory.length > 0 ? (
-        goal.fundingHistory.map((item) => (
-          <Card key={item.id} accessibilityLabel={`${item.financialDate}, ${item.sourceKind}, ${item.amountLabel}, ${item.stateLabel}`}>
-            <AppText>{item.financialDate} — {item.sourceKind}: {item.amountLabel}</AppText>
-            {item.accountLabel ? <AppText variant="caption">Account: {item.accountLabel}</AppText> : null}
-            {item.transactionId ? <AppText variant="caption">Transaction: {item.transactionId}</AppText> : null}
-            <AppText variant="caption">State: {item.stateLabel}</AppText>
-          </Card>
-        ))
-      ) : (
-        <AppText variant="caption">No funding history. Add to goal to create the first event.</AppText>
-      )}
-      <AppText variant="heading">Monthly funding</AppText>
-      {goal.monthlyFunding && goal.monthlyFunding.length > 0 ? (
-        goal.monthlyFunding.map((month) => (
-          <Card key={month.month} accessibilityLabel={`${month.month}. Income ${month.incomeLabel}. Transfer ${month.transferLabel}. Existing-funds earmark ${month.existingFundsLabel}.`}>
-            <AppText>{month.month}</AppText>
-            {([
-              { label: "Income", valueLabel: month.incomeLabel, percent: month.incomePercent, color: theme.colors.primary },
-              { label: "Transfer", valueLabel: month.transferLabel, percent: month.transferPercent, color: theme.colors.success },
-              { label: "Existing-funds earmark", valueLabel: month.existingFundsLabel, percent: month.existingFundsPercent, color: theme.colors.warning },
-            ] as const).map((source) => (
-              <View key={source.label} style={{ marginTop: theme.spacing.xs }}>
-                <AppText variant="caption">{source.label}: {source.valueLabel}</AppText>
-                <View
-                  accessibilityLabel={`${month.month} ${source.label} funding bar: ${source.valueLabel}`}
-                  style={{
-                    height: 8,
-                    borderRadius: 4,
-                    backgroundColor: theme.colors.surfaceStrong,
-                    marginTop: 4,
-                  }}
-                >
-                  <View style={{ height: 8, borderRadius: 4, width: `${source.percent}%`, backgroundColor: source.color }} />
-                </View>
-              </View>
-            ))}
-          </Card>
-        ))
-      ) : (
-        <AppText variant="caption">No monthly funding data for this goal.</AppText>
-      )}
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.sm, marginTop: theme.spacing.sm }}>
-        {!goal.accountArchived ? (
-          <Button label="Add to goal" onPress={onAdd} />
-        ) : null}
-        <Button label="Edit" onPress={onEdit} variant="secondary" />
-        <Button
-          label={archiving ? "Archiving..." : "Archive"}
-          onPress={onArchive}
-          variant="secondary"
-          disabled={archiving}
-          busy={archiving}
-        />
-      </View>
-    </Card>
+      <Button label={`View goal details: ${goal.name}`} onPress={onDetail} variant="secondary" />
+    </View>
   );
 }
 
 function DebtGoalCard({
   goal,
-  dateFormat,
-  archiving,
   onEdit,
   onArchive,
+  onDetail,
 }: {
   goal: DebtGoalView;
-  dateFormat: DateFormat;
-  archiving: boolean;
   onEdit: () => void;
   onArchive: () => void;
+  onDetail: () => void;
 }): React.JSX.Element {
   const { theme } = useTheme();
+  const [focused, setFocused] = useState(false);
+  const openActions = (): void => {
+    Alert.alert(
+      `${goal.name} goal actions`,
+      "Choose an action",
+      [
+        { text: "Edit goal", onPress: onEdit },
+        { text: "Archive goal", style: "destructive", onPress: onArchive },
+        { text: "Cancel", style: "cancel" },
+      ],
+    );
+  };
   return (
-    <Card accessibilityLabel={`${goal.name}. Debt goal ledger liability balance: ${goal.currentBalanceLabel}.`}>
-      <Row>
-        <AppText variant="heading">{goal.name}</AppText>
-        {goal.accountArchived ? (
-          <AppText variant="caption" color={theme.colors.danger}>Archived account</AppText>
-        ) : null}
-      </Row>
-      <AppText variant="caption" color={theme.colors.muted}>Account: {goal.accountName}</AppText>
-      <Row style={{ marginTop: theme.spacing.sm }}>
-        <AppText variant="caption">Captured starting liability</AppText>
-        <AppText>{goal.startingBalanceLabel}</AppText>
-      </Row>
-      <Row>
-        <AppText variant="caption">Target liability balance</AppText>
-        <AppText>{goal.targetBalanceLabel}</AppText>
-      </Row>
-      <Row>
-        <AppText variant="caption">Current ledger liability</AppText>
-        <AppText>{goal.currentBalanceLabel}</AppText>
-      </Row>
-      <View
-        accessibilityLabel={`Debt target progress: ${goal.targetProgressLabel}. Starting ${goal.startingBalanceLabel}. Current ${goal.currentBalanceLabel}. Target ${goal.targetBalanceLabel}.`}
-        style={{ marginTop: theme.spacing.sm, marginBottom: theme.spacing.sm }}
+    <View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${goal.name} debt goal card`}
+        accessibilityHint="Open full debt goal details"
+        accessibilityState={{ disabled: false }}
+        hitSlop={6}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        android_ripple={{ color: theme.colors.primary }}
+        onPress={onDetail}
+        style={({ pressed }) => ({
+          opacity: pressed ? 0.88 : 1,
+          marginBottom: theme.spacing.sm,
+        })}
       >
-        <AppText>{goal.targetProgressLabel}</AppText>
-        <View
-          accessibilityLabel={`Debt target progress bar: ${goal.targetProgressPercent}%`}
-          style={{
-            height: 10,
-            borderRadius: 5,
-            backgroundColor: theme.colors.surfaceStrong,
-            marginTop: theme.spacing.xs,
-          }}
-        >
+        <Card style={focused ? { borderWidth: 2, borderColor: theme.colors.primary } : undefined}>
+          <Row style={{ flexWrap: "wrap", alignItems: "flex-start" }}>
+            <AppText variant="heading" accessibilityRole="header">{goal.name}</AppText>
+            {goal.accountArchived ? <AppText variant="caption" color={theme.colors.danger}>Archived account</AppText> : null}
+          </Row>
+          <AppText variant="caption">Target liability: {goal.targetBalanceLabel}</AppText>
+          <AppText variant="caption">{`${goal.targetProgressLabel}: ${goal.targetProgressPercent}%`}</AppText>
+          {goal.targetReached ? (
+            <AppText color={theme.colors.success}>Target reached</AppText>
+          ) : (
+            <AppText>Remaining debt: {goal.remainingLabel}</AppText>
+          )}
           <View
-            style={{
-              height: 10,
-              borderRadius: 5,
-              width: `${goal.targetProgressPercent}%`,
-              backgroundColor: goal.targetReached ? theme.colors.success : goal.netLiabilityChangeMinor > 0 ? theme.colors.danger : theme.colors.primary,
-            }}
-          />
-        </View>
-        <AppText variant="caption">Starting: {goal.startingBalanceLabel}</AppText>
-        <AppText variant="caption">Current: {goal.currentBalanceLabel}</AppText>
-        <AppText variant="caption">Target: {goal.targetBalanceLabel}</AppText>
-      </View>
-      {goal.debtTrendState === "AVAILABLE" && goal.debtTrend && goal.debtTrend.length > 0 ? (
-        <Card accessibilityLabel="Debt ledger-balance trend">
-          <AppText>Debt ledger-balance trend</AppText>
-          {goal.debtTrend.map((point) => (
-            <View key={point.label} style={{ marginTop: theme.spacing.sm }}>
-              <AppText variant="caption">{point.label}: {point.balanceLabel}</AppText>
-              <View
-                accessibilityLabel={`${point.label} debt balance bar: ${point.balanceLabel}`}
-                style={{
-                  height: 8,
-                  borderRadius: 4,
-                  backgroundColor: theme.colors.surfaceStrong,
-                  marginTop: 4,
-                }}
-              >
-                <View style={{ height: 8, borderRadius: 4, width: `${point.balancePercent}%`, backgroundColor: point.label === "Target" ? theme.colors.success : theme.colors.primary }} />
-              </View>
-            </View>
-          ))}
+            accessibilityRole="progressbar"
+            accessibilityLabel={`Debt target progress bar: ${goal.remainingLabel} remaining of target ${goal.targetBalanceLabel}, ${goal.targetProgressPercent} percent`}
+            style={{ height: 10, borderRadius: 5, backgroundColor: theme.colors.surfaceStrong, marginTop: theme.spacing.xs }}
+          >
+            <View style={{ height: 10, borderRadius: 5, width: `${goal.targetProgressPercent}%`, backgroundColor: goal.targetReached ? theme.colors.success : theme.colors.primary }} />
+          </View>
+          {goal.balanceState === "CREDIT" ? (
+            <AppText variant="caption" color={theme.colors.success}>The account is in credit.</AppText>
+          ) : null}
+          {goal.balanceState === "ZERO" ? (
+            <AppText variant="caption" color={theme.colors.success}>The liability balance is zero.</AppText>
+          ) : null}
+          {goal.debtRegressed ? (
+            <AppText variant="caption" color={theme.colors.danger}>
+              Debt regressed by {goal.netLiabilityChangeLabel} since baseline.
+            </AppText>
+          ) : null}
         </Card>
-      ) : (
-        <Card accessibilityLabel="Insufficient ledger history for debt trend">
-          <AppText>Insufficient ledger history</AppText>
-          <AppText variant="caption">Starting: {goal.startingBalanceLabel}</AppText>
-          <AppText variant="caption">Current: {goal.currentBalanceLabel}</AppText>
-          <AppText variant="caption">Target: {goal.targetBalanceLabel}</AppText>
-        </Card>
-      )}
-      {goal.targetReached ? (
-        <AppText color={theme.colors.success}>Target reached</AppText>
-      ) : (
-        <AppText>Remaining: {goal.remainingLabel}</AppText>
-      )}
-      {goal.balanceState === "CREDIT" ? (
-        <AppText color={theme.colors.success}>The account is in credit.</AppText>
-      ) : goal.balanceState === "ZERO" ? (
-        <AppText color={theme.colors.success}>The liability balance is zero.</AppText>
-      ) : goal.netLiabilityChangeMinor > 0 ? (
-        <AppText color={theme.colors.danger}>
-          Debt regressed by {goal.netLiabilityChangeLabel} since the goal baseline.
-        </AppText>
-      ) : null}
-      {goal.targetDate ? <AppText variant="caption">Target date: {displayCalendarDate(goal.targetDate, dateFormat)}</AppText> : null}
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.sm, marginTop: theme.spacing.sm }}>
-        <Button label="Edit" onPress={onEdit} variant="secondary" />
-        <Button
-          label={archiving ? "Archiving..." : "Archive"}
-          onPress={onArchive}
-          variant="secondary"
-          disabled={archiving}
-          busy={archiving}
-        />
-      </View>
-    </Card>
+      </Pressable>
+      <Row style={{ marginTop: theme.spacing.sm }}>
+        <Button label="More" accessibilityLabel={`More actions for ${goal.name}`} onPress={openActions} variant="secondary" />
+      </Row>
+      <Button label={`View goal details: ${goal.name}`} onPress={onDetail} variant="secondary" />
+    </View>
   );
 }

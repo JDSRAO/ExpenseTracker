@@ -2228,6 +2228,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
         remainingLabel: formatMoney(progress.remainingMinor, progress.currency, progress.scale, numberFormat),
         netLiabilityChangeLabel: formatMoney(progress.netLiabilityChangeMinor, progress.currency, progress.scale, numberFormat),
         netLiabilityChangeMinor: progress.netLiabilityChangeMinor,
+        debtRegressed: progress.netLiabilityChangeMinor > 0,
         targetReached: progress.targetReached,
         targetProgressPercent: progress.targetReached
           ? 100

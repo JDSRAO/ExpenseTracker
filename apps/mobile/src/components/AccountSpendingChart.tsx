@@ -1,6 +1,11 @@
-import { AppText, EmptyState, LedgerRow, ReportBarChart, useTheme, type ReportChartItem } from "@expense/ui";
+import {
+  AppText,
+  EmptyState,
+  useTheme,
+  type ReportChartItem,
+} from "@expense/ui";
 import type { ExecutableReportRow } from "@expense/reporting";
-import { useWindowDimensions, View } from "react-native";
+import { View } from "react-native";
 import { formatMoney } from "../data/money";
 import type { NumberFormatPreset } from "@expense/domain";
 
@@ -34,8 +39,15 @@ export function sourceAccountSpendingItems(
       const amount = row.amount.converted;
       return {
         key: row.key,
-        label: archivedAccountIds?.has(row.key) ? `${row.label} (Archived)` : row.label,
-        exactText: formatMoney(amount.amountMinor, amount.currency, amount.scale, numberFormat),
+        label: archivedAccountIds?.has(row.key)
+          ? `${row.label} (Archived)`
+          : row.label,
+        exactText: formatMoney(
+          amount.amountMinor,
+          amount.currency,
+          amount.scale,
+          numberFormat,
+        ),
         ratio: (row.chartRatioBasisPoints ?? 0) / 10_000,
         cue: "Expense amount",
       };
@@ -52,8 +64,11 @@ export function AccountSpendingChart({
   readonly archivedAccountIds?: ReadonlySet<string>;
 }): React.JSX.Element {
   const { theme } = useTheme();
-  const { width: windowWidth } = useWindowDimensions();
-  const items = sourceAccountSpendingItems(rows, numberFormat, archivedAccountIds);
+  const items = sourceAccountSpendingItems(
+    rows,
+    numberFormat,
+    archivedAccountIds,
+  );
 
   if (items.length === 0) {
     return (
@@ -63,26 +78,57 @@ export function AccountSpendingChart({
       />
     );
   }
-
-  const chartWidth = Math.max(160, windowWidth - theme.spacing.lg * 4);
-  const chartHeight = Math.max(180, items.length * 44 + 40);
-
   return (
     <View style={{ gap: theme.spacing.sm }}>
-      <View accessibilityRole="list" accessibilityLabel="Expense legend" style={{ gap: theme.spacing.xs }}>
+      <View
+        accessibilityRole="list"
+        accessibilityLabel="Expenses by source account"
+      >
         {items.map((item) => (
-          <LedgerRow key={item.key} separator={false} accessibilityLabel={`${item.label}: ${item.exactText}`}>
-            <AppText>{item.label}</AppText>
-            <AppText variant="amount">{item.exactText}</AppText>
-          </LedgerRow>
+          <View
+            key={item.key}
+            accessibilityLabel={`${item.label}: ${item.exactText}`}
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: theme.spacing.sm,
+              minHeight: 44,
+            }}
+          >
+            <View style={{ width: 82 }}>
+              <AppText>{item.label}</AppText>
+            </View>
+            <View
+              accessibilityRole="progressbar"
+              accessibilityLabel={`${item.label}: ${item.exactText}`}
+              accessibilityValue={{
+                min: 0,
+                max: 100,
+                now: Math.round(item.ratio * 100),
+              }}
+              style={{
+                flex: 1,
+                height: 10,
+                borderRadius: theme.radius.pill,
+                overflow: "hidden",
+                backgroundColor: theme.colors.surfaceStrong,
+              }}
+            >
+              <View
+                style={{
+                  width: `${item.ratio * 100}%`,
+                  height: "100%",
+                  borderRadius: theme.radius.pill,
+                  backgroundColor: theme.colors.primary,
+                }}
+              />
+            </View>
+            <View style={{ minWidth: 72, alignItems: "flex-end" }}>
+              <AppText variant="caption">{item.exactText}</AppText>
+            </View>
+          </View>
         ))}
       </View>
-      <ReportBarChart
-        title="Expenses by source account"
-        items={items}
-        width={chartWidth}
-        height={chartHeight}
-      />
     </View>
   );
 }

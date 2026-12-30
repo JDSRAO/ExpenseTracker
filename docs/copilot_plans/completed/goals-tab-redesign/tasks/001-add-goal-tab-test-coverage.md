@@ -1,6 +1,6 @@
 # 001 - Add goal-tab test coverage
 
-**Status:** pending
+**Status:** done
 
 ## Relative links
 

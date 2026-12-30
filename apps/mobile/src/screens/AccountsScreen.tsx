@@ -9,6 +9,7 @@ import {
   useTheme,
 } from "@expense/ui";
 import { useNavigation } from "@react-navigation/native";
+import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useCallback, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -43,6 +44,7 @@ export function AccountsScreen(): React.JSX.Element {
     useFinance();
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
+  const tabBarHeight = useBottomTabBarHeight();
   const [actionAccount, setActionAccount] = useState<AccountView | null>(null);
   const [actionSheetOpen, setActionSheetOpen] = useState(false);
 
@@ -221,7 +223,10 @@ export function AccountsScreen(): React.JSX.Element {
       </ScrollView>
       <FloatingActionButton
         onPress={() => navigation.navigate("FastEntry")}
-        bottom={Math.max(theme.spacing.lg, insets.bottom)}
+        bottom={
+          tabBarHeight +
+          Math.max(theme.spacing.lg, insets.bottom)
+        }
       />
     </Screen>
   );

@@ -12,9 +12,7 @@ export type TabsParamList = {
 export type RootStackParamList = {
   Tabs: NavigatorScreenParams<TabsParamList>;
   Accounts: undefined;
-  AccountAnalysis:
-    | { initialSegment?: "balances" | "spending" }
-    | undefined;
+  AccountAnalysis: { initialSegment?: "balances" | "spending" } | undefined;
   WorkspaceSettings: undefined;
   Settings: undefined;
   About: undefined;
@@ -34,5 +32,6 @@ export type RootStackParamList = {
   Goals: undefined;
   GoalEditor: { kind: "savings" | "debt"; goalId?: string };
   GoalFunding: { goalId: string };
+  GoalDetail: { kind: "savings" | "debt"; goalId: string };
   RecurringTransactions: { repeatDraft: RepeatDraft } | undefined;
 };

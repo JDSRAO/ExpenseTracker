@@ -23,11 +23,7 @@ export {
 } from "./primitives";
 
 export type ReportPresentationStatus =
-  | "ready"
-  | "loading"
-  | "empty"
-  | "requires-data"
-  | "error";
+  "ready" | "loading" | "empty" | "requires-data" | "error";
 
 export type ReportExactValueRow = {
   readonly label: string;
@@ -99,7 +95,9 @@ export function ReportExactTable({
   const { theme } = useTheme();
   return (
     <View
-      accessibilityLabel={accessibilityLabel ?? `Exact values in ${currencyLabel}`}
+      accessibilityLabel={
+        accessibilityLabel ?? `Exact values in ${currencyLabel}`
+      }
       style={{ gap: theme.spacing.sm }}
     >
       {rows.map((row) => (
@@ -116,12 +114,8 @@ export function ReportExactTable({
             gap: theme.spacing.xs,
           }}
         >
-          <AppText>
-            {row.label}
-          </AppText>
-          <AppText variant="amount">
-            {row.exactText}
-          </AppText>
+          <AppText>{row.label}</AppText>
+          <AppText variant="amount">{row.exactText}</AppText>
           {row.cue ? (
             <AppText variant="caption" color={theme.colors.muted}>
               {row.cue}
@@ -210,16 +204,27 @@ export function ReportDonut({
     theme.colors.muted,
   ];
   const innerLabel = accessibilityLabel ?? `${title}. ${summary}`;
+  const sideBySide = positiveItems.length <= 5;
+  const chartSize = sideBySide ? Math.min(size, 180) : size;
   return (
     <View
       accessibilityRole="image"
       accessibilityLabel={innerLabel}
-      style={{ gap: theme.spacing.sm }}
+      style={{
+        flexDirection: sideBySide ? "row" : "column",
+        alignItems: sideBySide ? "center" : "stretch",
+        gap: theme.spacing.md,
+        width: "100%",
+      }}
     >
-      <Svg width="100%" height={size} accessible={false}>
+      <Svg
+        width={sideBySide ? chartSize : "100%"}
+        height={chartSize}
+        accessible={false}
+      >
         <Circle
-          cx={size / 2}
-          cy={size / 2}
+          cx={chartSize / 2}
+          cy={chartSize / 2}
           r={70}
           fill="none"
           stroke={theme.colors.surfaceStrong}
@@ -233,8 +238,8 @@ export function ReportDonut({
           return (
             <Circle
               key={`${item.key ?? item.label}-${item.exactText}`}
-              cx={size / 2}
-              cy={size / 2}
+              cx={chartSize / 2}
+              cy={chartSize / 2}
               r={70}
               fill="none"
               stroke={item.color ?? palette[index % palette.length]!}
@@ -243,17 +248,28 @@ export function ReportDonut({
               strokeDasharray={`${segmentLength} ${circumference - segmentLength}`}
               strokeDashoffset={dashOffset}
               accessibilityLabel={`${item.label}: ${item.exactText}`}
-              transform={`rotate(-90 ${size / 2} ${size / 2})`}
+              transform={`rotate(-90 ${chartSize / 2} ${chartSize / 2})`}
             />
           );
         })}
       </Svg>
-      <View style={{ gap: theme.spacing.xs }}>
+      <View
+        style={{
+          flex: sideBySide ? 1 : undefined,
+          width: sideBySide ? undefined : "100%",
+          flexDirection: sideBySide ? "column" : "row",
+          flexWrap: sideBySide ? "nowrap" : "wrap",
+          columnGap: sideBySide ? 0 : theme.spacing.md,
+          rowGap: theme.spacing.sm,
+        }}
+      >
         {positiveItems.map((item) => (
           <View
             key={`legend-${item.key ?? item.label}-${item.exactText}`}
             accessibilityLabel={`${item.label}: ${item.exactText}${item.percentText ? `, ${item.percentText}` : ""}`}
             style={{
+              flexBasis: sideBySide ? "100%" : "46%",
+              flexGrow: sideBySide ? 0 : 1,
               flexDirection: "row",
               justifyContent: "space-between",
               gap: theme.spacing.md,
@@ -261,9 +277,7 @@ export function ReportDonut({
           >
             <AppText>{item.label}</AppText>
             <View style={{ alignItems: "flex-end" }}>
-              <AppText variant="amount">
-                {item.exactText}
-              </AppText>
+              <AppText variant="amount">{item.exactText}</AppText>
               {item.percentText ? (
                 <AppText variant="caption" color={theme.colors.muted}>
                   {item.percentText}
@@ -315,18 +329,17 @@ export function ReportBudgetProgress({
     remainingText: remainingText ?? "Exact remaining unavailable",
     visualRatioBasisPoints: Math.max(
       0,
-      Math.min(10_000, visualRatioBasisPoints ?? Math.round(visualRatio * 10_000)),
+      Math.min(
+        10_000,
+        visualRatioBasisPoints ?? Math.round(visualRatio * 10_000),
+      ),
     ),
     status,
   };
   const summary =
-    accessibilityLabel ??
-    reportBudgetProgressAccessibilityLabel(summaryRow);
+    accessibilityLabel ?? reportBudgetProgressAccessibilityLabel(summaryRow);
   return (
-    <View
-      accessibilityLabel={summary}
-      style={{ gap: theme.spacing.xs }}
-    >
+    <View accessibilityLabel={summary} style={{ gap: theme.spacing.xs }}>
       <View
         style={{
           flexDirection: "row",
@@ -342,7 +355,11 @@ export function ReportBudgetProgress({
       <View
         accessibilityRole="progressbar"
         accessibilityLabel={`${label}: ${textualStatus}`}
-        accessibilityValue={{ min: 0, max: 100, now: Math.round(visualRatio * 100) }}
+        accessibilityValue={{
+          min: 0,
+          max: 100,
+          now: Math.round(visualRatio * 100),
+        }}
         style={{
           height: 12,
           borderRadius: theme.radius.pill,
@@ -358,9 +375,15 @@ export function ReportBudgetProgress({
           }}
         />
       </View>
-      {actualText ? <AppText variant="caption">Actual: {actualText}</AppText> : null}
-      {allocatedText ? <AppText variant="caption">Allocated: {allocatedText}</AppText> : null}
-      {remainingText ? <AppText variant="caption">Remaining: {remainingText}</AppText> : null}
+      {actualText ? (
+        <AppText variant="caption">Actual: {actualText}</AppText>
+      ) : null}
+      {allocatedText ? (
+        <AppText variant="caption">Allocated: {allocatedText}</AppText>
+      ) : null}
+      {remainingText ? (
+        <AppText variant="caption">Remaining: {remainingText}</AppText>
+      ) : null}
       {exactText && !remainingText ? (
         <AppText variant="caption">Exact: {exactText}</AppText>
       ) : null}
@@ -377,11 +400,15 @@ function AccountBalanceSection({
 }): React.JSX.Element {
   const { theme } = useTheme();
   const maximum = rows.reduce(
-    (current, row) => Math.max(
-      current,
-      row.chartRatioBasisPoints ??
-        Math.round((row.ratio ?? 0) * (row.ratio !== undefined && row.ratio <= 1 ? 10_000 : 1)),
-    ),
+    (current, row) =>
+      Math.max(
+        current,
+        row.chartRatioBasisPoints ??
+          Math.round(
+            (row.ratio ?? 0) *
+              (row.ratio !== undefined && row.ratio <= 1 ? 10_000 : 1),
+          ),
+      ),
     0,
   );
   return (
@@ -397,10 +424,18 @@ function AccountBalanceSection({
         rows.map((row) => {
           const basisPoints =
             row.chartRatioBasisPoints ??
-            Math.round((row.ratio ?? 0) * (row.ratio !== undefined && row.ratio <= 1 ? 10_000 : 1));
+            Math.round(
+              (row.ratio ?? 0) *
+                (row.ratio !== undefined && row.ratio <= 1 ? 10_000 : 1),
+            );
           const rowRatio = Math.max(
             0,
-            Math.min(1, maximum > 0 ? Math.max(0, Math.min(10_000, basisPoints)) / maximum : 0),
+            Math.min(
+              1,
+              maximum > 0
+                ? Math.max(0, Math.min(10_000, basisPoints)) / maximum
+                : 0,
+            ),
           );
           return (
             <View
@@ -424,7 +459,11 @@ function AccountBalanceSection({
               <View
                 accessibilityRole="progressbar"
                 accessibilityLabel={`${row.label}: ${row.exactText}`}
-                accessibilityValue={{ min: 0, max: 100, now: Math.round(rowRatio * 100) }}
+                accessibilityValue={{
+                  min: 0,
+                  max: 100,
+                  now: Math.round(rowRatio * 100),
+                }}
                 style={{
                   height: 12,
                   borderRadius: theme.radius.pill,
@@ -458,10 +497,7 @@ export function ReportAccountBalance({
   accessibilityLabel,
 }: ReportAccountBalanceProps): React.JSX.Element {
   const { theme } = useTheme();
-  const summary = reportAccountBalancesAccessibilityLabel(
-    assets,
-    liabilities,
-  );
+  const summary = reportAccountBalancesAccessibilityLabel(assets, liabilities);
   return (
     <View
       accessibilityLabel={accessibilityLabel ?? `${title}. ${summary}`}

@@ -283,6 +283,7 @@ export type DebtGoalView = {
   remainingLabel: string;
   netLiabilityChangeLabel: string;
   netLiabilityChangeMinor: number;
+  debtRegressed?: boolean;
   targetReached: boolean;
   targetProgressPercent: number;
   targetProgressLabel: string;

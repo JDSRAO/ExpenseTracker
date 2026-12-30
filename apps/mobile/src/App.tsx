@@ -12,7 +12,13 @@ import { StatusBar } from "expo-status-bar";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { ActivityIndicator, Pressable, Text } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
-import { Component, useEffect, useState, type ErrorInfo, type ReactNode } from "react";
+import {
+  Component,
+  useEffect,
+  useState,
+  type ErrorInfo,
+  type ReactNode,
+} from "react";
 import type { RootStackParamList, TabsParamList } from "./navigation/types";
 import type { NotificationResponseMetadata } from "./reminders/notificationAdapter";
 import { AccountsScreen } from "./screens/AccountsScreen";
@@ -32,6 +38,7 @@ import { CreditCardStatementsScreen } from "./screens/CreditCardStatementsScreen
 import { GoalsScreen } from "./screens/GoalsScreen";
 import { GoalEditorScreen } from "./screens/GoalEditorScreen";
 import { GoalFundingScreen } from "./screens/GoalFundingScreen";
+import { GoalDetailScreen } from "./screens/GoalDetailScreen";
 import { RecurringTransactionsScreen } from "./screens/RecurringTransactionsScreen";
 import { AboutScreen } from "./screens/AboutScreen";
 import { AccountEditorScreen } from "./screens/AccountEditorScreen";
@@ -63,8 +70,7 @@ export function handleExpenseReminderResponse(
     return true;
   }
 
-  const responseKey =
-    `${metadata.notificationIdentifier}:${metadata.actionIdentifier}:${metadata.responseDate}`;
+  const responseKey = `${metadata.notificationIdentifier}:${metadata.actionIdentifier}:${metadata.responseDate}`;
   if (responseKey === lastExpenseReminderResponseKey) return false;
   lastExpenseReminderResponseKey = responseKey;
   pendingExpenseReminderResponse = null;
@@ -91,97 +97,113 @@ export function Tabs(): React.JSX.Element {
   const [workspaceSheetOpen, setWorkspaceSheetOpen] = useState(false);
   return (
     <>
-    <Tab.Navigator
-      initialRouteName="Reports"
-      screenOptions={{
-        headerShown: false,
-        tabBarActiveTintColor: theme.colors.primary,
-        tabBarInactiveTintColor: theme.colors.muted,
-        tabBarStyle: {
-          backgroundColor: theme.colors.surface,
-          borderTopColor: "transparent",
-          borderTopWidth: 0,
-          minHeight: 72,
-          paddingBottom: 6,
-          paddingTop: 6,
-        },
-        tabBarLabelStyle: { fontSize: 12, fontWeight: "600" },
-        tabBarItemStyle: { minWidth: 0, paddingHorizontal: 2 },
-        tabBarAccessibilityLabel: "Primary navigation",
-        tabBarLabel: ({ focused, children, color }) => (
-          <Text
-            accessibilityRole="text"
-            numberOfLines={2}
-            style={{
-              color,
-              fontSize: 12,
-              fontWeight: focused ? "800" : "600",
-              textAlign: "center",
-              textDecorationLine: focused ? "underline" : "none",
-            }}
-          >
-            {children}
-          </Text>
-        ),
-      }}
-    >
-      <Tab.Screen
-        name="Reports"
-        component={ReportsScreen}
-        options={{
-          tabBarIcon: ({ color, size }) => (
-            <MaterialCommunityIcons name="chart-bar" size={size} color={color} />
-          ),
-        }}
-      />
-      <Tab.Screen
-        name="Transactions"
-        component={TransactionsScreen}
-        options={{
-          tabBarIcon: ({ color, size }) => (
-            <MaterialCommunityIcons name="swap-horizontal" size={size} color={color} />
-          ),
-        }}
-      />
-      <Tab.Screen
-        name="Budgets"
-        component={BudgetsScreen}
-        options={{
-          tabBarIcon: ({ color, size }) => (
-            <MaterialCommunityIcons name="chart-arc" size={size} color={color} />
-          ),
-        }}
-      />
-      <Tab.Screen
-        name="Goals"
-        component={GoalsScreen}
-        options={{
-          tabBarIcon: ({ color, size }) => (
-            <MaterialCommunityIcons name="target" size={size} color={color} />
-          ),
-        }}
-      />
-      <Tab.Screen
-        name="Workspace"
-        component={WorkspaceTabPlaceholder}
-        listeners={{
-          tabPress: (event) => {
-            event.preventDefault();
-            setWorkspaceSheetOpen(true);
+      <Tab.Navigator
+        initialRouteName="Reports"
+        screenOptions={{
+          headerShown: false,
+          tabBarActiveTintColor: theme.colors.primary,
+          tabBarInactiveTintColor: theme.colors.muted,
+          tabBarStyle: {
+            backgroundColor: theme.colors.surface,
+            borderTopColor: "transparent",
+            borderTopWidth: 0,
+            minHeight: 72,
+            paddingBottom: 6,
+            paddingTop: 6,
           },
-        }}
-        options={{
-          tabBarAccessibilityLabel: "Open workspace switcher",
-          tabBarIcon: ({ color, size }) => (
-            <MaterialCommunityIcons name="briefcase-outline" size={size} color={color} />
+          tabBarLabelStyle: { fontSize: 12, fontWeight: "600" },
+          tabBarItemStyle: { minWidth: 0, paddingHorizontal: 2 },
+          tabBarAccessibilityLabel: "Primary navigation",
+          tabBarLabel: ({ focused, children, color }) => (
+            <Text
+              accessibilityRole="text"
+              numberOfLines={2}
+              style={{
+                color,
+                fontSize: 12,
+                fontWeight: focused ? "800" : "600",
+                textAlign: "center",
+                textDecorationLine: focused ? "underline" : "none",
+              }}
+            >
+              {children}
+            </Text>
           ),
         }}
+      >
+        <Tab.Screen
+          name="Reports"
+          component={ReportsScreen}
+          options={{
+            tabBarIcon: ({ color, size }) => (
+              <MaterialCommunityIcons
+                name="chart-bar"
+                size={size}
+                color={color}
+              />
+            ),
+          }}
+        />
+        <Tab.Screen
+          name="Transactions"
+          component={TransactionsScreen}
+          options={{
+            tabBarIcon: ({ color, size }) => (
+              <MaterialCommunityIcons
+                name="swap-horizontal"
+                size={size}
+                color={color}
+              />
+            ),
+          }}
+        />
+        <Tab.Screen
+          name="Budgets"
+          component={BudgetsScreen}
+          options={{
+            tabBarIcon: ({ color, size }) => (
+              <MaterialCommunityIcons
+                name="chart-arc"
+                size={size}
+                color={color}
+              />
+            ),
+          }}
+        />
+        <Tab.Screen
+          name="Goals"
+          component={GoalsScreen}
+          options={{
+            tabBarIcon: ({ color, size }) => (
+              <MaterialCommunityIcons name="target" size={size} color={color} />
+            ),
+          }}
+        />
+        <Tab.Screen
+          name="Workspace"
+          component={WorkspaceTabPlaceholder}
+          listeners={{
+            tabPress: (event) => {
+              event.preventDefault();
+              setWorkspaceSheetOpen(true);
+            },
+          }}
+          options={{
+            tabBarAccessibilityLabel: "Open workspace switcher",
+            tabBarIcon: ({ color, size }) => (
+              <MaterialCommunityIcons
+                name="briefcase-outline"
+                size={size}
+                color={color}
+              />
+            ),
+          }}
+        />
+      </Tab.Navigator>
+      <WorkspaceSwitcherSheet
+        visible={workspaceSheetOpen}
+        onClose={() => setWorkspaceSheetOpen(false)}
       />
-    </Tab.Navigator>
-    <WorkspaceSwitcherSheet
-      visible={workspaceSheetOpen}
-      onClose={() => setWorkspaceSheetOpen(false)}
-    />
     </>
   );
 }
@@ -300,9 +322,7 @@ export function AppNavigation(): React.JSX.Element {
       theme={navigationTheme}
       onReady={flushPendingExpenseReminderResponse}
     >
-      <StatusBar
-        style={theme.dark ? "light" : "dark"}
-      />
+      <StatusBar style={theme.dark ? "light" : "dark"} />
       <NavigationBar style={theme.dark ? "dark" : "light"} />
       <Stack.Navigator
         screenOptions={{
@@ -415,6 +435,11 @@ export function AppNavigation(): React.JSX.Element {
           options={{ title: "Add to goal" }}
         />
         <Stack.Screen
+          name="GoalDetail"
+          component={GoalDetailScreen}
+          options={{ title: "Goal details" }}
+        />
+        <Stack.Screen
           name="RecurringTransactions"
           component={RecurringTransactionsScreen}
           options={{ title: "Recurring transactions" }}
@@ -456,7 +481,10 @@ function AppContent(): React.JSX.Element {
 
 type ErrorBoundaryState = { error: Error | null };
 
-class AppErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryState> {
+class AppErrorBoundary extends Component<
+  { children: ReactNode },
+  ErrorBoundaryState
+> {
   override state: ErrorBoundaryState = { error: null };
 
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
@@ -481,10 +509,19 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryS
             backgroundColor: "#FFFFFF",
           }}
         >
-          <Text style={{ color: "#17211B", fontSize: 18, fontWeight: "700", textAlign: "center" }}>
+          <Text
+            style={{
+              color: "#17211B",
+              fontSize: 18,
+              fontWeight: "700",
+              textAlign: "center",
+            }}
+          >
             Expense Tracker startup failed
           </Text>
-          <Text style={{ color: "#52605A", lineHeight: 20, textAlign: "center" }}>
+          <Text
+            style={{ color: "#52605A", lineHeight: 20, textAlign: "center" }}
+          >
             {this.state.error.message}
           </Text>
         </SafeAreaView>
