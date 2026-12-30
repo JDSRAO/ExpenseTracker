@@ -107,6 +107,18 @@ payloads only: `en-IN` maps to indian/DD/MM/YYYY/monday, `en-US` maps to interna
 and any other value maps to international/YYYY-MM-DD/monday. It does not change amounts, transactions,
 journal entries, or postings. Existing payloads that no longer contain `locale` are not rewritten.
 
+Schema version 15 adds append-only `goal_funding_events` for savings-goal funding history. Events
+retain stable identities, exact goal-account money, financial dates, linked goals/accounts,
+transactions/batches/journal entries, corrections, archive metadata, operation/correlation/sync
+metadata, and compound idempotency keys. Workspace, goal, transaction, account, and idempotency
+indexes support lookup. Event updates and deletes are rejected; `goal_allocations` remains the only
+mutable/current allocation record.
+Backup restore validates event goal/account/workspace links, exact currency and scale, transaction,
+batch and entry links, correction relationships, durable timestamps/archive state, idempotency
+uniqueness, and a unique goal-allocation row matching the savings goal. Snapshot schema 14 and older
+snapshots may omit the funding-event collection; a snapshot that declares funding events before
+schema 15 is incompatible.
+
 Category hierarchy (subcategory management, task 001) adds no table, column, index, trigger, or
 migration. It uses the existing category `parent_id` relation and keeps category IDs, workspace and
 type scope, and ledger accounts unchanged. The repository enforces, on create, update, and reparent,

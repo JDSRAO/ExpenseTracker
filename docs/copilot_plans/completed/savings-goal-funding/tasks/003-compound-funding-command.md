@@ -1,6 +1,6 @@
 # 003 - Implement compound funding command
 
-**Status:** pending
+**Status:** done
 
 **Plan:** [Savings Goal Funding](../plan.md)
 

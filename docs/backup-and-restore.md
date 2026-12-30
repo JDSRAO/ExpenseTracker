@@ -7,6 +7,12 @@ transactions, refund relations, journal batches and entries, CSV profiles, the o
 import audit collections. The goal collections
 are absent in older snapshots and require snapshot schema version 8 or newer. The import audit
 collections may be absent in older snapshots.
+Funding events are included from snapshot schema version 15. Schema 14 and older snapshots remain
+restorable when `fundingEvents` is absent. If present, every event must link to one workspace,
+savings goal and exact-currency goal account; optional transaction, batch, entry and correction
+references must belong to the same workspace and be durable records. Idempotency keys must be unique,
+money must match the goal account currency and scale, timestamps and archive state must be valid,
+and every goal must have exactly one matching allocation row with no duplicate or broken link.
 
 The existing version-1 repository checksum is a 64-bit FNV-1a hash of canonicalized snapshot
 contents. It detects accidental content changes; it is not a cryptographic authenticity mechanism,

@@ -660,6 +660,67 @@ SET payload = json_remove(
 WHERE json_valid(payload) AND json_extract(payload, '$.locale') IS NOT NULL;
 `,
   },
+  {
+    version: 15,
+    name: "add-append-only-savings-goal-funding-events",
+    sql: `
+CREATE TABLE IF NOT EXISTS goal_funding_events (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  goal_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  account_id TEXT,
+  source_account_id TEXT,
+  destination_account_id TEXT,
+  transaction_id TEXT,
+  journal_batch_id TEXT,
+  correction_of_event_id TEXT,
+  correction_of_transaction_id TEXT,
+  journal_entry_ids TEXT,
+  amount_minor INTEGER NOT NULL CHECK (amount_minor >= 0),
+  currency TEXT NOT NULL,
+  scale INTEGER NOT NULL CHECK (scale >= 0),
+  financial_date TEXT NOT NULL,
+  operation TEXT,
+  operation_id TEXT,
+  correlation_id TEXT,
+  source TEXT NOT NULL,
+  idempotency_key TEXT NOT NULL UNIQUE,
+  archived_at TEXT,
+  deleted_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  schema_version INTEGER NOT NULL,
+  sync_payload TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id),
+  FOREIGN KEY (goal_id) REFERENCES savings_goals(id),
+  FOREIGN KEY (account_id) REFERENCES accounts(id),
+  FOREIGN KEY (source_account_id) REFERENCES accounts(id),
+  FOREIGN KEY (destination_account_id) REFERENCES accounts(id),
+  FOREIGN KEY (transaction_id) REFERENCES transactions(id),
+  FOREIGN KEY (journal_batch_id) REFERENCES journal_batches(id),
+  FOREIGN KEY (correction_of_event_id) REFERENCES goal_funding_events(id),
+  FOREIGN KEY (correction_of_transaction_id) REFERENCES transactions(id)
+);
+CREATE INDEX IF NOT EXISTS goal_funding_events_workspace_idx
+  ON goal_funding_events(workspace_id, created_at, id);
+CREATE INDEX IF NOT EXISTS goal_funding_events_goal_idx
+  ON goal_funding_events(workspace_id, goal_id, financial_date, id);
+CREATE INDEX IF NOT EXISTS goal_funding_events_transaction_idx
+  ON goal_funding_events(workspace_id, transaction_id);
+CREATE INDEX IF NOT EXISTS goal_funding_events_account_idx
+  ON goal_funding_events(workspace_id, account_id, source_account_id, destination_account_id);
+CREATE INDEX IF NOT EXISTS goal_funding_events_idempotency_idx
+  ON goal_funding_events(workspace_id, idempotency_key);
+CREATE TRIGGER IF NOT EXISTS goal_funding_events_no_update
+BEFORE UPDATE ON goal_funding_events
+BEGIN SELECT RAISE(ABORT, 'goal funding events are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS goal_funding_events_no_delete
+BEFORE DELETE ON goal_funding_events
+BEGIN SELECT RAISE(ABORT, 'goal funding events are append-only'); END;
+`,
+  },
 ] as const;
 export const CURRENT_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]?.version ?? 0;
 
@@ -716,6 +777,9 @@ const MIGRATION_REQUIRED_COLUMNS: Readonly<Record<number, RequiredColumns>> = {
   },
   13: {
     credit_card_statements: ["id", "workspace_id", "credit_card_id", "liability_account_id", "statement_date", "opening_balance_minor", "closing_balance_minor", "minimum_payment_minor", "payload"],
+  },
+  15: {
+    goal_funding_events: ["id", "workspace_id", "goal_id", "kind", "amount_minor", "currency", "scale", "financial_date", "idempotency_key", "payload"],
   },
 };
 

@@ -96,3 +96,13 @@ operation-log record without touching posted journals.
 Debt goals capture only a starting normalized liability balance and an exact target balance.
 Subsequent progress derives from immutable ledger postings. Interest, purchases, fees and repayments
 may increase or reduce debt; no goal operation edits or creates a journal.
+
+Savings allocations remain planning metadata. An allocation-only funding event changes
+`goal_allocations` and funding history only; it does not create a ledger entry or copied account
+balance. Explicit income and transfer funding modes additionally post normal immutable journal
+activity and atomically update the allocation and append-only funding event. Charts in the Goals tab
+derive savings progress and shared-account capacity from ledger balances and planning allocations;
+funding-history bars distinguish real income and transfer journals from allocation-only events.
+Shared-account bars show active allocations, unallocated ledger capacity, and derived shortfalls.
+The MVP Reports screen does not add workspace-wide goal analytics. Charts do not promise outcomes,
+and optional target dates do not create forecasts.

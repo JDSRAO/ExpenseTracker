@@ -1,6 +1,6 @@
 # 006 - Complete verification
 
-**Status:** pending
+**Status:** done
 
 **Plan:** [Savings Goal Funding](../plan.md)
 

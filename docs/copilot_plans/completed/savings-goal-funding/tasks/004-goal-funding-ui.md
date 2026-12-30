@@ -1,6 +1,6 @@
 # 004 - Build goal funding UI and history
 
-**Status:** pending
+**Status:** done
 
 **Plan:** [Savings Goal Funding](../plan.md)
 

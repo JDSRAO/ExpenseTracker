@@ -25,9 +25,14 @@ import {
 type NativeViewRef = React.ComponentRef<typeof View>;
 
 function focusNode(view: NativeViewRef | null): void {
-  const handle = view ? findNodeHandle(view) : null;
-  if (handle) {
-    AccessibilityInfo.setAccessibilityFocus(handle);
+  if (view === null) return;
+  try {
+    const handle = findNodeHandle(view);
+    if (handle) {
+      AccessibilityInfo.setAccessibilityFocus(handle);
+    }
+  } catch {
+    return;
   }
 }
 

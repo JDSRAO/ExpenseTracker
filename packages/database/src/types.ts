@@ -7,6 +7,8 @@ import type {
   CreditCardStatement,
   DateFormat,
   DebtGoal,
+  GoalFundingEvent,
+  CompoundGoalFundingInput,
   DurableRecord,
   FirstDayOfWeek,
   Money,
@@ -172,6 +174,19 @@ export interface GoalAllocation extends DurableRecord {
   };
 }
 
+export interface GoalFundingResult {
+  readonly goal: SavingsGoal;
+  readonly allocation: GoalAllocation;
+  readonly event: GoalFundingEvent;
+  readonly transaction?: Transaction;
+  readonly journalBatch?: JournalBatch;
+  readonly postResult?: PostJournalResult;
+  readonly ledgerBalanceMinor: number;
+  readonly allocatedMinor: number;
+  readonly availableForIncreaseMinor: number;
+  readonly shortfallMinor: number;
+}
+
 export interface NewReconciliation {
   readonly workspaceId: string;
   readonly accountId: string;
@@ -229,6 +244,7 @@ export interface BackupContents {
   readonly csvProfiles?: readonly CsvImportProfile[];
   readonly recurringRules?: readonly RecurringRule[];
   readonly recurringOccurrences?: readonly RecurringOccurrence[];
+  readonly fundingEvents?: readonly GoalFundingEvent[];
 }
 
 export interface BackupSnapshot {
@@ -388,6 +404,16 @@ export interface ExpenseRepository {
   updateSavingsGoal(goal: SavingsGoal, operation?: "UPSERT" | "ARCHIVE"): Promise<SavingsGoal>;
   archiveSavingsGoal(id: string, archivedAt?: string): Promise<void>;
   listGoalAllocations(workspaceId: string, includeArchived?: boolean): Promise<readonly GoalAllocation[]>;
+  persistGoalFundingEvent(event: GoalFundingEvent): Promise<GoalFundingEvent>;
+  upsertGoalFundingEvent(event: GoalFundingEvent): Promise<GoalFundingEvent>;
+  appendGoalFundingEvent(event: GoalFundingEvent): Promise<GoalFundingEvent>;
+  fundSavingsGoal(input: CompoundGoalFundingInput): Promise<GoalFundingResult>;
+  fundGoal(input: CompoundGoalFundingInput): Promise<GoalFundingResult>;
+  compoundGoalFunding(input: CompoundGoalFundingInput): Promise<GoalFundingResult>;
+  getGoalFundingEvent(id: string): Promise<GoalFundingEvent | null>;
+  getFundingEvent(id: string): Promise<GoalFundingEvent | null>;
+  listGoalFundingEvents(workspaceId: string, goalId?: string): Promise<readonly GoalFundingEvent[]>;
+  listFundingEvents(workspaceId: string, goalId?: string): Promise<readonly GoalFundingEvent[]>;
 
   createDebtGoal(goal: DebtGoal): Promise<DebtGoal>;
   getDebtGoal(id: string): Promise<DebtGoal | null>;

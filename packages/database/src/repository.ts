@@ -5,6 +5,8 @@ import type {
   CreditCard,
   CreditCardStatement,
   DebtGoal,
+  GoalFundingEvent,
+  CompoundGoalFundingInput,
   PaymentMode,
   Reconciliation,
   RefundRelation,
@@ -22,6 +24,8 @@ import {
   evaluateCategoryParent,
   previewRecurringDates,
   nextRecurrenceDate,
+  validateCompoundGoalFundingInput,
+  validateSavingsGoalAllocationIncrease,
 } from "@expense/domain";
 import type { CategoryHierarchyEntry } from "@expense/domain";
 import {
@@ -48,12 +52,14 @@ import {
 } from "@expense/validation";
 import {
   buildExpenseEntry,
+  buildIncomeEntry,
+  buildTransferBatch,
   buildCreditCardFee,
   buildCreditCardInterest,
   buildCreditCardPurchase,
-  buildIncomeEntry,
   assertJournalBatch,
   calculateAccountBalance,
+  calculateSavingsAllocationCoverage,
   calculateCreditCardMinimumPayment,
   calculateCreditCardPaymentProgress,
   calculateReconciliation,
@@ -94,6 +100,7 @@ import type {
   CurrencyChangeBlockingItem,
   CurrencyChangeStatus,
   GoalAllocation,
+  GoalFundingResult,
   ImportBatchAudit,
   ImportCommitRequest,
   ImportCommitResult,
@@ -2839,6 +2846,426 @@ export class SqliteExpenseRepository implements ExpenseRepository {
     return this.getStored("savings_goals", id);
   }
 
+  private async buildGoalFundingResult(
+    event: GoalFundingEvent,
+    transaction?: Transaction,
+    journalBatch?: JournalBatch,
+    postResult?: PostJournalResult,
+  ): Promise<GoalFundingResult> {
+    const goal = await this.getSavingsGoal(event.goalId);
+    if (goal === null) throw new NotFoundError("savings goal", event.goalId);
+    const account = await this.getAccount(goal.accountId);
+    if (account === null) throw new NotFoundError("account", goal.accountId);
+    const balance = await this.getAccountBalance(account.id, event.financialDate);
+    const goals = await this.listSavingsGoals(goal.workspaceId, false);
+    const coverage = calculateSavingsAllocationCoverage(account, goals, balance.amountMinor);
+    const allocationRow = (await this.listGoalAllocations(goal.workspaceId, false))
+      .find((allocation) => allocation.goalId === goal.id);
+    if (allocationRow === undefined) {
+      throw new NotFoundError("goal allocation", goal.id);
+    }
+    const transactionResult =
+      transaction ?? (event.transactionId === undefined ? undefined : await this.getTransaction(event.transactionId));
+    const batchResult =
+      journalBatch ?? (event.journalBatchId === undefined ? undefined : await this.getJournalBatch(event.journalBatchId));
+    const storedTransaction = transactionResult ?? undefined;
+    const storedBatch = batchResult ?? undefined;
+    return {
+      goal,
+      allocation: allocationRow,
+      event,
+      ...(storedTransaction === undefined ? {} : { transaction: storedTransaction }),
+      ...(storedBatch === undefined ? {} : { journalBatch: storedBatch }),
+      ...(postResult === undefined ? {} : { postResult }),
+      ledgerBalanceMinor: coverage.ledgerBalanceMinor,
+      allocatedMinor: coverage.allocatedMinor,
+      availableForIncreaseMinor: coverage.availableForIncreaseMinor,
+      shortfallMinor: coverage.shortfallMinor,
+    };
+  }
+
+  public async fundSavingsGoal(input: CompoundGoalFundingInput): Promise<GoalFundingResult> {
+    await this.ready();
+    const normalizedInput = validateCompoundGoalFundingInput(input);
+    return this.database.withTransactionAsync(async () => {
+      const existingRow = await this.database.getFirstAsync<{ payload: string }>(
+        "SELECT payload FROM goal_funding_events WHERE workspace_id = ? AND idempotency_key = ?",
+        [normalizedInput.workspaceId, normalizedInput.idempotencyKey],
+      );
+      if (existingRow !== null) {
+        const existing = parseRecord<GoalFundingEvent>(existingRow, "goal_funding_events") as GoalFundingEvent;
+        if (
+          existing.compoundInput === undefined ||
+          canonicalJson(existing.compoundInput) !== canonicalJson(normalizedInput)
+        ) {
+          throw new IdempotencyConflictError("Funding idempotency key was already used for different data");
+        }
+        const retryPost =
+          existing.journalBatchId === undefined
+            ? undefined
+            : { posted: true, duplicate: false, batchId: existing.journalBatchId };
+        return this.buildGoalFundingResult(existing, undefined, undefined, retryPost);
+      }
+
+      const goal = await this.getSavingsGoal(normalizedInput.goalId);
+      if (goal === null || goal.workspaceId !== normalizedInput.workspaceId) {
+        throw new NotFoundError("savings goal", normalizedInput.goalId);
+      }
+      if (goal.archivedAt !== undefined) {
+        throw new ConflictError("Archived savings goals cannot receive funding");
+      }
+      const accounts = await this.listAccounts(normalizedInput.workspaceId, true);
+      const accountMap = new Map(accounts.map((account) => [account.id, account]));
+      const destinationAccountId =
+        normalizedInput.mode === "TRANSFER"
+          ? normalizedInput.destinationAccountId
+          : normalizedInput.accountId;
+      if (destinationAccountId !== goal.accountId) {
+        throw new ConflictError("Funding destination must be the savings goal account");
+      }
+      const destination = accountMap.get(destinationAccountId);
+      if (
+        destination === null ||
+        destination === undefined ||
+        destination.workspaceId !== normalizedInput.workspaceId ||
+        destination.classification !== "ASSET" ||
+        !destination.active ||
+        destination.archivedAt !== undefined
+      ) {
+        throw new ConflictError("Savings goal funding destination must be an active asset account");
+      }
+      if (
+        goal.targetAmount.currency !== destination.currency ||
+        goal.targetAmount.scale !== destination.scale ||
+        goal.allocation.currency !== destination.currency ||
+        goal.allocation.scale !== destination.scale
+      ) {
+        throw new ConflictError("Goal target and allocation must use the linked account currency and scale");
+      }
+      if (
+        normalizedInput.amount.currency !== destination.currency ||
+        normalizedInput.amount.scale !== destination.scale
+      ) {
+        throw new ConflictError("Funding amount must use the linked account currency and scale");
+      }
+
+      const ledgerBefore = await this.getAccountBalance(destination.id, normalizedInput.financialDate);
+      if (
+        ledgerBefore.currency !== destination.currency ||
+        ledgerBefore.amountMinor < 0
+      ) {
+        throw new ConflictError("Savings funding destination has an invalid ledger-derived balance");
+      }
+      let effectiveLedgerBalance = ledgerBefore.amountMinor;
+      if (
+        normalizedInput.mode === "INCOME" ||
+        normalizedInput.mode === "TRANSFER"
+      ) {
+        effectiveLedgerBalance += normalizedInput.amount.amountMinor;
+      }
+      if (!Number.isSafeInteger(effectiveLedgerBalance)) {
+        throw new ConflictError("Post-funding ledger balance exceeds the safe integer range");
+      }
+
+      if (normalizedInput.mode === "TRANSFER") {
+        const source = accountMap.get(normalizedInput.sourceAccountId);
+        if (
+          source === undefined ||
+          source.workspaceId !== normalizedInput.workspaceId ||
+          source.classification !== "ASSET" ||
+          !source.active ||
+          source.archivedAt !== undefined
+        ) {
+          throw new ConflictError("Transfer source must be an active workspace asset account");
+        }
+        if (
+          source.currency !== destination.currency ||
+          source.scale !== destination.scale
+        ) {
+          throw new ConflictError("Same-currency transfer funding is required");
+        }
+        const sourceBalance = await this.getAccountBalance(source.id, normalizedInput.financialDate);
+        if (
+          sourceBalance.currency !== source.currency ||
+          sourceBalance.amountMinor < normalizedInput.amount.amountMinor
+        ) {
+          throw new ConflictError("Transfer source has insufficient ledger-derived balance");
+        }
+      }
+
+      if (normalizedInput.mode === "INCOME") {
+        const incomeAccount = accountMap.get(normalizedInput.incomeCategoryId);
+        if (
+          incomeAccount === undefined ||
+          incomeAccount.workspaceId !== normalizedInput.workspaceId ||
+          incomeAccount.classification !== "INCOME" ||
+          !incomeAccount.active ||
+          incomeAccount.archivedAt !== undefined
+        ) {
+          throw new ConflictError("Income funding requires an active workspace income category");
+        }
+      }
+
+      const goals = await this.listSavingsGoals(normalizedInput.workspaceId, false);
+      const coverage = calculateSavingsAllocationCoverage(destination, goals, effectiveLedgerBalance);
+      const allocationIncrease =
+        normalizedInput.mode === "ALLOCATION_ONLY" ||
+        normalizedInput.mode === "INCOME" ||
+        normalizedInput.mode === "TRANSFER";
+      if (!allocationIncrease) throw new ConflictError("Unsupported savings funding mode");
+      validateSavingsGoalAllocationIncrease(
+        goal.targetAmount,
+        goal.allocation,
+        normalizedInput.amount,
+        Math.max(
+          0,
+          effectiveLedgerBalance - (coverage.allocatedMinor - goal.allocation.amountMinor),
+        ),
+      );
+
+      const transactionId = this.id();
+      const batchId = this.id();
+      const timestamp = this.now();
+      const sync = this.sync(timestamp, goal.sync.revision + 1, [goal.sync.changeId]);
+      const resultingAllocationMinor = goal.allocation.amountMinor + normalizedInput.amount.amountMinor;
+      if (!Number.isSafeInteger(resultingAllocationMinor)) {
+        throw new ConflictError("Resulting savings allocation exceeds the safe integer range");
+      }
+      const resultingAllocation = {
+        amountMinor: resultingAllocationMinor,
+        currency: destination.currency,
+        scale: destination.scale,
+      };
+
+      let transaction: Transaction | undefined;
+      let journalBatch: JournalBatch | undefined;
+      let postResult: PostJournalResult | undefined;
+      const context = {
+        workspaceId: normalizedInput.workspaceId,
+        reportingCurrency: (await this.getWorkspace(normalizedInput.workspaceId))?.reportingCurrency ??
+          destination.currency,
+        financialDate: normalizedInput.financialDate,
+        postedAt: timestamp,
+        clientId: this.clientId,
+        source: normalizedInput.source ?? "goal-funding",
+        correlationId: normalizedInput.correlationId ?? normalizedInput.idempotencyKey,
+        id: this.id,
+      };
+
+      if (normalizedInput.mode === "INCOME") {
+        const entry = buildIncomeEntry(context, accounts, {
+          transactionId,
+          memo: `Income funding for ${goal.name}`,
+          receivingAccountId: destination.id,
+          incomeAccountId: normalizedInput.incomeCategoryId,
+          amount: normalizedInput.amount,
+          rates: { toReporting: { value: "1" } },
+        });
+        journalBatch = {
+          id: batchId,
+          workspaceId: normalizedInput.workspaceId,
+          transactionId,
+          entries: Object.freeze([entry]),
+          idempotencyKey: `journal-batch:${transactionId}`,
+          createdAt: timestamp,
+          updatedAt: timestamp,
+          schemaVersion: await this.getSchemaVersion(),
+          source: normalizedInput.source ?? "goal-funding",
+          correlationId: normalizedInput.correlationId ?? normalizedInput.idempotencyKey,
+          sync,
+        };
+        transaction = {
+          id: transactionId,
+          workspaceId: normalizedInput.workspaceId,
+          type: "INCOME",
+          financialDate: normalizedInput.financialDate,
+          description: `Income funding for ${goal.name}`,
+          amount: normalizedInput.amount,
+          accountId: destination.id,
+          splits: [{
+            id: this.id(),
+            workspaceId: normalizedInput.workspaceId,
+            createdAt: timestamp,
+            updatedAt: timestamp,
+            schemaVersion: await this.getSchemaVersion(),
+            source: normalizedInput.source ?? "goal-funding",
+            sync,
+            categoryId: normalizedInput.incomeCategoryId,
+            categoryType: "INCOME",
+            amount: normalizedInput.amount,
+          }],
+          journalEntryIds: [entry.id],
+          idempotencyKey: `goal-funding:${normalizedInput.idempotencyKey}:transaction`,
+          createdAt: timestamp,
+          updatedAt: timestamp,
+          schemaVersion: await this.getSchemaVersion(),
+          source: normalizedInput.source ?? "goal-funding",
+          correlationId: normalizedInput.correlationId ?? normalizedInput.idempotencyKey,
+          sync,
+        };
+      } else if (normalizedInput.mode === "TRANSFER") {
+        journalBatch = buildTransferBatch(context, accounts, {
+          transactionId,
+          memo: `Transfer funding for ${goal.name}`,
+          sourceAccountId: normalizedInput.sourceAccountId,
+          destinationAccountId: normalizedInput.destinationAccountId,
+          sourceAmount: normalizedInput.amount,
+          destinationAmount: normalizedInput.amount,
+          transferRate: { value: "1" },
+          sourceReportingRate: { value: "1" },
+          destinationReportingRate: { value: "1" },
+        });
+        transaction = {
+          id: transactionId,
+          workspaceId: normalizedInput.workspaceId,
+          type: "TRANSFER",
+          financialDate: normalizedInput.financialDate,
+          description: `Transfer funding for ${goal.name}`,
+          amount: normalizedInput.amount,
+          accountId: normalizedInput.sourceAccountId,
+          destinationAccountId: normalizedInput.destinationAccountId,
+          splits: [],
+          journalEntryIds: journalBatch.entries.map((entry) => entry.id),
+          idempotencyKey: `goal-funding:${normalizedInput.idempotencyKey}:transaction`,
+          createdAt: timestamp,
+          updatedAt: timestamp,
+          schemaVersion: await this.getSchemaVersion(),
+          source: normalizedInput.source ?? "goal-funding",
+          correlationId: normalizedInput.correlationId ?? normalizedInput.idempotencyKey,
+          sync,
+        };
+      }
+
+      if (journalBatch !== undefined && transaction !== undefined) {
+        assertTransaction(transaction);
+        assertJournalBatch(journalBatch, new Map(accounts.map((account) => [account.id, account])));
+        await this.database.runAsync(
+          `INSERT INTO transactions (id, workspace_id, idempotency_key, financial_date, payload)
+           VALUES (?, ?, ?, ?, ?)`,
+          [transaction.id, transaction.workspaceId, transaction.idempotencyKey, transaction.financialDate, serializeRecord(transaction)],
+        );
+        await this.database.runAsync(
+          `INSERT INTO journal_batches (id, workspace_id, transaction_id, idempotency_key, payload)
+           VALUES (?, ?, ?, ?, ?)`,
+          [journalBatch.id, journalBatch.workspaceId, journalBatch.transactionId, journalBatch.idempotencyKey, serializeRecord(journalBatch)],
+        );
+        for (const entry of journalBatch.entries) {
+          await this.database.runAsync(
+            `INSERT INTO journal_entries
+             (id, workspace_id, transaction_id, batch_id, financial_date, posted_at, reporting_currency, payload)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+            [entry.id, entry.workspaceId, entry.transactionId, journalBatch.id, entry.financialDate, entry.postedAt, entry.reportingCurrency, serializeRecord(entry)],
+          );
+          for (const posting of entry.postings) {
+            await this.database.runAsync(
+              `INSERT INTO journal_postings
+               (id, workspace_id, entry_id, account_id, side, account_amount_minor, account_currency, financial_date, payload)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              [posting.id, posting.workspaceId, entry.id, posting.accountId, posting.side, posting.accountAmount.amountMinor, posting.accountAmount.currency, entry.financialDate, serializeRecord(posting)],
+            );
+          }
+        }
+        await this.logOperation("POST", journalBatch.workspaceId, "journal_batch", journalBatch.id, sync.revision, sync.dependsOnChangeIds);
+        postResult = { posted: true, duplicate: false, batchId: journalBatch.id };
+      }
+
+      const updatedGoal: SavingsGoal = {
+        ...goal,
+        allocation: resultingAllocation,
+        updatedAt: timestamp,
+        schemaVersion: await this.getSchemaVersion(),
+        sync,
+      };
+      await this.updateStored("savings_goals", goal, updatedGoal);
+      await this.database.runAsync(
+        `UPDATE goal_allocations
+         SET amount_minor = ?, currency = ?, scale = ?, archived_at = ?, payload = ?
+         WHERE id = ? AND goal_id = ? AND workspace_id = ?`,
+        [
+          resultingAllocation.amountMinor,
+          resultingAllocation.currency,
+          resultingAllocation.scale,
+          updatedGoal.archivedAt ?? null,
+          serializeRecord(this.allocationRecord(updatedGoal)),
+          goal.id,
+          goal.id,
+          goal.workspaceId,
+        ],
+      );
+      await this.logOperation("UPSERT", updatedGoal.workspaceId, "savings_goal", updatedGoal.id, sync.revision, sync.dependsOnChangeIds, canonicalJson(updatedGoal));
+
+      const eventKind =
+        normalizedInput.mode === "INCOME"
+          ? "INCOME_FUNDED"
+          : normalizedInput.mode === "TRANSFER"
+            ? "TRANSFER_FUNDED"
+            : "ALLOCATION_INCREASE";
+      const event: GoalFundingEvent = {
+        id: this.id(),
+        workspaceId: updatedGoal.workspaceId,
+        goalId: updatedGoal.id,
+        kind: eventKind,
+        amount: normalizedInput.amount,
+        financialDate: normalizedInput.financialDate,
+        accountId: destination.id,
+        ...(normalizedInput.mode === "TRANSFER"
+          ? {
+              sourceAccountId: normalizedInput.sourceAccountId,
+              destinationAccountId: normalizedInput.destinationAccountId,
+            }
+          : {}),
+        ...(transaction === undefined ? {} : { transactionId: transaction.id }),
+        ...(journalBatch === undefined
+          ? {}
+          : {
+              journalEntryIds: journalBatch.entries.map((entry) => entry.id),
+              journalBatchId: journalBatch.id,
+            }),
+        idempotencyKey: normalizedInput.idempotencyKey,
+        operation: "UPSERT",
+        operationId: normalizedInput.idempotencyKey,
+        compoundInput: normalizedInput,
+        createdAt: timestamp,
+        updatedAt: timestamp,
+        schemaVersion: await this.getSchemaVersion(),
+        source: normalizedInput.source ?? "goal-funding",
+        correlationId: normalizedInput.correlationId ?? normalizedInput.idempotencyKey,
+        sync,
+      };
+      await this.database.runAsync(
+        `INSERT INTO goal_funding_events
+         (id, workspace_id, goal_id, kind, account_id, source_account_id, destination_account_id,
+          transaction_id, journal_batch_id, correction_of_event_id, correction_of_transaction_id,
+          journal_entry_ids, amount_minor, currency, scale, financial_date, operation, operation_id,
+          correlation_id, source, idempotency_key, archived_at, deleted_at, created_at, updated_at,
+          schema_version, sync_payload, payload)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          event.id, event.workspaceId, event.goalId, event.kind,
+          event.accountId ?? null, event.sourceAccountId ?? null, event.destinationAccountId ?? null,
+          event.transactionId ?? null, event.journalBatchId ?? null, null, null,
+          event.journalEntryIds === undefined ? null : JSON.stringify(event.journalEntryIds),
+          event.amount.amountMinor, event.amount.currency, event.amount.scale,
+          event.financialDate, event.operation ?? null, event.operationId ?? null,
+          event.correlationId ?? null, event.source, event.idempotencyKey,
+          event.archivedAt ?? null, event.deletedAt ?? null, event.createdAt, event.updatedAt,
+          event.schemaVersion, JSON.stringify(event.sync), serializeRecord(event),
+        ],
+      );
+      await this.logOperation("UPSERT", event.workspaceId, "goal_funding_event", event.id, event.sync.revision, event.sync.dependsOnChangeIds, canonicalJson(event));
+
+      return this.buildGoalFundingResult(event, transaction, journalBatch, postResult);
+    });
+  }
+
+  public fundGoal(input: CompoundGoalFundingInput): Promise<GoalFundingResult> {
+    return this.fundSavingsGoal(input);
+  }
+
+  public compoundGoalFunding(input: CompoundGoalFundingInput): Promise<GoalFundingResult> {
+    return this.fundSavingsGoal(input);
+  }
+
   public getDebtGoal(id: string): Promise<DebtGoal | null> {
     return this.getStored("debt_goals", id);
   }
@@ -2869,6 +3296,210 @@ export class SqliteExpenseRepository implements ExpenseRepository {
       [workspaceId],
     );
     return rows.map((row) => parseRecord<GoalAllocation>(row, "goal_allocations") as GoalAllocation);
+  }
+
+  public persistGoalFundingEvent(event: GoalFundingEvent): Promise<GoalFundingEvent> {
+    return this.upsertGoalFundingEvent(event);
+  }
+
+  public appendGoalFundingEvent(event: GoalFundingEvent): Promise<GoalFundingEvent> {
+    return this.upsertGoalFundingEvent(event);
+  }
+
+  public async upsertGoalFundingEvent(event: GoalFundingEvent): Promise<GoalFundingEvent> {
+    await this.ready();
+    assertDurableRecord(event);
+    assertUuid(event.goalId, "goalId");
+    assertMoney(event.amount, "funding amount");
+    assertFinancialDate(event.financialDate, "financialDate");
+    if (!["ALLOCATION_INCREASE","ALLOCATION_DECREASE","INCOME_FUNDED","TRANSFER_FUNDED","CORRECTION_OFFSET","ARCHIVE_RELEASE"].includes(event.kind)) {
+      throw new RangeError("invalid funding kind");
+    }
+    if (!event.idempotencyKey.trim()) throw new RangeError("idempotencyKey is required");
+    if (["INCOME_FUNDED","TRANSFER_FUNDED","CORRECTION_OFFSET"].includes(event.kind) && event.amount.amountMinor <= 0) {
+      throw new RangeError("compound funding amount must be positive");
+    }
+    return this.database.withTransactionAsync(async () => {
+      const goal = await this.getSavingsGoal(event.goalId);
+      if (goal === null || goal.workspaceId !== event.workspaceId) {
+        throw new NotFoundError("savings goal", event.goalId);
+      }
+      if (event.accountId !== undefined) {
+        const account = await this.getAccount(event.accountId);
+        if (account === null) throw new NotFoundError("account", event.accountId);
+        if (account.workspaceId !== event.workspaceId) throw new ConflictError("Funding event account must belong to the selected workspace");
+      }
+      for (const accountId of [event.sourceAccountId, event.destinationAccountId]) {
+        if (accountId === undefined) continue;
+        const account = await this.getAccount(accountId);
+        if (account === null) throw new NotFoundError("account", accountId);
+        if (account.workspaceId !== event.workspaceId) throw new ConflictError("Funding event account must belong to the selected workspace");
+      }
+      const goalAccount = await this.getAccount(goal.accountId);
+      if (goalAccount === null || goalAccount.workspaceId !== event.workspaceId) {
+        throw new ConflictError("Savings goal account is missing or belongs to another workspace");
+      }
+      if (event.amount.currency !== goalAccount.currency || event.amount.scale !== goalAccount.scale) {
+        throw new ConflictError("Funding event amount must match the goal account currency and scale");
+      }
+      if (event.accountId !== undefined && event.accountId !== goalAccount.id) {
+        throw new ConflictError("Funding event account must match the savings goal account");
+      }
+      if (event.transactionId !== undefined) {
+        const transaction = await this.getTransaction(event.transactionId);
+        if (transaction === null || transaction.workspaceId !== event.workspaceId) {
+          throw new NotFoundError("transaction", event.transactionId);
+        }
+      }
+      if (event.journalBatchId !== undefined) {
+        const batch = await this.getJournalBatch(event.journalBatchId);
+        if (batch === null || batch.workspaceId !== event.workspaceId) {
+          throw new NotFoundError("journal batch", event.journalBatchId);
+        }
+      }
+      if (event.correctionOfEventId !== undefined) {
+        const original = await this.getGoalFundingEvent(event.correctionOfEventId);
+        if (original === null || original.workspaceId !== event.workspaceId) {
+          throw new NotFoundError("funding event", event.correctionOfEventId);
+        }
+      }
+      if (event.correctionOfTransactionId !== undefined) {
+        const transaction = await this.getTransaction(event.correctionOfTransactionId);
+        if (transaction === null || transaction.workspaceId !== event.workspaceId) {
+          throw new NotFoundError("transaction", event.correctionOfTransactionId);
+        }
+      }
+      if (event.kind === "CORRECTION_OFFSET" &&
+        event.correctionOfEventId === undefined &&
+        event.correctionOfTransactionId === undefined) {
+        throw new ConflictError("Correction funding events must reference an original event or transaction");
+      }
+      if (event.journalEntryIds !== undefined) {
+        for (const entryId of event.journalEntryIds) {
+          const row = await this.database.getFirstAsync<{ workspace_id: string }>(
+            "SELECT workspace_id FROM journal_entries WHERE id = ?",
+            [entryId],
+          );
+          if (row === null || row.workspace_id !== event.workspaceId) {
+            throw new NotFoundError("journal entry", entryId);
+          }
+        }
+      }
+
+      const existingByKey = await this.database.getFirstAsync<{ payload: string }>(
+        "SELECT payload FROM goal_funding_events WHERE workspace_id = ? AND idempotency_key = ?",
+        [event.workspaceId, event.idempotencyKey],
+      );
+      if (existingByKey !== null) {
+        const existing = parseRecord<GoalFundingEvent>(
+          { payload: existingByKey.payload },
+          "goal_funding_events",
+        ) as GoalFundingEvent;
+        if (canonicalJson(existing) !== canonicalJson(event)) {
+          throw new IdempotencyConflictError("Funding idempotency key was already used for different data");
+        }
+        return existing;
+      }
+      const existingById = await this.database.getFirstAsync<{ payload: string }>(
+        "SELECT payload FROM goal_funding_events WHERE id = ?",
+        [event.id],
+      );
+      if (existingById !== null) {
+        const existing = parseRecord<GoalFundingEvent>(
+          { payload: existingById.payload },
+          "goal_funding_events",
+        ) as GoalFundingEvent;
+        if (canonicalJson(existing) !== canonicalJson(event)) {
+          throw new IdempotencyConflictError("Funding event ID was already used for different data");
+        }
+        return existing;
+      }
+
+      const normalized: GoalFundingEvent = {
+        ...event,
+        schemaVersion: await this.getSchemaVersion(),
+      };
+      await this.database.runAsync(
+        `INSERT INTO goal_funding_events
+         (id, workspace_id, goal_id, kind, account_id, source_account_id, destination_account_id,
+          transaction_id, journal_batch_id, correction_of_event_id, correction_of_transaction_id,
+          journal_entry_ids, amount_minor, currency, scale, financial_date, operation, operation_id,
+          correlation_id, source, idempotency_key, archived_at, deleted_at, created_at, updated_at,
+          schema_version, sync_payload, payload)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          normalized.id,
+          normalized.workspaceId,
+          normalized.goalId,
+          normalized.kind,
+          normalized.accountId ?? null,
+          normalized.sourceAccountId ?? null,
+          normalized.destinationAccountId ?? null,
+          normalized.transactionId ?? null,
+          normalized.journalBatchId ?? null,
+          normalized.correctionOfEventId ?? null,
+          normalized.correctionOfTransactionId ?? null,
+          normalized.journalEntryIds === undefined ? null : JSON.stringify(normalized.journalEntryIds),
+          normalized.amount.amountMinor,
+          normalized.amount.currency,
+          normalized.amount.scale,
+          normalized.financialDate,
+          normalized.operation ?? null,
+          normalized.operationId ?? null,
+          normalized.correlationId ?? null,
+          normalized.source,
+          normalized.idempotencyKey,
+          normalized.archivedAt ?? null,
+          normalized.deletedAt ?? null,
+          normalized.createdAt,
+          normalized.updatedAt,
+          normalized.schemaVersion,
+          JSON.stringify(normalized.sync),
+          serializeRecord(normalized),
+        ],
+      );
+      await this.logOperation(
+        normalized.operation === "ARCHIVE" ? "ARCHIVE" : normalized.operation === "CORRECT" ? "POST" : "UPSERT",
+        normalized.workspaceId,
+        "goal_funding_event",
+        normalized.id,
+        normalized.sync.revision,
+        normalized.sync.dependsOnChangeIds,
+        canonicalJson(normalized),
+      );
+      return normalized;
+    });
+  }
+
+  public getGoalFundingEvent(id: string): Promise<GoalFundingEvent | null> {
+    return this.getStored("goal_funding_events", id);
+  }
+
+  public getFundingEvent(id: string): Promise<GoalFundingEvent | null> {
+    return this.getGoalFundingEvent(id);
+  }
+
+  public async listGoalFundingEvents(
+    workspaceId: string,
+    goalId?: string,
+  ): Promise<readonly GoalFundingEvent[]> {
+    await this.ready();
+    assertUuid(workspaceId, "workspaceId");
+    if (goalId !== undefined) assertUuid(goalId, "goalId");
+    const goalClause = goalId === undefined ? "" : " AND goal_id = ?";
+    const params: readonly SqliteValue[] = goalId === undefined ? [workspaceId] : [workspaceId, goalId];
+    const rows = await this.database.getAllAsync(
+      `SELECT payload FROM goal_funding_events WHERE workspace_id = ?${goalClause} ORDER BY created_at, id`,
+      params,
+    );
+    return rows.map((row) => parseRecord<GoalFundingEvent>(row, "goal_funding_events") as GoalFundingEvent);
+  }
+
+  public listFundingEvents(
+    workspaceId: string,
+    goalId?: string,
+  ): Promise<readonly GoalFundingEvent[]> {
+    return this.listGoalFundingEvents(workspaceId, goalId);
   }
 
   private allocationRecord(goal: SavingsGoal): GoalAllocation {
@@ -3613,6 +4244,9 @@ export class SqliteExpenseRepository implements ExpenseRepository {
       reconciliations: (await Promise.all(
         workspaces.map((workspace) => this.listReconciliations(workspace.id)),
       )).flat(),
+      fundingEvents: (await Promise.all(
+        workspaces.map((workspace) => this.listGoalFundingEvents(workspace.id)),
+      )).flat(),
       attachments: (await Promise.all(
         workspaces.map(async (workspace) =>
           (
@@ -3850,10 +4484,12 @@ export class SqliteExpenseRepository implements ExpenseRepository {
         debtGoalIds.add(goal.id);
       }
       const allocationIds = new Set<string>();
+      const allocationGoalIds = new Set<string>();
       const allocationByAccount = new Map<string, number>();
       for (const allocation of value.contents.goalAllocations ?? []) {
         if (
           allocationIds.has(allocation.id) ||
+          allocationGoalIds.has(allocation.goalId) ||
           typeof allocation.id !== "string" ||
           typeof allocation.goalId !== "string" ||
           !allocation.id.trim()
@@ -3869,6 +4505,7 @@ export class SqliteExpenseRepository implements ExpenseRepository {
         const goal = savingsGoalMap.get(allocation.goalId);
         if (
           goal === undefined ||
+          allocation.id !== goal.id ||
           goal.workspaceId !== allocation.workspaceId ||
           goal.accountId !== allocation.accountId ||
           canonicalJson(goal.allocation) !== canonicalJson(allocation.amount) ||
@@ -3877,6 +4514,7 @@ export class SqliteExpenseRepository implements ExpenseRepository {
           throw new Error(`Goal allocation ${allocation.id} does not match its savings goal`);
         }
         allocationIds.add(allocation.id);
+        allocationGoalIds.add(allocation.goalId);
         if (allocation.archivedAt === undefined) {
           allocationByAccount.set(
             allocation.accountId,
@@ -4052,6 +4690,75 @@ export class SqliteExpenseRepository implements ExpenseRepository {
           if (entryIds.has(entry.id)) throw new Error(`Duplicate journal entry ${entry.id}`);
           entryIds.add(entry.id);
         }
+      }
+      if (value.schemaVersion < 15 && (value.contents.fundingEvents?.length ?? 0) > 0) {
+        throw new Error("Funding events require snapshot schema version 15 or newer");
+      }
+      const seenFundingEventIds = new Set<string>();
+      const fundingIdempotencyKeys = new Set<string>();
+      for (const event of value.contents.fundingEvents ?? []) {
+        assertDurableRecord(event);
+        assertUuid(event.goalId, "funding event goalId");
+        assertMoney(event.amount, "funding event amount");
+        assertFinancialDate(event.financialDate, "funding event financialDate");
+        if (
+          seenFundingEventIds.has(event.id) ||
+          fundingIdempotencyKeys.has(event.idempotencyKey)
+        ) {
+          throw new Error(`Duplicate funding event ${event.id}`);
+        }
+        const goal = savingsGoalMap.get(event.goalId);
+        const goalAccount = goal === undefined ? undefined : accountMap.get(goal.accountId);
+        if (
+          goal === undefined ||
+          goal.workspaceId !== event.workspaceId ||
+          goalAccount === undefined ||
+          goalAccount.workspaceId !== event.workspaceId ||
+          event.amount.currency !== goalAccount.currency ||
+          event.amount.scale !== goalAccount.scale
+        ) {
+          throw new Error(`Funding event ${event.id} has invalid goal or account money`);
+        }
+        for (const accountId of [event.accountId, event.sourceAccountId, event.destinationAccountId]) {
+          if (accountId !== undefined && accountMap.get(accountId)?.workspaceId !== event.workspaceId) {
+            throw new Error(`Funding event ${event.id} references an invalid account`);
+          }
+        }
+        if (event.transactionId !== undefined && transactionMap.get(event.transactionId)?.workspaceId !== event.workspaceId) {
+          throw new Error(`Funding event ${event.id} references an invalid transaction`);
+        }
+        if (event.journalBatchId !== undefined && journalBatchMap.get(event.journalBatchId)?.workspaceId !== event.workspaceId) {
+          throw new Error(`Funding event ${event.id} references an invalid journal batch`);
+        }
+        if (event.correctionOfEventId !== undefined) {
+          const original = (value.contents.fundingEvents ?? []).find((candidate) => candidate.id === event.correctionOfEventId);
+          if (
+            event.correctionOfEventId === event.id ||
+            original === undefined ||
+            original.workspaceId !== event.workspaceId ||
+            original.goalId !== event.goalId
+          ) {
+            throw new Error(`Funding event ${event.id} references an invalid correction event`);
+          }
+        }
+        if (event.correctionOfTransactionId !== undefined) {
+          const originalTransaction = transactionMap.get(event.correctionOfTransactionId);
+          if (originalTransaction === undefined || originalTransaction.workspaceId !== event.workspaceId) {
+            throw new Error(`Funding event ${event.id} references an invalid correction transaction`);
+          }
+        }
+        for (const entryId of event.journalEntryIds ?? []) {
+          if (!entryIds.has(entryId)) throw new Error(`Funding event ${event.id} references an invalid journal entry`);
+          const entryBatch = journalBatchMap.get(event.journalBatchId ?? "");
+          if (
+            event.journalBatchId !== undefined &&
+            (entryBatch === undefined || !entryBatch.entries.some((entry) => entry.id === entryId))
+          ) {
+            throw new Error(`Funding event ${event.id} references an invalid journal entry`);
+          }
+        }
+        seenFundingEventIds.add(event.id);
+        fundingIdempotencyKeys.add(event.idempotencyKey);
       }
       const batchedEntries = new Map(
         value.contents.journalBatches.flatMap((batch) => batch.entries.map((entry) => [entry.id, canonicalJson(entry)] as const)),
@@ -4318,6 +5025,7 @@ export class SqliteExpenseRepository implements ExpenseRepository {
       await suspendImmutableLedger(this.database);
       try {
         for (const table of [
+          "goal_funding_events",
           "csv_profiles",
           "transaction_receipts",
           "import_rows",
@@ -4484,6 +5192,29 @@ export class SqliteExpenseRepository implements ExpenseRepository {
                 [posting.id, posting.workspaceId, entry.id, posting.accountId, posting.side, posting.accountAmount.amountMinor, posting.accountAmount.currency, entry.financialDate, serializeRecord(posting)],
               );
             }
+          }
+          for (const event of staged.contents.fundingEvents ?? []) {
+            await this.database.runAsync(
+              `INSERT INTO goal_funding_events
+               (id, workspace_id, goal_id, kind, account_id, source_account_id, destination_account_id,
+                transaction_id, journal_batch_id, correction_of_event_id, correction_of_transaction_id,
+                journal_entry_ids, amount_minor, currency, scale, financial_date, operation, operation_id,
+                correlation_id, source, idempotency_key, archived_at, deleted_at, created_at, updated_at,
+                schema_version, sync_payload, payload)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              [
+                event.id, event.workspaceId, event.goalId, event.kind,
+                event.accountId ?? null, event.sourceAccountId ?? null, event.destinationAccountId ?? null,
+                event.transactionId ?? null, event.journalBatchId ?? null, event.correctionOfEventId ?? null,
+                event.correctionOfTransactionId ?? null,
+                event.journalEntryIds === undefined ? null : JSON.stringify(event.journalEntryIds),
+                event.amount.amountMinor, event.amount.currency, event.amount.scale, event.financialDate,
+                event.operation ?? null, event.operationId ?? null, event.correlationId ?? null,
+                event.source, event.idempotencyKey, event.archivedAt ?? null, event.deletedAt ?? null,
+                event.createdAt, event.updatedAt, event.schemaVersion, JSON.stringify(event.sync),
+                serializeRecord(event),
+              ],
+            );
           }
           for (const reconciliation of staged.contents.reconciliations ?? []) {
             await this.database.runAsync(

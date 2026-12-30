@@ -1,6 +1,6 @@
 # 002 - Add funding schema and persistence
 
-**Status:** pending
+**Status:** done
 
 **Plan:** [Savings Goal Funding](../plan.md)
 

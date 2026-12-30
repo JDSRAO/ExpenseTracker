@@ -2,6 +2,7 @@ import type {
   AccountClassification,
   Category,
   CategoryHierarchyRole,
+  CompoundGoalFundingInput,
   DateFormat,
   FirstDayOfWeek,
   Money,
@@ -23,6 +24,7 @@ import type {
 import type {
   BackupSnapshot,
   CurrencyChangeStatus,
+  GoalFundingResult,
   ImportCommitResult,
 } from "@expense/database";
 import type {
@@ -228,6 +230,43 @@ export type SavingsGoalView = {
   availableForIncreaseLabel: string;
   shortfallLabel: string | null;
   accountArchived: boolean;
+  targetRemainingLabel?: string;
+  targetProgressPercent?: number;
+  targetProgressLabel?: string;
+  derivedState?: "ON_TRACK" | "BEHIND" | "FUNDED" | "SHORTFALL" | "TARGET_REACHED" | "ACCOUNT_ARCHIVED";
+  fundingHistory?: readonly GoalFundingHistoryView[];
+  monthlyFunding?: readonly GoalMonthlyFundingView[];
+};
+
+export type GoalFundingSourceKind = "existing-funds earmark" | "income" | "transfer";
+
+export type GoalFundingHistoryView = {
+  id: string;
+  sourceKind: GoalFundingSourceKind;
+  amountLabel: string;
+  financialDate: string;
+  transactionId?: string;
+  stateLabel: "FUNDED" | "CORRECTED" | "ARCHIVED";
+  accountLabel?: string;
+};
+
+export type GoalMonthlyFundingView = {
+  month: string;
+  incomeLabel: string;
+  transferLabel: string;
+  existingFundsLabel: string;
+  incomeMinor: number;
+  transferMinor: number;
+  existingFundsMinor: number;
+  incomePercent: number;
+  transferPercent: number;
+  existingFundsPercent: number;
+};
+
+export type DebtTrendPointView = {
+  label: string;
+  balanceLabel: string;
+  balancePercent: number;
 };
 
 export type DebtGoalView = {
@@ -237,6 +276,7 @@ export type DebtGoalView = {
   accountName: string;
   accountCurrency: string;
   startingBalanceLabel: string;
+  startingBalanceMinor: number;
   targetBalanceLabel: string;
   targetBalanceMinor: number;
   currentBalanceLabel: string;
@@ -244,10 +284,14 @@ export type DebtGoalView = {
   netLiabilityChangeLabel: string;
   netLiabilityChangeMinor: number;
   targetReached: boolean;
+  targetProgressPercent: number;
+  targetProgressLabel: string;
   balanceState: "DEBT" | "ZERO" | "CREDIT";
   targetDate: string | null;
   archived: boolean;
   accountArchived: boolean;
+  debtTrend?: readonly DebtTrendPointView[];
+  debtTrendState?: "INSUFFICIENT_HISTORY" | "AVAILABLE";
 };
 
 export type GoalsView = {
@@ -255,6 +299,7 @@ export type GoalsView = {
   debtGoals: readonly DebtGoalView[];
   assetAccounts: readonly EntryOption[];
   liabilityAccounts: readonly EntryOption[];
+  incomeCategories?: readonly EntryOption[];
 };
 
 export type NewSavingsGoalInput = {
@@ -741,8 +786,13 @@ export type EntryOption = {
   outstandingMinor?: number;
   outstandingLabel?: string;
   savingsAllocatedLabel?: string;
+  savingsAllocatedMinor?: number;
+  savingsShortfallMinor?: number;
   savingsAvailableForIncreaseMinor?: number;
   savingsAvailableForIncreaseLabel?: string;
+  savingsStackAllocatedPercent?: number;
+  savingsStackUnallocatedPercent?: number;
+  savingsStackShortfallPercent?: number;
   /** Full display path for category options, for example "Bills -> Electricity". */
   path?: string;
   /** Parent name for a child leaf; undefined for standalone leaves. Used only as a section heading. */
@@ -815,6 +865,7 @@ export type FinanceRepository = {
   goals(workspaceId: string): Promise<GoalsView>;
   createSavingsGoal(input: NewSavingsGoalInput): Promise<SavingsGoalView>;
   updateSavingsGoal(input: UpdateSavingsGoalInput): Promise<SavingsGoalView>;
+  fundSavingsGoal(input: CompoundGoalFundingInput): Promise<GoalFundingResult>;
   archiveSavingsGoal(id: string): Promise<void>;
   createDebtGoal(input: NewDebtGoalInput): Promise<DebtGoalView>;
   updateDebtGoal(input: UpdateDebtGoalInput): Promise<DebtGoalView>;

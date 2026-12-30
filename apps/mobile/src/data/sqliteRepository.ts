@@ -3,6 +3,7 @@ import type {
   Account,
   Budget,
   Category,
+  CompoundGoalFundingInput,
   DateFormat,
   DebtGoal,
   FirstDayOfWeek,
@@ -34,6 +35,7 @@ import {
   type ImportCommitResult,
   type ImportCommitRow,
   type NewReconciliation,
+  type GoalFundingResult,
 } from "@expense/database";
 import {
   createImportCommitRequest,
@@ -145,6 +147,8 @@ import type {
   GoalsView,
   DebtGoalView,
   SavingsGoalView,
+  GoalFundingHistoryView,
+  GoalMonthlyFundingView,
   TransactionDetailView,
   SetOpeningBalanceInput,
   TransactionFilterOptions,
@@ -2078,12 +2082,13 @@ export class SqliteFinanceRepository implements FinanceRepository {
   async goals(workspaceId: string): Promise<GoalsView> {
     const repository = await this.expenseRepository();
     const asOf = new Date().toISOString().slice(0, 10);
-    const [accounts, savingsGoals, debtGoals, entries, numberFormat] = await Promise.all([
+    const [accounts, savingsGoals, debtGoals, entries, numberFormat, fundingEvents] = await Promise.all([
       repository.listAccounts(workspaceId, true),
       repository.listSavingsGoals(workspaceId, true),
       repository.listDebtGoals(workspaceId, true),
       repository.getJournalEntries(workspaceId),
       workspaceNumberFormat(repository, workspaceId),
+      repository.listGoalFundingEvents(workspaceId),
     ]);
     const accountById = new Map(accounts.map((account) => [account.id, account]));
     const savings = savingsGoals.map((goal): SavingsGoalView => {
@@ -2097,6 +2102,57 @@ export class SqliteFinanceRepository implements FinanceRepository {
         entries,
         asOf,
       );
+      const remainingMinor = Math.max(0, goal.targetAmount.amountMinor - goal.allocation.amountMinor);
+      const progressPercent = goal.targetAmount.amountMinor > 0
+        ? Math.min(100, Math.round((goal.allocation.amountMinor * 100) / goal.targetAmount.amountMinor))
+        : 0;
+      const goalEvents = fundingEvents.filter((event) => event.goalId === goal.id);
+      const history: readonly GoalFundingHistoryView[] = goalEvents.map((event) => {
+        const sourceKind =
+          event.kind === "INCOME_FUNDED" ? "income"
+          : event.kind === "TRANSFER_FUNDED" ? "transfer"
+          : "existing-funds earmark";
+        const account = event.accountId ? accountById.get(event.accountId) : undefined;
+        return {
+          id: event.id,
+          sourceKind,
+          amountLabel: formatMoney(event.amount.amountMinor, event.amount.currency, event.amount.scale, numberFormat),
+          financialDate: event.financialDate,
+          ...(event.transactionId ? { transactionId: event.transactionId } : {}),
+          stateLabel: event.kind === "ARCHIVE_RELEASE" ? "ARCHIVED" : event.correctionOfEventId ? "CORRECTED" : "FUNDED",
+          ...(account ? { accountLabel: account.name } : {}),
+        };
+      });
+      const monthKeys = Array.from(new Set(goalEvents.map((event) => event.financialDate.slice(0, 7)))).sort();
+      const monthlyFunding: readonly GoalMonthlyFundingView[] = monthKeys.map((month) => {
+        const monthEvents = goalEvents.filter((event) => event.financialDate.startsWith(month));
+        const sumKind = (kind: typeof goalEvents[number]["kind"]) => monthEvents
+          .filter((event) => event.kind === kind)
+          .reduce((sum, event) => sum + event.amount.amountMinor, 0);
+        const incomeMinor = sumKind("INCOME_FUNDED");
+        const transferMinor = sumKind("TRANSFER_FUNDED");
+        const existingFundsMinor = sumKind("ALLOCATION_INCREASE");
+        const maximumMinor = Math.max(incomeMinor, transferMinor, existingFundsMinor, 1);
+        return {
+          month,
+          incomeLabel: formatMoney(incomeMinor, account.currency, account.scale, numberFormat),
+          transferLabel: formatMoney(transferMinor, account.currency, account.scale, numberFormat),
+          existingFundsLabel: formatMoney(existingFundsMinor, account.currency, account.scale, numberFormat),
+          incomeMinor,
+          transferMinor,
+          existingFundsMinor,
+          incomePercent: Math.round((incomeMinor * 100) / maximumMinor),
+          transferPercent: Math.round((transferMinor * 100) / maximumMinor),
+          existingFundsPercent: Math.round((existingFundsMinor * 100) / maximumMinor),
+        };
+      });
+      const derivedState = !account.active
+        ? "ACCOUNT_ARCHIVED"
+        : coverage.shortfallMinor > 0
+          ? "SHORTFALL"
+          : goal.allocation.amountMinor >= goal.targetAmount.amountMinor
+            ? "TARGET_REACHED"
+            : "ON_TRACK";
       return {
         id: goal.id,
         name: goal.name,
@@ -2116,6 +2172,12 @@ export class SqliteFinanceRepository implements FinanceRepository {
           ? formatMoney(coverage.shortfallMinor, coverage.currency, coverage.scale, numberFormat)
           : null,
         accountArchived: !account.active,
+        targetRemainingLabel: formatMoney(remainingMinor, goal.targetAmount.currency, goal.targetAmount.scale, numberFormat),
+        targetProgressPercent: progressPercent,
+        targetProgressLabel: `${progressPercent}% funded`,
+        derivedState,
+        fundingHistory: history,
+        monthlyFunding,
       };
     });
     const debts = debtGoals.map((goal): DebtGoalView => {
@@ -2124,6 +2186,34 @@ export class SqliteFinanceRepository implements FinanceRepository {
         throw new Error(`The debt goal account is unavailable: ${goal.name}`);
       }
       const progress = calculateDebtGoalProgressReadModel(goal, account, entries, asOf);
+      const accountActivity = entries.filter((entry) =>
+        JSON.stringify(entry).includes(goal.accountId),
+      );
+      const trendMaximumMinor = Math.max(
+        progress.startingBalanceMinor,
+        progress.currentBalanceMinor,
+        progress.targetBalanceMinor,
+        1,
+      );
+      const debtTrend = accountActivity.length >= 2
+        ? [
+            {
+              label: "Starting",
+              balanceLabel: formatMoney(progress.startingBalanceMinor, progress.currency, progress.scale, numberFormat),
+              balancePercent: Math.round((progress.startingBalanceMinor * 100) / trendMaximumMinor),
+            },
+            {
+              label: "Current",
+              balanceLabel: formatMoney(progress.currentBalanceMinor, progress.currency, progress.scale, numberFormat),
+              balancePercent: Math.round((progress.currentBalanceMinor * 100) / trendMaximumMinor),
+            },
+            {
+              label: "Target",
+              balanceLabel: formatMoney(progress.targetBalanceMinor, progress.currency, progress.scale, numberFormat),
+              balancePercent: Math.round((progress.targetBalanceMinor * 100) / trendMaximumMinor),
+            },
+          ]
+        : [];
       return {
         id: goal.id,
         name: goal.name,
@@ -2131,6 +2221,7 @@ export class SqliteFinanceRepository implements FinanceRepository {
         accountName: account.name,
         accountCurrency: account.currency,
         startingBalanceLabel: formatMoney(progress.startingBalanceMinor, progress.currency, progress.scale, numberFormat),
+        startingBalanceMinor: progress.startingBalanceMinor,
         targetBalanceLabel: formatMoney(progress.targetBalanceMinor, progress.currency, progress.scale, numberFormat),
         targetBalanceMinor: progress.targetBalanceMinor,
         currentBalanceLabel: formatMoney(progress.currentBalanceMinor, progress.currency, progress.scale, numberFormat),
@@ -2138,10 +2229,29 @@ export class SqliteFinanceRepository implements FinanceRepository {
         netLiabilityChangeLabel: formatMoney(progress.netLiabilityChangeMinor, progress.currency, progress.scale, numberFormat),
         netLiabilityChangeMinor: progress.netLiabilityChangeMinor,
         targetReached: progress.targetReached,
+        targetProgressPercent: progress.targetReached
+          ? 100
+          : progress.startingBalanceMinor > progress.targetBalanceMinor
+            ? Math.min(
+                100,
+                Math.max(
+                  0,
+                  Math.round(
+                    ((progress.startingBalanceMinor - progress.currentBalanceMinor) * 100)
+                      / (progress.startingBalanceMinor - progress.targetBalanceMinor),
+                  ),
+                ),
+              )
+            : 0,
+        targetProgressLabel: progress.targetReached
+          ? "Debt target reached"
+          : "Debt target progress",
         balanceState: progress.balanceState,
         targetDate: goal.targetDate ?? null,
         archived: goal.archivedAt !== undefined,
         accountArchived: !account.active,
+        debtTrend,
+        debtTrendState: debtTrend.length > 0 ? "AVAILABLE" : "INSUFFICIENT_HISTORY",
       };
     });
     return {
@@ -2158,6 +2268,10 @@ export class SqliteFinanceRepository implements FinanceRepository {
               entries,
               asOf,
             );
+            const ledgerCapacityMinor = Math.max(coverage.ledgerBalanceMinor, 0);
+            const activeAllocationMinor = Math.min(coverage.allocatedMinor, ledgerCapacityMinor);
+            const shortfallMinor = Math.max(coverage.allocatedMinor - ledgerCapacityMinor, 0);
+            const stackMaximumMinor = Math.max(ledgerCapacityMinor, coverage.allocatedMinor, 1);
             return {
               id: account.id,
               name: account.name,
@@ -2169,8 +2283,13 @@ export class SqliteFinanceRepository implements FinanceRepository {
               outstandingMinor: balance.amountMinor,
               outstandingLabel: formatMoney(balance.amountMinor, balance.currency, account.scale, numberFormat),
               savingsAllocatedLabel: formatMoney(coverage.allocatedMinor, coverage.currency, coverage.scale, numberFormat),
+              savingsAllocatedMinor: coverage.allocatedMinor,
+              savingsShortfallMinor: shortfallMinor,
               savingsAvailableForIncreaseMinor: coverage.availableForIncreaseMinor,
               savingsAvailableForIncreaseLabel: formatMoney(coverage.availableForIncreaseMinor, coverage.currency, coverage.scale, numberFormat),
+              savingsStackAllocatedPercent: Math.round((activeAllocationMinor * 100) / stackMaximumMinor),
+              savingsStackUnallocatedPercent: Math.round((Math.max(ledgerCapacityMinor - activeAllocationMinor, 0) * 100) / stackMaximumMinor),
+              savingsStackShortfallPercent: Math.round((shortfallMinor * 100) / stackMaximumMinor),
             };
           }),
       ),
@@ -2239,6 +2358,11 @@ export class SqliteFinanceRepository implements FinanceRepository {
     };
     await repository.updateSavingsGoal(updated);
     return (await this.goals(input.workspaceId)).savingsGoals.find((item) => item.id === input.id) as SavingsGoalView;
+  }
+
+  async fundSavingsGoal(input: CompoundGoalFundingInput): Promise<GoalFundingResult> {
+    const repository = await this.expenseRepository();
+    return repository.fundSavingsGoal(input);
   }
 
   async archiveSavingsGoal(id: string): Promise<void> {

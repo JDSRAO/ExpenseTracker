@@ -1,6 +1,6 @@
 # 005 - Update backup, reports, and documentation
 
-**Status:** pending
+**Status:** done
 
 **Plan:** [Savings Goal Funding](../plan.md)
 

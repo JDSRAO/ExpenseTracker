@@ -30,6 +30,8 @@ import { ReconciliationScreen } from "./screens/ReconciliationScreen";
 import { AccountSummaryScreen } from "./screens/AccountSummary";
 import { CreditCardStatementsScreen } from "./screens/CreditCardStatementsScreen";
 import { GoalsScreen } from "./screens/GoalsScreen";
+import { GoalEditorScreen } from "./screens/GoalEditorScreen";
+import { GoalFundingScreen } from "./screens/GoalFundingScreen";
 import { RecurringTransactionsScreen } from "./screens/RecurringTransactionsScreen";
 import { AboutScreen } from "./screens/AboutScreen";
 import { AccountEditorScreen } from "./screens/AccountEditorScreen";
@@ -397,6 +399,20 @@ export function AppNavigation(): React.JSX.Element {
           name="Goals"
           component={GoalsScreen}
           options={{ title: "Savings and debt goals" }}
+        />
+        <Stack.Screen
+          name="GoalEditor"
+          component={GoalEditorScreen}
+          options={({ route }) => ({
+            title: route.params.goalId
+              ? `Edit ${route.params.kind} goal`
+              : `New ${route.params.kind} goal`,
+          })}
+        />
+        <Stack.Screen
+          name="GoalFunding"
+          component={GoalFundingScreen}
+          options={{ title: "Add to goal" }}
         />
         <Stack.Screen
           name="RecurringTransactions"

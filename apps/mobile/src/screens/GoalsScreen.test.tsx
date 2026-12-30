@@ -2,14 +2,18 @@ import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GoalsScreen } from "./GoalsScreen";
+import type { GoalsView } from "../data/types";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const mocks = vi.hoisted(() => ({
   alert: vi.fn(),
+  navigate: vi.fn(),
   refresh: vi.fn(),
   repository: {
     goals: vi.fn(),
+    entryOptions: vi.fn(),
+    fundSavingsGoal: vi.fn(),
     createSavingsGoal: vi.fn(),
     updateSavingsGoal: vi.fn(),
     archiveSavingsGoal: vi.fn(),
@@ -27,6 +31,10 @@ vi.mock("react-native", () => ({
   Text: "Text",
   TextInput: "TextInput",
   View: "View",
+}));
+
+vi.mock("@react-navigation/native", () => ({
+  useNavigation: () => ({ navigate: mocks.navigate }),
 }));
 
 vi.mock("../state/FinanceProvider", () => ({
@@ -149,14 +157,7 @@ function pressByLabel(root: TestRenderer.ReactTestRenderer, label: string): void
   matches[0]!.props.onPress();
 }
 
-function input(root: TestRenderer.ReactTestRenderer, label: string): TestRenderer.ReactTestInstance {
-  return root.root.findAll((node) =>
-    typeof node.props.accessibilityLabel === "string" &&
-    node.props.accessibilityLabel === label,
-  )[0]!;
-}
-
-function goalsView() {
+function goalsView(): GoalsView {
   return {
     savingsGoals: [{
       id: "savings-1",
@@ -175,6 +176,23 @@ function goalsView() {
       availableForIncreaseLabel: "₹0",
       shortfallLabel: "₹1,000",
       accountArchived: false,
+      targetRemainingLabel: "₹4,000",
+      targetProgressLabel: "60% funded",
+      targetProgressPercent: 60,
+      derivedState: "SHORTFALL",
+      fundingHistory: [],
+      monthlyFunding: [{
+        month: "2026-12",
+        incomeLabel: "₹1,000",
+        transferLabel: "₹500",
+        existingFundsLabel: "₹2,000",
+        incomeMinor: 100000,
+        transferMinor: 50000,
+        existingFundsMinor: 200000,
+        incomePercent: 50,
+        transferPercent: 25,
+        existingFundsPercent: 100,
+      }],
     }],
     debtGoals: [{
       id: "debt-1",
@@ -183,6 +201,7 @@ function goalsView() {
       accountName: "Credit card",
       accountCurrency: "INR",
       startingBalanceLabel: "₹10,000",
+      startingBalanceMinor: 1000000,
       targetBalanceLabel: "₹2,000",
       targetBalanceMinor: 200000,
       currentBalanceLabel: "₹12,000",
@@ -190,17 +209,26 @@ function goalsView() {
       netLiabilityChangeLabel: "₹2,000",
       netLiabilityChangeMinor: 200000,
       targetReached: false,
+      targetProgressPercent: 0,
+      targetProgressLabel: "Debt target progress",
       balanceState: "DEBT",
       targetDate: null,
       archived: false,
       accountArchived: false,
+      debtTrend: [],
+      debtTrendState: "INSUFFICIENT_HISTORY",
     }],
     assetAccounts: [{
       id: "asset-1", name: "Bank", active: true, currency: "INR", scale: 2,
       classification: "ASSET", accountType: "SAVINGS", outstandingMinor: 500000, outstandingLabel: "₹5,000",
       savingsAllocatedLabel: "₹6,000",
+      savingsAllocatedMinor: 600000,
+      savingsShortfallMinor: 100000,
       savingsAvailableForIncreaseMinor: 0,
       savingsAvailableForIncreaseLabel: "₹0",
+      savingsStackAllocatedPercent: 83,
+      savingsStackUnallocatedPercent: 0,
+      savingsStackShortfallPercent: 17,
     }],
     liabilityAccounts: [{
       id: "liability-1", name: "Credit card", active: true, currency: "INR", scale: 2,
@@ -233,6 +261,15 @@ describe("GoalsScreen", () => {
   beforeEach(() => {
     mocks.repository.goals.mockReset();
     mocks.repository.goals.mockResolvedValue(goalsView());
+    mocks.repository.entryOptions.mockReset();
+    mocks.repository.entryOptions.mockResolvedValue({
+      accounts: [{ id: "asset-1", name: "Bank", active: true, currency: "INR", scale: 2 }],
+      incomeCategories: [{ id: "income-1", name: "Salary", active: true }],
+      expenseCategories: [],
+      paymentModes: [],
+      categoryReferences: [],
+    });
+    mocks.repository.fundSavingsGoal.mockReset();
     mocks.repository.createSavingsGoal.mockReset();
     mocks.repository.updateSavingsGoal.mockReset();
     mocks.repository.archiveSavingsGoal.mockReset();
@@ -249,51 +286,60 @@ describe("GoalsScreen", () => {
     expect(text).toContain("Ledger asset balance");
     expect(text).toContain("All active allocations");
     expect(text).toContain("Allocation shortfall");
+    expect(root.root.findAll((node) =>
+      node.props.accessibilityLabel === "Bank stacked allocation bar",
+    ).length).toBeGreaterThan(0);
+    expect(root.root.findAll((node) =>
+      node.props.accessibilityLabel === "2026-12 Existing-funds earmark funding bar: ₹2,000",
+    ).length).toBeGreaterThan(0);
   });
 
   it("renders debt regression and supports cancel without saving", async () => {
     let root!: TestRenderer.ReactTestRenderer;
     await act(async () => { root = TestRenderer.create(<GoalsScreen />); });
     await act(async () => { pressByLabel(root, "Create savings goal"); });
-    expect(root.root.findAll((node) => node.props.accessibilityLabel === "Cancel").length).toBeGreaterThan(0);
-    await act(async () => { pressByLabel(root, "Cancel"); });
+    expect(mocks.navigate).toHaveBeenCalledWith("GoalEditor", { kind: "savings" });
     await act(async () => { pressByLabel(root, "Debt"); });
     expect(JSON.stringify(root.toJSON())).toContain("Debt regressed");
   });
 
-  it("shows persistence failure and keeps cancel recovery available", async () => {
-    mocks.repository.createSavingsGoal.mockRejectedValue(new Error("Could not save the goal."));
+  it("opens the savings editor for a new goal", async () => {
     let root!: TestRenderer.ReactTestRenderer;
     await act(async () => { root = TestRenderer.create(<GoalsScreen />); });
     await act(async () => { pressByLabel(root, "Create savings goal"); });
-    await act(async () => {
-      input(root, "Goal name").props.onChangeText("Emergency");
-      input(root, "Target amount").props.onChangeText("10000");
-      input(root, "Allocation from ledger asset balance").props.onChangeText("1000");
-    });
-    await act(async () => { pressByLabel(root, "Save goal"); });
-    expect(JSON.stringify(root.toJSON())).toContain("Could not save the goal.");
-    expect(root.root.findAll((node) => node.props.accessibilityLabel === "Cancel").length).toBeGreaterThan(0);
+    expect(mocks.navigate).toHaveBeenCalledWith("GoalEditor", { kind: "savings" });
   });
 
-  it("shows available allocation and translates the balance conflict", async () => {
-    mocks.repository.createSavingsGoal.mockRejectedValue(
-      new Error("Savings allocation increase would exceed the ledger-derived account balance"),
-    );
+  it("opens the debt editor for a new goal", async () => {
     let root!: TestRenderer.ReactTestRenderer;
     await act(async () => { root = TestRenderer.create(<GoalsScreen />); });
-    await act(async () => { pressByLabel(root, "Create savings goal"); });
-    const textBeforeSave = JSON.stringify(root.toJSON());
-    expect(textBeforeSave).toContain("Available to allocate");
-    expect(textBeforeSave).toContain("₹0");
-    await act(async () => {
-      input(root, "Goal name").props.onChangeText("Emergency");
-      input(root, "Target amount").props.onChangeText("10000");
-      input(root, "Allocation from ledger asset balance").props.onChangeText("1000");
-    });
-    await act(async () => { pressByLabel(root, "Save goal"); });
-    expect(JSON.stringify(root.toJSON())).toContain("This allocation is too high");
-    expect(JSON.stringify(root.toJSON())).toContain("maximum available");
+    await act(async () => { pressByLabel(root, "Debt"); });
+    await act(async () => { pressByLabel(root, "Create debt goal"); });
+    expect(mocks.navigate).toHaveBeenCalledWith("GoalEditor", { kind: "debt" });
+  });
+
+  it("opens edit and funding as separate goal screens", async () => {
+    let root!: TestRenderer.ReactTestRenderer;
+    await act(async () => { root = TestRenderer.create(<GoalsScreen />); });
+    await act(async () => { pressByLabel(root, "Edit"); });
+    expect(mocks.navigate).toHaveBeenCalledWith("GoalEditor", { kind: "savings", goalId: "savings-1" });
+    await act(async () => { pressByLabel(root, "Add to goal"); });
+    expect(mocks.navigate).toHaveBeenCalledWith("GoalFunding", { goalId: "savings-1" });
+  });
+
+  it("shows archive alongside edit and add-to-goal with confirmation", async () => {
+    let root!: TestRenderer.ReactTestRenderer;
+    await act(async () => { root = TestRenderer.create(<GoalsScreen />); });
+    await act(async () => { pressByLabel(root, "Archive"); });
+    expect(mocks.alert).toHaveBeenCalledWith(
+      "Archive savings goal?",
+      expect.stringContaining("does not move money"),
+      expect.any(Array),
+    );
+    const buttons = mocks.alert.mock.calls[0]![2] as readonly { text: string; onPress?: () => void }[];
+    await act(async () => { buttons.find((button) => button.text === "Archive goal")?.onPress?.(); });
+    expect(mocks.repository.archiveSavingsGoal).toHaveBeenCalledWith("savings-1");
+    expect(mocks.refresh).toHaveBeenCalled();
   });
 
   it("shows an archived-account state", async () => {
@@ -303,5 +349,55 @@ describe("GoalsScreen", () => {
     let root!: TestRenderer.ReactTestRenderer;
     await act(async () => { root = TestRenderer.create(<GoalsScreen />); });
     expect(JSON.stringify(root.toJSON())).toContain("Archived account");
+  });
+
+  it("navigates add-to-goal to the dedicated funding screen", async () => {
+    let root!: TestRenderer.ReactTestRenderer;
+    await act(async () => { root = TestRenderer.create(<GoalsScreen />); });
+    await act(async () => { pressByLabel(root, "Add to goal"); });
+    expect(mocks.navigate).toHaveBeenCalledWith("GoalFunding", { goalId: "savings-1" });
+  });
+
+  it("renders exact target progress and no-data debt trend fallback", async () => {
+    let root!: TestRenderer.ReactTestRenderer;
+    await act(async () => { root = TestRenderer.create(<GoalsScreen />); });
+    const text = JSON.stringify(root.toJSON());
+    expect(text).toContain("60% funded");
+    expect(text).toContain("Target remaining");
+    expect(root.root.findAll((node) =>
+      node.props.accessibilityLabel === "Savings target progress bar: 60%",
+    ).length).toBeGreaterThan(0);
+    await act(async () => { pressByLabel(root, "Debt"); });
+    const debtText = JSON.stringify(root.toJSON());
+    expect(debtText).toContain("Insufficient ledger history");
+    expect(debtText).toContain("Starting:");
+    expect(debtText).toContain("₹10,000");
+    expect(debtText).toContain("Current:");
+    expect(debtText).toContain("₹12,000");
+    expect(debtText).toContain("Target:");
+    expect(debtText).toContain("₹2,000");
+    expect(root.root.findAll((node) =>
+      node.props.accessibilityLabel?.startsWith("Debt target progress bar:"),
+    ).length).toBeGreaterThan(0);
+  });
+
+  it("renders available debt trend bars from exact starting, current, and target values", async () => {
+    const view = goalsView();
+    view.debtGoals[0]!.debtTrend = [
+      { label: "Starting", balanceLabel: "₹10,000", balancePercent: 83 },
+      { label: "Current", balanceLabel: "₹12,000", balancePercent: 100 },
+      { label: "Target", balanceLabel: "₹2,000", balancePercent: 17 },
+    ];
+    view.debtGoals[0]!.debtTrendState = "AVAILABLE";
+    mocks.repository.goals.mockResolvedValue(view);
+    let root!: TestRenderer.ReactTestRenderer;
+    await act(async () => { root = TestRenderer.create(<GoalsScreen />); });
+    await act(async () => { pressByLabel(root, "Debt"); });
+    expect(root.root.findAll((node) =>
+      node.props.accessibilityLabel === "Debt ledger-balance trend",
+    ).length).toBeGreaterThan(0);
+    expect(root.root.findAll((node) =>
+      node.props.accessibilityLabel === "Current debt balance bar: ₹12,000",
+    ).length).toBeGreaterThan(0);
   });
 });

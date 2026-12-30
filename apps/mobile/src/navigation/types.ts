@@ -32,5 +32,7 @@ export type RootStackParamList = {
   AccountSummary: { accountId: string };
   CreditCardStatements: { accountId: string };
   Goals: undefined;
+  GoalEditor: { kind: "savings" | "debt"; goalId?: string };
+  GoalFunding: { goalId: string };
   RecurringTransactions: { repeatDraft: RepeatDraft } | undefined;
 };
