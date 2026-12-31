@@ -1,4 +1,5 @@
 import {
+  AnimatedProgressBar,
   AppText,
   Button,
   EmptyState,
@@ -6,6 +7,7 @@ import {
   HeroSurface,
   LedgerGroup,
   LedgerRow,
+  MotionCrossFade,
   Row,
   Screen,
   useTheme,
@@ -76,10 +78,13 @@ export function BudgetsScreen(): React.JSX.Element {
               description={`Create an overall or category budget for ${availablePeriod.heading} to see what is left to spend. No amount is shown until a budget exists.`}
             />
           ) : available.data ? (
-            <HeroSurface
-              delay={0}
-              accessibilityLabel={`Available to spend ${available.data.remainingBudgetLabel}`}
+            <MotionCrossFade
+              stateKey={`${available.data.remainingBudgetLabel}|${availablePeriod.heading}`}
             >
+              <HeroSurface
+                delay={0}
+                accessibilityLabel={`Available to spend ${available.data.remainingBudgetLabel}`}
+              >
               <AppText variant="caption" color={theme.colors.muted}>
                 Available to spend
               </AppText>
@@ -90,7 +95,8 @@ export function BudgetsScreen(): React.JSX.Element {
                 {availablePeriod.heading} · Ledger-derived remaining budget
                 {workspace?.currency ? ` · Reporting currency: ${workspace.currency}` : ""}
               </AppText>
-            </HeroSurface>
+              </HeroSurface>
+            </MotionCrossFade>
           ) : null}
         </View>
         <AppText variant="caption">Amounts come from ledger-posted expense splits and refunds. Transfers and card repayments are excluded.</AppText>
@@ -125,23 +131,15 @@ export function BudgetsScreen(): React.JSX.Element {
             action={<Status state={budget.state} />}
           >
             <LedgerRow>
-              <View
-                style={{
-                  height: 10,
-                  borderRadius: 5,
-                  backgroundColor: theme.colors.surfaceStrong,
-                }}
-              >
-                <View
-                  accessibilityLabel={`${budget.utilization}% of budget used`}
-                  style={{
-                    height: 10,
-                    width: `${Math.min(budget.utilization, 100)}%`,
-                    borderRadius: 5,
-                    backgroundColor: budget.state === "exceeded" ? theme.colors.danger : budget.state === "warning" ? theme.colors.warning : theme.colors.primary,
-                  }}
-                />
-              </View>
+              <AnimatedProgressBar
+                testID={`budget-progress-${budget.id}`}
+                ratio={Math.min(budget.utilization, 100) / 100}
+                backgroundColor={theme.colors.surfaceStrong}
+                fillColor={budget.state === "exceeded" ? theme.colors.danger : budget.state === "warning" ? theme.colors.warning : theme.colors.primary}
+                height={10}
+                borderRadius={5}
+                accessibilityLabel={`${budget.utilization}% of budget used`}
+              />
             </LedgerRow>
             <LedgerRow>
               <Row>

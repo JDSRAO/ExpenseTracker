@@ -26,6 +26,21 @@ const mocks = vi.hoisted(() => ({
 vi.mock("react-native", () => ({
   ActivityIndicator: "ActivityIndicator",
   Alert: { alert: mocks.alert },
+  Animated: {
+    View: "AnimatedView",
+    Value: class {
+      constructor(public value: number) {}
+      setValue(value: number): void { this.value = value; }
+      stopAnimation(): void {}
+      interpolate(): number { return this.value; }
+    },
+    timing: (value: { setValue: (next: number) => void }, config: { toValue: number }) => ({
+      start: (callback?: () => void) => {
+        value.setValue(config.toValue);
+        callback?.();
+      },
+    }),
+  },
   Modal: ({ visible, children }: { visible: boolean; children?: React.ReactNode }) =>
     visible ? React.createElement("Modal", null, children) : null,
   Pressable: "Pressable",
@@ -74,6 +89,9 @@ vi.mock("@expense/ui", async () => {
   const ReactModule = await import("react");
   const Native = await import("react-native");
   return {
+    MOTION_EASING: { decelerate: {} },
+    getMotionDuration: (_name: string, reduceMotion: boolean) => reduceMotion ? 0 : 200,
+    useReduceMotion: () => false,
     AppText: ({ children }: { children?: React.ReactNode }) =>
       ReactModule.createElement(Native.Text, null, children),
     Button: ({ label, onPress, disabled, busy, accessibilityLabel }: {
@@ -318,6 +336,19 @@ describe("GoalsScreen", () => {
     ).length).toBeGreaterThan(0);
   });
 
+  it("cross-fades Savings and Debt tab content while preserving tab state", async () => {
+    let root!: TestRenderer.ReactTestRenderer;
+    await act(async () => { root = TestRenderer.create(<GoalsScreen />); });
+
+    expect(renderedText(root).join(" ")).toContain("Emergency");
+    await act(async () => { pressByLabel(root, "Debt"); });
+    expect(renderedText(root).join(" ")).toContain("Card payoff");
+    expect(renderedText(root).join(" ")).not.toContain("Emergency");
+
+    await act(async () => { pressByLabel(root, "Savings"); });
+    expect(renderedText(root).join(" ")).toContain("Emergency");
+  });
+
   it("renders debt regression and supports cancel without saving", async () => {
     let root!: TestRenderer.ReactTestRenderer;
     await act(async () => { root = TestRenderer.create(<GoalsScreen />); });
@@ -394,6 +425,20 @@ describe("GoalsScreen", () => {
     expect(text).not.toContain("All active allocations");
     expect(text).not.toContain("Funding history");
     expect(text).not.toContain("Monthly funding");
+  });
+
+  it("keeps allocation and available shortfall labels exact when allocation values change", async () => {
+    const view = goalsView();
+    view.assetAccounts![0]!.savingsAllocatedLabel = "₹7,000";
+    view.assetAccounts![0]!.savingsAvailableForIncreaseLabel = "₹0";
+    view.assetAccounts![0]!.savingsStackShortfallPercent = 10;
+    mocks.repository.goals.mockResolvedValue(view);
+    let root!: TestRenderer.ReactTestRenderer;
+    await act(async () => { root = TestRenderer.create(<GoalsScreen />); });
+    const text = renderedText(root).join(" ");
+    expect(text).toContain("₹7,000");
+    expect(text).toContain("Available capacity:");
+    expect(text).toContain("₹1,000");
   });
 
   it("renders target-reached debt without misleading remaining debt copy", async () => {

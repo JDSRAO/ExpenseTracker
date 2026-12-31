@@ -5,6 +5,9 @@ import {
   Field,
   Row,
   Screen,
+  getMotionDuration,
+  MOTION_EASING,
+  useReduceMotion,
   useTheme,
 } from "@expense/ui";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
@@ -17,6 +20,7 @@ import { File } from "expo-file-system";
 import {
   AccessibilityInfo,
   Alert,
+  Animated,
   Keyboard,
   Modal,
   Platform,
@@ -105,7 +109,13 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
   const [generalError, setGeneralError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<EntryFieldErrors>({});
   const [saving, setSaving] = useState(false);
+  const [postingSuccess, setPostingSuccess] = useState(false);
+  const [postingSuccessDetails, setPostingSuccessDetails] = useState<{
+    amountLabel: string;
+    destinationLabel: string;
+  } | null>(null);
   const submissionInFlightRef = useRef(false);
+  const successNavigationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [pendingReceipts, setPendingReceipts] = useState<readonly PendingReceipt[]>([]);
   const [attachmentLoading, setAttachmentLoading] = useState(false);
   const [attachmentError, setAttachmentError] = useState("");
@@ -152,6 +162,11 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
   const [entryStage, setEntryStage] = useState<FastEntryStage>("details");
   const [moreDetailsOpen, setMoreDetailsOpen] = useState(false);
   const [typeSwitchNotice, setTypeSwitchNotice] = useState("");
+  const reduceMotion = useReduceMotion();
+  const stageOpacity = useRef(new Animated.Value(1)).current;
+  const stageTranslateX = useRef(new Animated.Value(0)).current;
+  const moreDetailsOpacity = useRef(new Animated.Value(0)).current;
+  const moreDetailsTranslateY = useRef(new Animated.Value(8)).current;
 
   useEffect(() => {
     if (route.params?.initialType !== "expense") return;
@@ -170,6 +185,8 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
     setNote("");
     setGeneralError("");
     setFieldErrors({});
+    setPostingSuccess(false);
+    setPostingSuccessDetails(null);
     setEntryStage("details");
     setMoreDetailsOpen(false);
     setTypeSwitchNotice("");
@@ -200,6 +217,80 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
     },
     [entryStage],
   );
+
+  useEffect(() => {
+    if (reduceMotion) {
+      stageOpacity.setValue(1);
+      stageTranslateX.setValue(0);
+      return;
+    }
+    stageOpacity.setValue(0.72);
+    stageTranslateX.setValue(entryStage === "review" ? 12 : -12);
+    Animated.parallel([
+      Animated.timing(stageOpacity, {
+        toValue: 1,
+        duration: getMotionDuration("state", false),
+        easing: MOTION_EASING.decelerate,
+        useNativeDriver: true,
+      }),
+      Animated.timing(stageTranslateX, {
+        toValue: 0,
+        duration: getMotionDuration("state", false),
+        easing: MOTION_EASING.decelerate,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [entryStage, reduceMotion, stageOpacity, stageTranslateX]);
+
+  useEffect(() => {
+    if (reduceMotion) {
+      moreDetailsOpacity.setValue(moreDetailsOpen ? 1 : 0);
+      moreDetailsTranslateY.setValue(0);
+      return;
+    }
+    Animated.parallel([
+      Animated.timing(moreDetailsOpacity, {
+        toValue: moreDetailsOpen ? 1 : 0,
+        duration: getMotionDuration("reveal", false),
+        easing: MOTION_EASING.decelerate,
+        useNativeDriver: true,
+      }),
+      Animated.timing(moreDetailsTranslateY, {
+        toValue: moreDetailsOpen ? 0 : 8,
+        duration: getMotionDuration("reveal", false),
+        easing: MOTION_EASING.decelerate,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [moreDetailsOpen, reduceMotion, moreDetailsOpacity, moreDetailsTranslateY]);
+
+  useEffect(() => () => {
+    if (successNavigationTimerRef.current !== null) {
+      clearTimeout(successNavigationTimerRef.current);
+    }
+  }, []);
+
+  const completePosting = useCallback((
+    transactionId: string,
+    receiptAttachmentError: string | null | undefined,
+    successDetails: { amountLabel: string; destinationLabel: string },
+  ): void => {
+    refresh();
+    setSaving(false);
+    setPostingSuccessDetails(successDetails);
+    setPostingSuccess(true);
+    AccessibilityInfo.announceForAccessibility("Transaction saved");
+    const delay = getMotionDuration("state", reduceMotion);
+    if (successNavigationTimerRef.current !== null) {
+      clearTimeout(successNavigationTimerRef.current);
+    }
+    successNavigationTimerRef.current = setTimeout(() => {
+      navigation.replace("TransactionDetail", {
+        transactionId,
+        ...(receiptAttachmentError ? { receiptAttachmentError } : {}),
+      });
+    }, delay);
+  }, [navigation, reduceMotion, refresh]);
 
   const firstInvalidField = firstInvalidEntryField(fieldErrors);
   useEffect(() => {
@@ -802,6 +893,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
         return;
       }
       if (validation.amountMinor === undefined) return;
+      const postedAmountMinor = validation.amountMinor;
       if (submissionInFlightRef.current) return;
       submissionInFlightRef.current = true;
       setSaving(true);
@@ -832,10 +924,15 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
         })
         .then(async (transaction) => {
           const receiptAttachmentError = await attachPendingReceipts(transaction.id);
-          refresh();
-          navigation.replace("TransactionDetail", {
-            transactionId: transaction.id,
-            ...(receiptAttachmentError ? { receiptAttachmentError } : {}),
+          completePosting(transaction.id, receiptAttachmentError, {
+            amountLabel: formatMoney(
+              postedAmountMinor,
+              workspace.currency,
+              currencyScale(workspace.currency),
+              workspace.numberFormat,
+            ),
+            destinationLabel: accounts.find((item) => item.id === (direction === "purchase" ? cardAccountId : accountId))?.name
+              ?? (direction === "purchase" ? "Card account" : "Payment account"),
           });
         })
         .catch((cause: unknown) => {
@@ -909,10 +1006,14 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
               }),
         });
         const receiptAttachmentError = await attachPendingReceipts(transaction.id);
-        refresh();
-        navigation.replace("TransactionDetail", {
-          transactionId: transaction.id,
-          ...(receiptAttachmentError ? { receiptAttachmentError } : {}),
+        completePosting(transaction.id, receiptAttachmentError, {
+          amountLabel: formatMoney(
+            validation.amountMinor,
+            transferSource!.currency!,
+            transferSource!.scale!,
+            workspace.numberFormat,
+          ),
+          destinationLabel: transferDestination?.name ?? "Destination account",
         });
       } catch (cause) {
         const failure = classifyEntryRepositoryError(cause);
@@ -974,10 +1075,14 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
           : {}),
       });
       const receiptAttachmentError = await attachPendingReceipts(transaction.id);
-      refresh();
-      navigation.replace("TransactionDetail", {
-        transactionId: transaction.id,
-        ...(receiptAttachmentError ? { receiptAttachmentError } : {}),
+      completePosting(transaction.id, receiptAttachmentError, {
+        amountLabel: formatMoney(
+          validation.amountMinor,
+          workspace.currency,
+          currencyScale(workspace.currency),
+          workspace.numberFormat,
+        ),
+        destinationLabel: accounts.find((item) => item.id === accountId)?.name ?? "Account",
       });
     } catch (cause) {
       const failure = classifyEntryRepositoryError(cause);
@@ -1103,6 +1208,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
         </AppText>
         <View
           accessibilityLabel={`Entry stage: ${entryStage}`}
+          accessibilityLiveRegion="polite"
           style={{
             alignSelf: "flex-start",
             borderRadius: theme.radius.pill,
@@ -1216,30 +1322,35 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                 emptyMessage="Entry choices are loading."
               />
             </View>
-            <View
-              ref={(node) => setFieldAnchor("amount", node)}
-              collapsable={false}
-            >
-              <Field
-                ref={amountInputRef}
-                label={`Amount (${workspace.currency})`}
-                value={amount}
-                onChangeText={(value) => {
-                  setAmount(value);
-                  clearFieldError("amount");
-                }}
-                keyboardType="decimal-pad"
-                placeholder="0.00"
-                autoFocus
-                accessibilityHint="Enter a positive amount in the workspace currency."
-                {...(fieldErrors.amount
-                  ? {
-                      error: fieldErrors.amount,
-                      accessibilityHint: `${fieldErrors.amount} Enter a positive amount in the workspace currency.`,
-                    }
-                  : {})}
-              />
-            </View>
+          </>
+        ) : null}
+        <View
+          ref={(node) => setFieldAnchor("amount", node)}
+          collapsable={false}
+        >
+          <Field
+            ref={amountInputRef}
+            label={`Amount (${workspace.currency})`}
+            value={amount}
+            onChangeText={(value) => {
+              setAmount(value);
+              clearFieldError("amount");
+            }}
+            keyboardType="decimal-pad"
+            placeholder="0.00"
+            editable={!saving && !postingSuccess}
+            autoFocus={entryStage === "details"}
+            accessibilityHint="Enter a positive amount in the workspace currency."
+            {...(fieldErrors.amount
+              ? {
+                  error: fieldErrors.amount,
+                  accessibilityHint: `${fieldErrors.amount} Enter a positive amount in the workspace currency.`,
+                }
+              : {})}
+          />
+        </View>
+        {entryStage !== "review" ? (
+          <>
             <View
               ref={(node) => setFieldAnchor("merchant", node)}
               collapsable={false}
@@ -1264,7 +1375,12 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
           </>
         ) : null}
         {entryStage === "details" ? (
-          <>
+          <Animated.View
+            style={{
+              opacity: stageOpacity,
+              transform: [{ translateX: stageTranslateX }],
+            }}
+          >
         <AppText variant="caption">
           Complete the required fields for this transaction type.
         </AppText>
@@ -1420,7 +1536,12 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
         {moreDetailsOpen && type !== "transfer" &&
         type !== "card-purchase" &&
         type !== "card-repayment" ? (
-          <>
+          <Animated.View
+            style={{
+              opacity: moreDetailsOpacity,
+              transform: [{ translateY: moreDetailsTranslateY }],
+            }}
+          >
         <View
           ref={(node) =>
             setFieldAnchor(splitEnabled ? "allocations" : "category", node)
@@ -1595,7 +1716,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
             </View>
           ) : null}
         </View>
-          </>
+          </Animated.View>
         ) : null}
         {type === "card-purchase" || type === "card-repayment" ? (
           <View style={{ gap: theme.spacing.sm }}>
@@ -1859,7 +1980,12 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
           </View>
         ) : null}
         {moreDetailsOpen ? (
-          <>
+          <Animated.View
+            style={{
+              opacity: moreDetailsOpacity,
+              transform: [{ translateY: moreDetailsTranslateY }],
+            }}
+          >
             <AppText variant="heading" accessibilityRole="header">
               Optional context
             </AppText>
@@ -1930,7 +2056,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
             </View>
           ))
         )}
-          </>
+          </Animated.View>
         ) : null}
         {generalError ? (
           <Text
@@ -1998,10 +2124,15 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
             } else navigation.goBack();
           }}
         />
-          </>
+          </Animated.View>
         ) : null}
         {entryStage === "review" ? (
-          <>
+          <Animated.View
+            style={{
+              opacity: stageOpacity,
+              transform: [{ translateX: stageTranslateX }],
+            }}
+          >
             <AppText variant="heading" accessibilityRole="header">
               Review transaction
             </AppText>
@@ -2233,16 +2364,42 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                 {generalError}
               </Text>
             ) : null}
+            {postingSuccess ? (
+              <View
+                accessibilityRole="alert"
+                accessibilityLiveRegion="polite"
+                style={{
+                  borderWidth: 1,
+                  borderColor: theme.colors.success,
+                  borderRadius: theme.radius.md,
+                  padding: theme.spacing.md,
+                  backgroundColor: theme.colors.surface,
+                }}
+              >
+                <AppText
+                  variant="heading"
+                  color={theme.colors.success}
+                  accessibilityRole="header"
+                >
+                  Transaction saved
+                </AppText>
+                {postingSuccessDetails ? (
+                  <AppText variant="caption" color={theme.colors.success}>
+                    {postingSuccessDetails.amountLabel} · {postingSuccessDetails.destinationLabel}
+                  </AppText>
+                ) : null}
+              </View>
+            ) : null}
             <Button
-              label="Confirm and post"
+              label={postingSuccess ? "Transaction saved" : saving ? "Saving transaction…" : "Confirm and post"}
               busy={saving}
-              disabled={saving || loadingOptions || entryOptionsRecovery !== null}
+              disabled={saving || postingSuccess || loadingOptions || entryOptionsRecovery !== null}
               onPress={() => void submit()}
             />
             <Button
               label="Edit details"
               variant="secondary"
-              disabled={saving}
+              disabled={saving || postingSuccess}
               onPress={() =>
                 transitionEntryStage("details", {
                   captureValid: true,
@@ -2253,7 +2410,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
             <Button
               label="Cancel"
               variant="secondary"
-              disabled={saving}
+              disabled={saving || postingSuccess}
               onPress={() => {
                 if (amount || merchant || note || pendingReceipts.length > 0) {
                   Alert.alert(
@@ -2271,7 +2428,7 @@ export function FastEntryScreen({ navigation, route }: Props): React.JSX.Element
                 } else navigation.goBack();
               }}
             />
-          </>
+          </Animated.View>
         ) : null}
       </ScrollView>
     </Screen>
@@ -2347,15 +2504,32 @@ function InlineFieldError({
   message: string | undefined;
 }): React.JSX.Element | null {
   const { theme } = useTheme();
+  const reduceMotion = useReduceMotion();
+  const opacity = useRef(new Animated.Value(message ? 1 : 0)).current;
+  useEffect(() => {
+    if (reduceMotion || !message) {
+      opacity.setValue(message ? 1 : 0);
+      return;
+    }
+    opacity.setValue(0);
+    Animated.timing(opacity, {
+      toValue: 1,
+      duration: getMotionDuration("immediate", false),
+      easing: MOTION_EASING.decelerate,
+      useNativeDriver: true,
+    }).start();
+  }, [message, opacity, reduceMotion]);
   if (!message) return null;
   return (
-    <Text
-      accessibilityRole="alert"
-      accessibilityLiveRegion="assertive"
-      style={{ color: theme.colors.danger, marginBottom: theme.spacing.md }}
-    >
-      {message}
-    </Text>
+    <Animated.View style={{ opacity }}>
+      <Text
+        accessibilityRole="alert"
+        accessibilityLiveRegion="assertive"
+        style={{ color: theme.colors.danger, marginBottom: theme.spacing.md }}
+      >
+        {message}
+      </Text>
+    </Animated.View>
   );
 }
 

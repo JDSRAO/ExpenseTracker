@@ -1,10 +1,19 @@
-import { AppText, Button, Row, useTheme } from "@expense/ui";
+import {
+  AppText,
+  Button,
+  MOTION_EASING,
+  Row,
+  getMotionDuration,
+  useReduceMotion,
+  useTheme,
+} from "@expense/ui";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
+  Animated,
   findNodeHandle,
   Modal,
   PixelRatio,
@@ -55,36 +64,92 @@ export function WorkspaceSwitcherSheet({
   const [adding, setAdding] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [reduceMotion, setReduceMotion] = useState(false);
+  const reduceMotion = useReduceMotion();
   const panelHeadingRef = useRef<NativeViewRef>(null);
   const createTileRef = useRef<NativeViewRef>(null);
   const createFormRef = useRef<CreateWorkspaceFormHandle>(null);
+  const sheetOpacity = useRef(new Animated.Value(visible ? 1 : 0)).current;
+  const sheetTranslateY = useRef(new Animated.Value(visible ? 0 : 24)).current;
+  const workspaceOpacity = useRef(new Animated.Value(1)).current;
+  const exitingRef = useRef(false);
   // An action (navigation or workspace selection) waiting for the draft to be discarded.
   const pendingActionRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
-    let active = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then((enabled) => {
-      if (active) {
-        setReduceMotion(enabled);
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  useEffect(() => {
     if (visible) {
       focusNode(panelHeadingRef.current);
+      if (reduceMotion) {
+        sheetOpacity.setValue(1);
+        sheetTranslateY.setValue(0);
+      } else {
+        sheetOpacity.setValue(0);
+        sheetTranslateY.setValue(24);
+        Animated.timing(sheetOpacity, {
+          toValue: 1,
+          duration: getMotionDuration("sheet", false),
+          easing: MOTION_EASING.decelerate,
+          useNativeDriver: true,
+        }).start();
+        Animated.timing(sheetTranslateY, {
+          toValue: 0,
+          duration: getMotionDuration("sheet", false),
+          easing: MOTION_EASING.decelerate,
+          useNativeDriver: true,
+        }).start();
+      }
+    } else if (!reduceMotion) {
+      Animated.timing(sheetOpacity, {
+        toValue: 0,
+        duration: getMotionDuration("exit", false),
+        easing: MOTION_EASING.decelerate,
+        useNativeDriver: true,
+      }).start();
+      Animated.timing(sheetTranslateY, {
+        toValue: 24,
+        duration: getMotionDuration("exit", false),
+        easing: MOTION_EASING.decelerate,
+        useNativeDriver: true,
+      }).start();
+    } else {
+      sheetOpacity.setValue(0);
+      sheetTranslateY.setValue(24);
     }
-  }, [visible]);
+  }, [reduceMotion, sheetOpacity, sheetTranslateY, visible]);
+
+  useEffect(() => {
+    if (reduceMotion) {
+      workspaceOpacity.setValue(1);
+      return;
+    }
+    workspaceOpacity.setValue(0.72);
+    Animated.timing(workspaceOpacity, {
+      toValue: 1,
+      duration: getMotionDuration("state", false),
+      easing: MOTION_EASING.decelerate,
+      useNativeDriver: true,
+    }).start();
+  }, [reduceMotion, workspace.id, workspaceOpacity]);
 
   // Every close path resets the create form and its error so stale input never reappears.
   const closeSheet = (): void => {
     setAdding(false);
     setError("");
-    onClose();
+    if (exitingRef.current) return;
+    exitingRef.current = true;
+    if (reduceMotion) {
+      exitingRef.current = false;
+      onClose();
+      return;
+    }
+    Animated.timing(sheetOpacity, {
+      toValue: 0,
+      duration: getMotionDuration("exit", false),
+      easing: MOTION_EASING.decelerate,
+      useNativeDriver: true,
+    }).start(() => {
+      exitingRef.current = false;
+      onClose();
+    });
   };
 
   // The form calls onDone after a clean dismiss or after Discard. Close, then run any action
@@ -143,9 +208,10 @@ export function WorkspaceSwitcherSheet({
 
   return (
     <Modal
-      animationType={reduceMotion ? "none" : "slide"}
+      animationType="none"
       transparent
       visible={visible}
+      presentationStyle="overFullScreen"
       onRequestClose={requestClose}
     >
       <View style={{ flex: 1, justifyContent: "flex-end" }}>
@@ -158,7 +224,7 @@ export function WorkspaceSwitcherSheet({
             { backgroundColor: "rgba(0,0,0,0.4)" },
           ]}
         />
-        <View
+        <Animated.View
           style={{
             maxHeight: "85%",
             backgroundColor: theme.colors.background,
@@ -167,6 +233,8 @@ export function WorkspaceSwitcherSheet({
             paddingTop: theme.spacing.lg,
             paddingBottom: Math.max(insets.bottom, theme.spacing.lg),
             paddingHorizontal: theme.spacing.lg,
+            opacity: sheetOpacity,
+            transform: [{ translateY: sheetTranslateY }],
           }}
         >
           <Row>
@@ -208,18 +276,20 @@ export function WorkspaceSwitcherSheet({
               paddingTop: theme.spacing.lg,
             }}
           >
-            <View
+            <Animated.View
+              key={workspace.id}
               accessible
               accessibilityLabel={`Current workspace: ${workspace.name}, ${workspace.currency}`}
               style={{
                 padding: theme.spacing.md,
                 borderRadius: theme.radius.md,
                 backgroundColor: theme.colors.surfaceStrong,
+                opacity: workspaceOpacity,
               }}
             >
               <AppText variant="caption">Current workspace</AppText>
               <AppText>{workspace.name}</AppText>
-            </View>
+            </Animated.View>
             <View
               style={{
                 flexDirection: compactHeader ? "column" : "row",
@@ -324,7 +394,7 @@ export function WorkspaceSwitcherSheet({
               />
             ) : null}
           </ScrollView>
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   );

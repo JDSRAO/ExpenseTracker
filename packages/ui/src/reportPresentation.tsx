@@ -1,7 +1,7 @@
 import { Fragment, type PropsWithChildren, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import Svg, { Circle, Rect, Text as SvgText } from "react-native-svg";
-import { AppText } from "./components";
+import { AnimatedProgressBar, AppText } from "./components";
 import { useTheme } from "./theme";
 import {
   chartSummaryAccessibilityLabel,
@@ -357,29 +357,14 @@ export function ReportBudgetProgress({
           {textualStatus}
         </AppText>
       </View>
-      <View
-        accessibilityRole="progressbar"
+      <AnimatedProgressBar
+        ratio={visualRatio}
+        backgroundColor={theme.colors.surfaceStrong}
+        fillColor={statusColor}
+        height={12}
+        borderRadius={theme.radius.pill}
         accessibilityLabel={`${label}: ${textualStatus}`}
-        accessibilityValue={{
-          min: 0,
-          max: 100,
-          now: Math.round(visualRatio * 100),
-        }}
-        style={{
-          height: 12,
-          borderRadius: theme.radius.pill,
-          overflow: "hidden",
-          backgroundColor: theme.colors.surfaceStrong,
-        }}
-      >
-        <View
-          style={{
-            width: `${visualRatio * 100}%`,
-            height: "100%",
-            backgroundColor: statusColor,
-          }}
-        />
-      </View>
+      />
       {actualText ? (
         <AppText variant="caption">Actual: {actualText}</AppText>
       ) : null}

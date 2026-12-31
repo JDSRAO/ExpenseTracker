@@ -1,9 +1,17 @@
-import { AppText, Button, Row, useTheme } from "@expense/ui";
+import {
+  AppText,
+  Button,
+  MOTION_EASING,
+  Row,
+  getMotionDuration,
+  useReduceMotion,
+  useTheme,
+} from "@expense/ui";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { useRef, useState } from "react";
-import { Modal, PixelRatio, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Animated, Modal, PixelRatio, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import type { RootStackParamList } from "../navigation/types";
 import { useFinance } from "../state/FinanceProvider";
@@ -25,13 +33,29 @@ export function WorkspaceHeader({
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { workspace, workspaces, selectWorkspace, createWorkspace } =
     useFinance();
+  const reduceMotion = useReduceMotion();
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const createFormRef = useRef<CreateWorkspaceFormHandle>(null);
+  const workspaceOpacity = useRef(new Animated.Value(1)).current;
   // An action (navigation or workspace selection) waiting for the draft to be discarded.
   const pendingActionRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    if (reduceMotion) {
+      workspaceOpacity.setValue(1);
+      return;
+    }
+    workspaceOpacity.setValue(0.72);
+    Animated.timing(workspaceOpacity, {
+      toValue: 1,
+      duration: getMotionDuration("state", false),
+      easing: MOTION_EASING.decelerate,
+      useNativeDriver: true,
+    }).start();
+  }, [reduceMotion, workspace.id, workspaceOpacity]);
 
   // Every close path resets the create form and its error so stale input never reappears.
   const closePicker = (): void => {
@@ -153,7 +177,9 @@ export function WorkspaceHeader({
                   .toUpperCase()}
               </AppText>
             </View>
-            <AppText variant="caption">{workspace.name}</AppText>
+            <Animated.View style={{ opacity: workspaceOpacity }}>
+              <AppText variant="caption">{workspace.name}</AppText>
+            </Animated.View>
             <MaterialCommunityIcons
               name="chevron-down"
               size={16}
@@ -163,7 +189,7 @@ export function WorkspaceHeader({
         </Pressable>
       </Row>
       <Modal
-        animationType="slide"
+        animationType={reduceMotion ? "none" : "slide"}
         presentationStyle="pageSheet"
         visible={open}
         onRequestClose={requestClose}

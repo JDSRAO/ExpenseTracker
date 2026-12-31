@@ -36,6 +36,7 @@ const mocks = vi.hoisted(() => ({
   announceForAccessibility: vi.fn(),
   // Accessibility labels of TextInputs that received focus() through their ref.
   focusedInputs: [] as string[],
+  reduceMotion: false,
 }));
 
 vi.mock("react-native", () => ({
@@ -59,6 +60,25 @@ vi.mock("react-native", () => ({
   TextInput: "TextInput",
   View: "View",
   findNodeHandle: (node: unknown) => node,
+  Animated: {
+    View: "AnimatedView",
+    Value: class {
+      constructor(public value: number) {}
+      setValue(value: number): void {
+        this.value = value;
+      }
+      interpolate(): number {
+        return this.value;
+      }
+    },
+    timing: (value: { setValue: (next: number) => void }, config: { toValue: number }) => ({
+      start: (callback?: (result: { finished: boolean }) => void) => {
+        value.setValue(config.toValue);
+        callback?.({ finished: true });
+      },
+    }),
+    parallel: () => ({ start: (callback?: (result: { finished: boolean }) => void) => callback?.({ finished: true }) }),
+  },
 }));
 
 vi.mock("react-native-safe-area-context", () => ({
@@ -154,6 +174,18 @@ vi.mock("@expense/ui", async () => {
   const ReactModule = await import("react");
   const Native = await import("react-native");
   return {
+    MOTION_DURATIONS: {
+      immediate: 100,
+      press: 110,
+      state: 200,
+      sheet: 300,
+      reveal: 240,
+      exit: 160,
+    },
+    MOTION_EASING: { decelerate: {} },
+    getMotionDuration: (name: string, reduce: boolean) =>
+      reduce ? 0 : ({ state: 200, reveal: 240, exit: 160 } as Record<string, number>)[name] ?? 200,
+    useReduceMotion: () => mocks.reduceMotion,
     AppText: ({ children }: { children?: React.ReactNode }) =>
       ReactModule.createElement(Native.Text, null, children),
     Button: ({
@@ -410,7 +442,14 @@ function textContent(root: TestRenderer.ReactTestRenderer): string {
     .join(" ");
 }
 
+async function waitForSuccessNavigation(): Promise<void> {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 220));
+  });
+}
+
 beforeEach(() => {
+  mocks.reduceMotion = false;
   mocks.repository.entryOptions.mockReset();
   mocks.repository.addTransaction.mockReset();
   mocks.repository.upsertTransactionAttachment.mockReset();
@@ -685,6 +724,86 @@ describe("FastEntry type-switch state", () => {
 });
 
 describe("FastEntry staged state", () => {
+  it("keeps the amount as a stable anchor across details and review", async () => {
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = renderScreen({
+        ...repeatDraft,
+        amountMinor: 1234,
+        scale: 2,
+        splitEnabled: false,
+        allocations: [],
+      });
+    });
+
+    expect(
+      renderer.root.find(
+        (node) => node.props.accessibilityLabel === "Amount (INR)",
+      ).props.value,
+    ).toBe("12.34");
+
+    pressByLabel(renderer, "Continue to review");
+
+    expect(
+      renderer.root.find(
+        (node) => node.props.accessibilityLabel === "Amount (INR)",
+      ).props.value,
+    ).toBe("12.34");
+    expect(textContent(renderer)).toContain("Review transaction");
+    expect(textContent(renderer)).toContain("review");
+  });
+
+  it("uses a reduced-motion success fallback without spatial movement", async () => {
+    mocks.reduceMotion = true;
+    mocks.repository.addTransaction.mockResolvedValue({ id: "reduced-success" });
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = renderScreen({
+        ...repeatDraft,
+        amountMinor: 1234,
+        scale: 2,
+        splitEnabled: false,
+        allocations: [],
+      });
+    });
+
+    pressByLabel(renderer, "Continue to review");
+    pressByLabel(renderer, "Confirm and post");
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(textContent(renderer)).toContain("Transaction saved");
+    expect(textContent(renderer)).toContain("₹12.34");
+    expect(textContent(renderer)).toContain("Cash");
+    expect(mocks.announceForAccessibility).toHaveBeenCalledWith("Transaction saved");
+  });
+
+  it("does not show success when posting fails", async () => {
+    mocks.reduceMotion = false;
+    mocks.repository.addTransaction.mockRejectedValue(new Error("database unavailable"));
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = renderScreen({
+        ...repeatDraft,
+        amountMinor: 1234,
+        scale: 2,
+        splitEnabled: false,
+        allocations: [],
+      });
+    });
+
+    pressByLabel(renderer, "Continue to review");
+    pressByLabel(renderer, "Confirm and post");
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(textContent(renderer)).not.toContain("Transaction saved");
+  });
+
   it("opens an empty expense entry from a reminder and never saves on mount", async () => {
     let renderer!: TestRenderer.ReactTestRenderer;
     await act(async () => {
@@ -1331,7 +1450,7 @@ describe("FastEntry staged state", () => {
 
     pressByLabel(renderer, "Continue to review");
     pressByLabel(renderer, "Confirm and post");
-    pressByLabel(renderer, "Confirm and post");
+    pressByLabel(renderer, "Saving transaction…");
 
     expect(mocks.repository.addTransaction).toHaveBeenCalledOnce();
   });
@@ -1367,6 +1486,7 @@ describe("FastEntry staged state", () => {
       await Promise.resolve();
       await Promise.resolve();
     });
+    await waitForSuccessNavigation();
 
     expect(mocks.repository.addTransaction).toHaveBeenCalledTimes(2);
     expect(mocks.replace).toHaveBeenCalledWith("TransactionDetail", {
@@ -1567,6 +1687,7 @@ describe("FastEntry repeat handoff", () => {
       await Promise.resolve();
       await Promise.resolve();
     });
+    await waitForSuccessNavigation();
 
     expect(mocks.persistReceipt).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1602,6 +1723,7 @@ describe("FastEntry repeat handoff", () => {
       await Promise.resolve();
       await Promise.resolve();
     });
+    await waitForSuccessNavigation();
 
     expect(mocks.repository.upsertTransactionAttachment).not.toHaveBeenCalled();
     expect(mocks.replace).toHaveBeenCalledWith("TransactionDetail", {
@@ -1631,6 +1753,7 @@ describe("FastEntry repeat handoff", () => {
       await Promise.resolve();
       await Promise.resolve();
     });
+    await waitForSuccessNavigation();
 
     expect(mocks.repository.addTransaction).toHaveBeenCalledWith(
       expect.objectContaining({

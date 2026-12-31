@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   createWorkspace: vi.fn(),
   alert: vi.fn(),
   setAccessibilityFocus: vi.fn(),
+  reduceMotion: false,
 }));
 
 vi.mock("react-native", () => ({
@@ -24,6 +25,17 @@ vi.mock("react-native", () => ({
   // Test node mocks carry their label, so focus assertions can name the target.
   findNodeHandle: (node: unknown) => node,
   Modal: "Modal",
+  Animated: {
+    Value: class {
+      constructor(public value: number) {}
+      setValue(value: number) {
+        this.value = value;
+      }
+      interpolate = () => 1;
+    },
+    timing: () => ({ start: (callback?: () => void) => callback?.() }),
+    View: "AnimatedView",
+  },
   PixelRatio: { getFontScale: () => 1 },
   Pressable: "Pressable",
   ScrollView: "ScrollView",
@@ -104,6 +116,18 @@ vi.mock("@expense/ui", async () => {
       }),
     Row: ({ children }: { children?: React.ReactNode }) =>
       ReactModule.createElement(Native.View, null, children),
+    MOTION_DURATIONS: {
+      immediate: 100,
+      press: 110,
+      state: 200,
+      sheet: 300,
+      reveal: 240,
+      exit: 160,
+    },
+    MOTION_EASING: { decelerate: (value: number) => value },
+    getMotionDuration: (name: string, reduce: boolean) =>
+      reduce ? 0 : ({ state: 200, sheet: 300, exit: 160 } as Record<string, number>)[name] ?? 200,
+    useReduceMotion: () => mocks.reduceMotion,
     useTheme: () => ({
       theme: {
         dark: false,
@@ -371,6 +395,14 @@ describe("WorkspaceSwitcherSheet create form", () => {
 });
 
 describe("WorkspaceSwitcherSheet dismissal paths", () => {
+  it("uses instant modal entrance in reduced-motion mode", async () => {
+    mocks.reduceMotion = true;
+    await renderSheet();
+
+    expect(modal().props.animationType).toBe("none");
+    mocks.reduceMotion = false;
+  });
+
   describe.each(dismissalCasesFor("switcher"))("dismissal via $title", ({ path }) => {
     async function dismiss(): Promise<void> {
       if (path === "androidBack") {

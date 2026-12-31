@@ -15,6 +15,16 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("react-native", () => ({
   Alert: { alert: mocks.alert },
+  Animated: {
+    Value: class {
+      constructor(public value: number) {}
+      setValue(value: number) {
+        this.value = value;
+      }
+    },
+    timing: () => ({ start: (callback?: () => void) => callback?.() }),
+    View: "AnimatedView",
+  },
   Modal: "Modal",
   PixelRatio: { getFontScale: () => 1 },
   Pressable: "Pressable",
@@ -87,6 +97,9 @@ vi.mock("@expense/ui", async () => {
       }),
     Row: ({ children }: { children?: React.ReactNode }) =>
       ReactModule.createElement(Native.View, null, children),
+    MOTION_EASING: { decelerate: (value: number) => value },
+    getMotionDuration: () => 200,
+    useReduceMotion: () => false,
     useTheme: () => ({
       theme: {
         dark: false,

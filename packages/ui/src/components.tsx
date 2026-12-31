@@ -2,9 +2,7 @@ import type { PropsWithChildren, ReactNode } from "react";
 import { Fragment, forwardRef, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  AccessibilityInfo,
   Animated,
-  Easing,
   Modal,
   Pressable,
   ScrollView,
@@ -24,7 +22,14 @@ import {
   isDropdownDisabled,
   transitionDropdown,
 } from "./dropdown";
-import { useTheme } from "./theme";
+import {
+  getPressFeedback,
+  getMotionDuration,
+  MOTION_DURATIONS,
+  MOTION_EASING,
+  useReduceMotion,
+  useTheme,
+} from "./theme";
 import type { VisualRole } from "./visualRoles";
 import {
   ledgerRowAccessibilityProps,
@@ -55,6 +60,23 @@ export type SectionHeaderProps = {
   description?: string;
   action?: ReactNode;
   style?: StyleProp<ViewStyle>;
+};
+
+export type MotionCrossFadeProps = PropsWithChildren<{
+  stateKey: string;
+  testID?: string;
+  style?: StyleProp<ViewStyle>;
+  accessibilityLiveRegion?: "none" | "polite" | "assertive";
+}>;
+
+export type AnimatedProgressBarProps = {
+  ratio: number;
+  backgroundColor: string;
+  fillColor: string;
+  height?: number;
+  borderRadius?: number;
+  accessibilityLabel?: string;
+  testID?: string;
 };
 
 export type MetricStripProps = {
@@ -165,6 +187,106 @@ export function AppText({
   );
 }
 
+export function MotionCrossFade({
+  children,
+  stateKey,
+  testID,
+  style,
+  accessibilityLiveRegion = "polite",
+}: MotionCrossFadeProps): React.JSX.Element {
+  const opacity = useRef(new Animated.Value(1)).current;
+  const reduceMotion = useReduceMotion();
+  const previousKey = useRef(stateKey);
+
+  useEffect(() => {
+    if (previousKey.current === stateKey) return;
+    previousKey.current = stateKey;
+    if (reduceMotion) {
+      opacity.setValue(1);
+      return;
+    }
+    opacity.stopAnimation();
+    opacity.setValue(0.72);
+    Animated.timing(opacity, {
+      toValue: 1,
+      duration: getMotionDuration("state", reduceMotion),
+      easing: MOTION_EASING.decelerate,
+      useNativeDriver: true,
+    }).start();
+  }, [stateKey, reduceMotion, opacity]);
+
+  return (
+    <Animated.View
+      testID={testID}
+      accessibilityLiveRegion={accessibilityLiveRegion}
+      style={[style, reduceMotion ? undefined : { opacity }]}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
+export function AnimatedProgressBar({
+  ratio,
+  backgroundColor,
+  fillColor,
+  height = 12,
+  borderRadius = 999,
+  accessibilityLabel,
+  testID,
+}: AnimatedProgressBarProps): React.JSX.Element {
+  const exactRatio = Math.max(0, Math.min(1, ratio));
+  const progress = useRef(new Animated.Value(exactRatio)).current;
+  const reduceMotion = useReduceMotion();
+
+  useEffect(() => {
+    progress.stopAnimation();
+    if (reduceMotion) {
+      progress.setValue(exactRatio);
+      return;
+    }
+    Animated.timing(progress, {
+      toValue: exactRatio,
+      duration: getMotionDuration("state", reduceMotion),
+      easing: MOTION_EASING.decelerate,
+      useNativeDriver: false,
+    }).start();
+  }, [exactRatio, progress, reduceMotion]);
+
+  const width = progress.interpolate({
+    inputRange: [0, 1],
+    outputRange: ["0%", "100%"],
+  });
+
+  return (
+    <View
+      accessibilityRole="progressbar"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityValue={{
+        min: 0,
+        max: 100,
+        now: Math.round(exactRatio * 100),
+      }}
+      testID={testID}
+      style={{
+        height,
+        borderRadius,
+        overflow: "hidden",
+        backgroundColor,
+      }}
+    >
+      <Animated.View
+        style={{
+          width,
+          height: "100%",
+          borderRadius,
+          backgroundColor: fillColor,
+        }}
+      />
+    </View>
+  );
+}
+
 export function Screen({
   children,
   padded = true,
@@ -212,17 +334,7 @@ export function Card({
   const elevation = tokens.elevation;
   const opacity = useRef(new Animated.Value(0)).current;
   const translateY = useRef(new Animated.Value(10)).current;
-  const [reduceMotion, setReduceMotion] = useState(false);
-
-  useEffect(() => {
-    let mounted = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then((enabled) => {
-      if (mounted) setReduceMotion(enabled);
-    });
-    return () => {
-      mounted = false;
-    };
-  }, []);
+  const reduceMotion = useReduceMotion();
 
   useEffect(() => {
     if (reduceMotion) {
@@ -233,16 +345,16 @@ export function Card({
     Animated.parallel([
       Animated.timing(opacity, {
         toValue: 1,
-        duration: 360,
+        duration: MOTION_DURATIONS.reveal,
         delay,
-        easing: Easing.out(Easing.cubic),
+        easing: MOTION_EASING.decelerate,
         useNativeDriver: true,
       }),
       Animated.timing(translateY, {
         toValue: 0,
-        duration: 360,
+        duration: MOTION_DURATIONS.reveal,
         delay,
-        easing: Easing.out(Easing.cubic),
+        easing: MOTION_EASING.decelerate,
         useNativeDriver: true,
       }),
     ]).start();
@@ -507,17 +619,7 @@ export function FloatingActionButton({
   accessibilityLabel?: string;
 }): React.JSX.Element {
   const { theme } = useTheme();
-  const [reduceMotion, setReduceMotion] = useState(false);
-
-  useEffect(() => {
-    let mounted = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then((enabled) => {
-      if (mounted) setReduceMotion(enabled);
-    });
-    return () => {
-      mounted = false;
-    };
-  }, []);
+  const reduceMotion = useReduceMotion();
 
   return (
     <Pressable
@@ -537,8 +639,10 @@ export function FloatingActionButton({
         backgroundColor: theme.colors.primary,
         alignItems: "center",
         justifyContent: "center",
-        opacity: pressed ? 0.84 : 1,
-        transform: pressed && !reduceMotion ? [{ scale: 0.96 }] : undefined,
+        opacity: getPressFeedback(reduceMotion, pressed).opacity,
+        transform: pressed && !reduceMotion
+          ? [{ scale: getPressFeedback(reduceMotion, pressed).scale }]
+          : undefined,
         elevation: 5,
         shadowColor: theme.dark ? theme.colors.background : theme.colors.text,
         shadowOpacity: 0.18,
@@ -584,6 +688,7 @@ export function Button({
   accessibilityState?: { selected?: boolean; disabled?: boolean; busy?: boolean };
 }): React.JSX.Element {
   const { theme } = useTheme();
+  const reduceMotion = useReduceMotion();
   const background = disabled ? theme.colors.surfaceStrong : {
     primary: theme.colors.primary,
     danger: theme.colors.danger,
@@ -611,8 +716,12 @@ export function Button({
         styles.button,
         {
           backgroundColor: background,
-          opacity: pressed && !disabled ? 0.82 : 1,
-          transform: [{ scale: pressed ? 0.975 : 1 }],
+          opacity: disabled
+            ? 1
+            : getPressFeedback(reduceMotion, pressed).opacity,
+          transform: disabled
+            ? [{ scale: 1 }]
+            : [{ scale: getPressFeedback(reduceMotion, pressed).scale }],
         },
       ]}
     >

@@ -1,4 +1,11 @@
-import { ThemeProvider, ToastProvider, useTheme } from "@expense/ui";
+import {
+  MOTION_EASING,
+  ThemeProvider,
+  ToastProvider,
+  getMotionDuration,
+  useReduceMotion,
+  useTheme,
+} from "@expense/ui";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import {
   DarkTheme,
@@ -11,11 +18,17 @@ import { NavigationBar } from "expo-navigation-bar";
 import { StatusBar } from "expo-status-bar";
 import { useFonts } from "expo-font";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { ActivityIndicator, Pressable, Text } from "react-native";
+import {
+  ActivityIndicator,
+  Animated,
+  Pressable,
+  Text,
+} from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import {
   Component,
   useEffect,
+  useRef,
   useState,
   type ErrorInfo,
   type ReactNode,
@@ -97,6 +110,51 @@ function WorkspaceTabPlaceholder(): React.JSX.Element | null {
   return null;
 }
 
+function PrimaryTabIcon({
+  focused,
+  color,
+  size,
+  name,
+}: {
+  focused: boolean;
+  color: string;
+  size: number;
+  name: React.ComponentProps<typeof MaterialCommunityIcons>["name"];
+}): React.JSX.Element {
+  const reduceMotion = useReduceMotion();
+  const selection = useRef(new Animated.Value(focused ? 1 : 0)).current;
+
+  useEffect(() => {
+    if (reduceMotion) {
+      selection.setValue(focused ? 1 : 0);
+      return;
+    }
+    Animated.timing(selection, {
+      toValue: focused ? 1 : 0,
+      duration: getMotionDuration("state", reduceMotion),
+      easing: MOTION_EASING.decelerate,
+      useNativeDriver: true,
+    }).start();
+  }, [focused, reduceMotion, selection]);
+
+  const scale = selection.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.96, 1.04],
+  });
+  const opacity = selection.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.82, 1],
+  });
+
+  return (
+    <Animated.View
+      style={reduceMotion ? undefined : { transform: [{ scale }], opacity }}
+    >
+      <MaterialCommunityIcons name={name} size={size} color={color} />
+    </Animated.View>
+  );
+}
+
 export function Tabs(): React.JSX.Element {
   const { theme } = useTheme();
   const [workspaceSheetOpen, setWorkspaceSheetOpen] = useState(false);
@@ -143,11 +201,12 @@ export function Tabs(): React.JSX.Element {
           name="Reports"
           component={ReportsScreen}
           options={{
-            tabBarIcon: ({ color, size }) => (
-              <MaterialCommunityIcons
-                name="chart-bar"
-                size={size}
+            tabBarIcon: ({ focused, color, size }) => (
+              <PrimaryTabIcon
+                focused={focused}
                 color={color}
+                size={size}
+                name="chart-bar"
               />
             ),
           }}
@@ -156,11 +215,12 @@ export function Tabs(): React.JSX.Element {
           name="Transactions"
           component={TransactionsScreen}
           options={{
-            tabBarIcon: ({ color, size }) => (
-              <MaterialCommunityIcons
-                name="swap-horizontal"
-                size={size}
+            tabBarIcon: ({ focused, color, size }) => (
+              <PrimaryTabIcon
+                focused={focused}
                 color={color}
+                size={size}
+                name="swap-horizontal"
               />
             ),
           }}
@@ -169,11 +229,12 @@ export function Tabs(): React.JSX.Element {
           name="Budgets"
           component={BudgetsScreen}
           options={{
-            tabBarIcon: ({ color, size }) => (
-              <MaterialCommunityIcons
-                name="chart-arc"
-                size={size}
+            tabBarIcon: ({ focused, color, size }) => (
+              <PrimaryTabIcon
+                focused={focused}
                 color={color}
+                size={size}
+                name="chart-arc"
               />
             ),
           }}
@@ -182,8 +243,13 @@ export function Tabs(): React.JSX.Element {
           name="Goals"
           component={GoalsScreen}
           options={{
-            tabBarIcon: ({ color, size }) => (
-              <MaterialCommunityIcons name="target" size={size} color={color} />
+            tabBarIcon: ({ focused, color, size }) => (
+              <PrimaryTabIcon
+                focused={focused}
+                color={color}
+                size={size}
+                name="target"
+              />
             ),
           }}
         />
@@ -198,11 +264,12 @@ export function Tabs(): React.JSX.Element {
           }}
           options={{
             tabBarAccessibilityLabel: "Open workspace switcher",
-            tabBarIcon: ({ color, size }) => (
-              <MaterialCommunityIcons
-                name="briefcase-outline"
-                size={size}
+            tabBarIcon: ({ focused, color, size }) => (
+              <PrimaryTabIcon
+                focused={focused}
                 color={color}
+                size={size}
+                name="briefcase-outline"
               />
             ),
           }}

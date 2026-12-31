@@ -4,6 +4,7 @@ import {
   EmptyState,
   Field,
   FloatingActionButton,
+  MotionCrossFade,
   Row,
   Screen,
   useTheme,
@@ -102,6 +103,10 @@ export function TransactionsScreen(): React.JSX.Element {
   const transactionSections = useMemo(
     () => groupTransactionsByPeriod(data ?? [], workspace.dateFormat),
     [data, workspace.dateFormat],
+  );
+  const transactionFeedbackKey = useMemo(
+    () => JSON.stringify({ search, applied, sort }),
+    [search, applied, sort],
   );
   const loadOptions = useCallback(
     () => repository.transactionFilterOptions(workspaceId),
@@ -391,14 +396,20 @@ export function TransactionsScreen(): React.JSX.Element {
             </View>
           )}
           renderItem={({ item }) => (
-            <TransactionRow
-              transaction={item}
-              onPress={() =>
-                navigation.navigate("TransactionDetail", {
-                  transactionId: item.id,
-                })
-              }
-            />
+            <MotionCrossFade
+              stateKey={`${transactionFeedbackKey}:${item.id}`}
+              testID={`transaction-motion-${item.id}`}
+              accessibilityLiveRegion="none"
+            >
+              <TransactionRow
+                transaction={item}
+                onPress={() =>
+                  navigation.navigate("TransactionDetail", {
+                    transactionId: item.id,
+                  })
+                }
+              />
+            </MotionCrossFade>
           )}
         />
       ) : null}

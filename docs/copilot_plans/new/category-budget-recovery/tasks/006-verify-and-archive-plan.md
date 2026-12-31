@@ -10,11 +10,11 @@ Confirm every task is done and verified, then archive the plan folder to `comple
 
 ## Prerequisites
 
-- [001 - Category restore logic](001-category-restore-logic.md)
-- [002 - Category restore UI](002-category-restore-ui.md)
+- [001 - Category restore validation](001-category-restore-logic.md)
+- [002 - Category restore UI verification](002-category-restore-ui.md)
 - [003 - Budget restore logic](003-budget-restore-logic.md)
 - [004 - Budget restore UI](004-budget-restore-ui.md)
-- [005 - Budget edit entry point](005-budget-edit-entry-point.md)
+- [005 - Immutable budget edit fields](005-budget-edit-entry-point.md)
 
 ## Audit gate
 
@@ -29,7 +29,7 @@ If any check fails, leave the plan in `new/` and resolve the gap first.
 ## Steps
 
 1. Run `pnpm typecheck` and `pnpm lint` from the repo root.
-2. Run `pnpm test:accounting` because this changes restore behaviour in the ledger-adjacent database code.
+2. Run `pnpm test:accounting` because this changes restore behavior and database accounting-adjacent records.
 3. Run `pnpm test`.
 4. Set every task and the plan to the final status once the gate passes.
 5. Move `docs/copilot_plans/new/category-budget-recovery/` to `docs/copilot_plans/completed/category-budget-recovery/`.

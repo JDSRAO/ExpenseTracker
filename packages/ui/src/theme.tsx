@@ -1,7 +1,82 @@
 import type { PropsWithChildren } from "react";
-import { createContext, useContext, useMemo, useState } from "react";
-import { useColorScheme } from "react-native";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { AccessibilityInfo, Easing, useColorScheme } from "react-native";
 import { visualRoles } from "./visualRoles";
+
+export type MotionDurationName =
+  | "immediate"
+  | "press"
+  | "state"
+  | "sheet"
+  | "reveal"
+  | "exit";
+
+export const MOTION_DURATIONS = {
+  immediate: 100,
+  press: 110,
+  state: 200,
+  sheet: 300,
+  reveal: 240,
+  exit: 160,
+} as const satisfies Record<MotionDurationName, number>;
+
+export const motionDurations = MOTION_DURATIONS;
+
+export const MOTION_EASING = {
+  decelerate: Easing.bezier(0.16, 1, 0.3, 1),
+} as const;
+
+export const motionEasing = MOTION_EASING;
+
+export function getMotionDuration(
+  name: MotionDurationName,
+  reduceMotion: boolean,
+): number {
+  return reduceMotion ? 0 : MOTION_DURATIONS[name];
+}
+
+export function getPressFeedback(
+  reduceMotion: boolean,
+  pressed: boolean,
+): { opacity: number; scale: number } {
+  if (!pressed) return { opacity: 1, scale: 1 };
+  if (reduceMotion) return { opacity: 1, scale: 1 };
+  return { opacity: 0.82, scale: 0.975 };
+}
+
+export function useReduceMotion(): boolean {
+  const [reduceMotion, setReduceMotion] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    void AccessibilityInfo.isReduceMotionEnabled().then((enabled) => {
+      if (mounted) setReduceMotion(enabled);
+    });
+
+    const accessibilityInfo: {
+      addEventListener?: (
+        eventName: "reduceMotionChanged",
+        listener: (enabled: boolean) => void,
+      ) => { remove: () => void };
+    } = AccessibilityInfo;
+    const subscription = accessibilityInfo.addEventListener?.(
+      "reduceMotionChanged",
+      (enabled) => {
+        if (mounted) setReduceMotion(enabled);
+      },
+    );
+
+    return () => {
+      mounted = false;
+      subscription?.remove();
+    };
+  }, []);
+
+  return reduceMotion;
+}
+
+export const useReducedMotion = useReduceMotion;
+export const useReduceMotionEnabled = useReduceMotion;
 
 export type ThemeMode = "system" | "light" | "dark";
 export type Theme = {

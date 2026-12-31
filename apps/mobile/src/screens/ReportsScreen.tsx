@@ -4,6 +4,7 @@ import {
   EmptyState,
   FloatingActionButton,
   HeroSurface,
+  MotionCrossFade,
   Screen,
   useTheme,
 } from "@expense/ui";
@@ -333,6 +334,10 @@ export function ReportsScreen(): React.JSX.Element {
             {(workspace.currency ?? "INR").toUpperCase()} · {periodLabel.toUpperCase()}
           </AppText>
         </View>
+        <MotionCrossFade
+          testID="report-summary-cross-fade"
+          stateKey={`${periodLabel}|${activeFilterSummary}|${activeFilterCount}|${netCashFlowTile?.amountMinor ?? "loading"}|${incomeTile?.amountMinor ?? "loading"}|${expenseTile?.amountMinor ?? "loading"}`}
+        >
         <HeroSurface accessibilityLabel="Reports period and filters">
           <AppText
             variant="caption"
@@ -445,6 +450,7 @@ export function ReportsScreen(): React.JSX.Element {
             <AppText variant="caption">Open cash flow ›</AppText>
           </Pressable>
         </HeroSurface>
+        </MotionCrossFade>
 
         <View
           style={{

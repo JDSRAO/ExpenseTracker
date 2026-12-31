@@ -135,6 +135,14 @@ vi.mock("@expense/ui", async () => {
   const ReactModule = await import("react");
   const Native = await import("react-native");
   return {
+    MotionCrossFade: ({ children, stateKey, testID }: {
+      children?: React.ReactNode;
+      stateKey: string;
+      testID?: string;
+    }) =>
+      ReactModule.createElement(Native.View, { testID, accessibilityLabel: `cross-fade:${stateKey}` }, children),
+    useReduceMotion: () => false,
+    getMotionDuration: (_name: string, reduceMotion: boolean) => reduceMotion ? 0 : 200,
     FloatingActionButton: ({
       onPress,
       bottom,
@@ -942,6 +950,50 @@ describe("ReportsScreen", () => {
         cue: "Expense amount",
       }),
     ]);
+  });
+
+  it("cross-fades report totals and filter summaries by period/filter state", async () => {
+    mocks.reports.mockResolvedValue([
+      {
+        id: "cash-flow",
+        kind: "CASH_FLOW",
+        name: "Cash flow",
+        description: "Ledger-derived cash flow.",
+        status: "available",
+        highlights: [],
+        parameters: {
+          workspaceId: "workspace-1",
+          kind: "CASH_FLOW",
+          dateRange: { preset: "CURRENT_MONTH" },
+          reportingCurrency: "USD",
+          refundPolicy: "ORIGINAL_DATE",
+        },
+        generatedAt: "2026-12-23T10:00:00.000Z",
+        filterSummary: "December 2026 · USD",
+        summary: {
+          income: { amountMinor: 100000, currency: "USD", scale: 2 },
+          expenses: { amountMinor: 40000, currency: "USD", scale: 2 },
+          netCashFlow: { amountMinor: 60000, currency: "USD", scale: 2 },
+        },
+        rows: [],
+        empty: false,
+      },
+    ]);
+    await act(async () => {
+      renderer = TestRenderer.create(<ReportsScreen />);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(
+      renderer!.root.findAll(
+        (item) => item.props.testID === "report-summary-cross-fade",
+      ),
+    ).toHaveLength(2);
+    expect(
+      renderer!.root.findAll(
+        (item) => typeof item.props.accessibilityLabel === "string"
+          && item.props.accessibilityLabel.startsWith("cross-fade:"),
+      )[0]?.props.accessibilityLabel,
+    ).toContain("All accounts");
   });
 
   it("shows an explicit loading state while report data is pending", async () => {

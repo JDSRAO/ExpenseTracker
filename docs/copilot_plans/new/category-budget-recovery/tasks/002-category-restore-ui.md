@@ -1,4 +1,4 @@
-# 002 - Category restore UI
+# 002 - Category restore UI verification
 
 **Status:** pending
 
@@ -6,21 +6,23 @@ Plan: [category-budget-recovery](../plan.md)
 
 ## Goal
 
-Show a Restore action on archived categories in the Categories screen, and show a blocked reason when restore fails.
+Verify the existing confirmed Restore action on archived categories and add focused blocked-state tests for archived-parent and name-conflict failures.
 
 ## Prerequisites
 
-- [001 - Category restore logic](001-category-restore-logic.md): the UI calls the restore operation.
+- [001 - Category restore validation](001-category-restore-logic.md): conflict and parent reasons must be available from the repository.
 
 ## Scope
 
-- [CategoriesScreen.tsx](../../../../../apps/mobile/src/screens/CategoriesScreen.tsx): replace the caption-only archived branch (around lines 481–487) with an archived section that has a Restore action per card.
-- Confirmation before restore. On success the card moves to active. On a blocked restore, show the reason and keep the card archived.
+- Preserve the existing Restore action and confirmation in [CategoriesScreen.tsx](../../../../../apps/mobile/src/screens/CategoriesScreen.tsx).
+- Add tests for archived-parent and active-name-conflict persistence errors.
+- Confirm blocked reasons are announced with `accessibilityRole="alert"` and keep the card archived.
+- No category UI redesign or new restore operation.
 
 ## Test first
 
-1. In the mobile categories screen test file, add cases for: Restore action visible on archived cards; confirmation required; blocked reason shown on conflict; accessible label names the category.
-2. Run `pnpm --filter @expense/mobile test`. Expect the new cases to fail.
+1. In `apps/mobile/src/screens/CategoriesScreen.test.tsx`, add cases for: restore confirmation; blocked archived-parent reason; blocked name-conflict reason; accessible label names the category.
+2. Run `pnpm --filter @expense/mobile test`. The existing restore test should pass; conflict tests may fail until task 001 completes.
 
 ## Implementation
 

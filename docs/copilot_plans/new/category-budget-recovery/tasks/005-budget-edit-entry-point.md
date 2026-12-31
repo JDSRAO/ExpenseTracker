@@ -1,4 +1,4 @@
-# 005 - Budget edit entry point
+# 005 - Immutable budget edit fields
 
 **Status:** pending
 
@@ -6,26 +6,30 @@ Plan: [category-budget-recovery](../plan.md)
 
 ## Goal
 
-Add an Edit button to each budget card that opens `BudgetEditorScreen` in edit mode, with workspace, category, period type, and created date locked.
+Complete immutable-field presentation in existing budget edit mode. The Edit entry point already exists.
 
 ## Prerequisites
 
-- [004 - Budget restore UI](004-budget-restore-ui.md): both tasks edit `BudgetsScreen.tsx`, so this runs after it to avoid conflicts.
+- No task dependency. This task edits `BudgetEditorScreen.tsx` and can proceed independently of budget restore UI.
 
 ## Scope
 
-- [BudgetsScreen.tsx](../../../../../apps/mobile/src/screens/BudgetsScreen.tsx): add an Edit button to each card (around lines 120–152) that navigates to `BudgetEditor` with `budgetId`.
-- [BudgetEditorScreen.tsx](../../../../../apps/mobile/src/screens/BudgetEditorScreen.tsx): show locked fields as read-only with a disabled reason. Edit mode already exists through `budgetId` (around lines 145–188).
-- Route params are already defined in [types.ts](../../../../../apps/mobile/src/navigation/types.ts) (line 18).
+- Preserve the existing Edit button and `BudgetEditor` route with `budgetId`.
+- In [BudgetEditorScreen.tsx](../../../../../apps/mobile/src/screens/BudgetEditorScreen.tsx), replace the interactive period type control in edit mode with read-only period text.
+- Add read-only workspace and created-date presentation using existing workspace and `BudgetView.createdAt` data.
+- Retain read-only scope/category presentation and explain "fixed to preserve budget history."
+- Do not change name, amount, dates, rollover, warning threshold, or refund attribution editing.
+- Do not add another Edit button or navigation path.
 
 ## Test first
 
-1. In the mobile budget editor test file, add cases for: Edit button opens edit mode with `budgetId`; locked fields are read-only with a reason; editable fields save and return to Budgets.
-2. Run `pnpm --filter @expense/mobile test`. Expect the new cases to fail.
+1. In `apps/mobile/src/screens/BudgetsScreen.test.tsx`, confirm the existing Edit button navigates with `budgetId`.
+2. In `apps/mobile/src/screens/BudgetEditorScreen.test.tsx`, add cases for: workspace, category, period type, and created date are read-only; period type cannot be changed; editable fields save and return to Budgets.
+3. Run `pnpm --filter @expense/mobile test`. The existing scope test should pass; immutable-field tests will fail until the editor presentation is complete.
 
 ## Implementation
 
-- Do not add a control that only looks functional. Locked fields must explain why they are locked.
+- Do not add a control that only looks functional. Read-only fields must explain why they are fixed.
 - Budget totals and spent/left values come from existing services, not new UI math.
 
 ## Verification

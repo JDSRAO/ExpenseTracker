@@ -5,13 +5,16 @@ import {
   EmptyState,
   Row,
   Screen,
+  getMotionDuration,
+  MOTION_EASING,
+  useReduceMotion,
   useTheme,
 } from "@expense/ui";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, View } from "react-native";
+import { ActivityIndicator, Alert, Animated, Modal, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WorkspaceHeader } from "../components/WorkspaceHeader";
 import { displayCalendarDate } from "../data/displayFormat";
@@ -39,6 +42,23 @@ export function GoalsScreen(): React.JSX.Element {
   const [kind, setKind] = useState<GoalKind>("savings");
   const [actionKind, setActionKind] = useState<GoalKind | null>(null);
   const [actionGoal, setActionGoal] = useState<SavingsGoalView | DebtGoalView | null>(null);
+  const reduceMotion = useReduceMotion();
+  const tabOpacity = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    if (reduceMotion) {
+      tabOpacity.setValue(1);
+      return;
+    }
+    tabOpacity.stopAnimation();
+    tabOpacity.setValue(0.72);
+    Animated.timing(tabOpacity, {
+      toValue: 1,
+      duration: getMotionDuration("state", reduceMotion),
+      easing: MOTION_EASING.decelerate,
+      useNativeDriver: true,
+    }).start();
+  }, [kind, reduceMotion, tabOpacity]);
 
   const confirmArchive = (goalKind: GoalKind, goal: SavingsGoalView | DebtGoalView): void => {
     Alert.alert(
@@ -159,6 +179,10 @@ export function GoalsScreen(): React.JSX.Element {
                 </AppText>
               </Pressable>
             </View>
+            <Animated.View
+              key={kind}
+              style={reduceMotion ? undefined : { opacity: tabOpacity }}
+            >
             {kind === "savings" ? (
               <>
                 {(data.assetAccounts.length) === 0 ? (
@@ -217,30 +241,24 @@ export function GoalsScreen(): React.JSX.Element {
                               marginBottom: theme.spacing.sm,
                             }}
                           >
-                            <View
+                            <AnimatedAllocationBar
                               accessibilityLabel={`Allocated ${account.savingsAllocatedLabel}, ${account.savingsStackAllocatedPercent ?? 0} percent`}
-                              style={{
-                                height: 12,
-                                width: `${account.savingsStackAllocatedPercent ?? 0}%`,
-                                backgroundColor: theme.colors.primary,
-                              }}
+                              percent={account.savingsStackAllocatedPercent ?? 0}
+                              height={12}
+                              color={theme.colors.primary}
                             />
-                            <View
+                            <AnimatedAllocationBar
                               accessibilityLabel={`Available ${account.savingsAvailableForIncreaseLabel ?? "₹0"}, ${account.savingsStackUnallocatedPercent ?? 0} percent`}
-                              style={{
-                                height: 12,
-                                width: `${account.savingsStackUnallocatedPercent ?? 0}%`,
-                                backgroundColor: theme.colors.success,
-                              }}
+                              percent={account.savingsStackUnallocatedPercent ?? 0}
+                              height={12}
+                              color={theme.colors.success}
                             />
                             {(account.savingsStackShortfallPercent ?? 0) > 0 ? (
-                              <View
+                              <AnimatedAllocationBar
                                 accessibilityLabel={`Shortfall ${shortfallText}, ${account.savingsStackShortfallPercent ?? 0} percent`}
-                                style={{
-                                  height: 12,
-                                  width: `${account.savingsStackShortfallPercent ?? 0}%`,
-                                  backgroundColor: theme.colors.danger,
-                                }}
+                                percent={account.savingsStackShortfallPercent ?? 0}
+                                height={12}
+                                color={theme.colors.danger}
                               />
                             ) : null}
                           </View>
@@ -302,6 +320,7 @@ export function GoalsScreen(): React.JSX.Element {
                 ))}
               </>
             )}
+            </Animated.View>
           </>
         ) : null}
       </ScrollView>
@@ -395,6 +414,56 @@ export function GoalsScreen(): React.JSX.Element {
   );
 }
 
+function AnimatedAllocationBar({
+  percent,
+  color,
+  height,
+  accessibilityLabel,
+}: {
+  percent: number;
+  color: string;
+  height: number;
+  accessibilityLabel?: string;
+}): React.JSX.Element {
+  const reduceMotion = useReduceMotion();
+  const width = useRef(new Animated.Value(percent)).current;
+  const previousPercent = useRef(percent);
+
+  useEffect(() => {
+    if (reduceMotion) {
+      width.stopAnimation();
+      width.setValue(percent);
+      previousPercent.current = percent;
+      return;
+    }
+    if (previousPercent.current === percent) return;
+    width.stopAnimation();
+    width.setValue(previousPercent.current);
+    Animated.timing(width, {
+      toValue: percent,
+      duration: getMotionDuration("state", reduceMotion),
+      easing: MOTION_EASING.decelerate,
+      useNativeDriver: false,
+    }).start();
+    previousPercent.current = percent;
+  }, [percent, reduceMotion, width]);
+
+  return (
+    <Animated.View
+      accessibilityLabel={accessibilityLabel}
+      style={{
+        height,
+        borderRadius: height / 2,
+        width: reduceMotion ? `${percent}%` : width.interpolate({
+          inputRange: [0, 100],
+          outputRange: ["0%", "100%"],
+        }),
+        backgroundColor: color,
+      }}
+    />
+  );
+}
+
 function SavingsGoalCard({
   goal,
   dateFormat,
@@ -477,7 +546,11 @@ function SavingsGoalCard({
               accessibilityRole="progressbar"
               style={{ height: 8, borderRadius: 4, backgroundColor: theme.colors.surfaceStrong, marginTop: theme.spacing.sm }}
             >
-              <View style={{ height: 8, borderRadius: 4, width: `${goal.targetProgressPercent ?? 0}%`, backgroundColor: goal.derivedState === "SHORTFALL" ? theme.colors.danger : theme.colors.primary }} />
+              <AnimatedAllocationBar
+                percent={goal.targetProgressPercent ?? 0}
+                height={8}
+                color={goal.derivedState === "SHORTFALL" ? theme.colors.danger : theme.colors.primary}
+              />
             </View>
           ) : null}
         <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", marginTop: theme.spacing.md }}>

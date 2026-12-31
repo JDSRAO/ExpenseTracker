@@ -3,6 +3,12 @@ import TestRenderer, { act } from "react-test-renderer";
 import { describe, expect, it, vi } from "vitest";
 import type { TextInput } from "react-native";
 import { AppText, Button, DropdownField, Field, LedgerRow } from "./components";
+import {
+  MOTION_DURATIONS,
+  MOTION_EASING,
+  getMotionDuration,
+  getPressFeedback,
+} from "./theme";
 import { ThemeProvider, useTheme, type Theme, type ThemeMode } from "./theme";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -31,7 +37,7 @@ vi.mock("react-native", async () => {
       timing: () => ({ start: () => undefined }),
       parallel: () => ({ start: () => undefined }),
     },
-    Easing: { cubic: () => 0, out: () => () => 0 },
+    Easing: { bezier: () => () => 0, cubic: () => 0, out: () => () => 0 },
     Modal: ({ visible, children }: AnyProps) =>
       visible ? React.createElement("Modal", null, children) : null,
     Pressable: ({ style, children, ...props }: AnyProps) =>
@@ -106,6 +112,23 @@ function styleOf(node: HostNode): Record<string, unknown> {
     unknown
   >;
 }
+
+describe("Shared motion contract", () => {
+  it("exports typed duration and easing primitives with reduced-motion helpers", () => {
+    expect(MOTION_DURATIONS).toMatchObject({
+      press: 110,
+      state: 200,
+      sheet: 300,
+      reveal: 240,
+      exit: 160,
+    });
+    expect(MOTION_EASING.decelerate).toBeTypeOf("function");
+    expect(getMotionDuration("press", false)).toBe(110);
+    expect(getMotionDuration("press", true)).toBe(0);
+    expect(getPressFeedback(true, true)).toEqual({ opacity: 1, scale: 1 });
+    expect(getPressFeedback(false, true)).toEqual({ opacity: 0.82, scale: 0.975 });
+  });
+});
 
 describe("Finora theme contract", () => {
   it.each([

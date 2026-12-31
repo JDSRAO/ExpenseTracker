@@ -17,17 +17,39 @@ const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
 }));
 
-vi.mock("react-native", () => ({
-  ActivityIndicator: "ActivityIndicator",
-  Modal: "Modal",
-  Platform: { OS: "ios" },
-  Pressable: "Pressable",
-  ScrollView: "ScrollView",
-  SectionList: "SectionList",
-  Text: "Text",
-  TextInput: "TextInput",
-  View: "View",
-}));
+vi.mock("react-native", async () => {
+  const ReactModule = await import("react");
+  return {
+    ActivityIndicator: "ActivityIndicator",
+    Modal: "Modal",
+    Platform: { OS: "ios" },
+    Pressable: "Pressable",
+    ScrollView: "ScrollView",
+    SectionList: ({
+      sections,
+      renderItem,
+    }: {
+      sections: Array<{ data: unknown[] }>;
+      renderItem: (info: { item: unknown }) => React.ReactNode;
+    }) =>
+      ReactModule.createElement(
+        "SectionList",
+        null,
+        sections.flatMap((section) =>
+          section.data.map((item, index) =>
+            ReactModule.createElement(
+              ReactModule.Fragment,
+              { key: String(index) },
+              renderItem({ item }),
+            ),
+          ),
+        ),
+      ),
+    Text: "Text",
+    TextInput: "TextInput",
+    View: "View",
+  };
+});
 
 vi.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 24, right: 0, bottom: 34, left: 0 }),
@@ -139,6 +161,20 @@ vi.mock("@expense/ui", async () => {
         trailing,
       ),
     FloatingActionButton: () => null,
+    MotionCrossFade: ({
+      children,
+      stateKey,
+      testID,
+    }: {
+      children?: React.ReactNode;
+      stateKey: string;
+      testID?: string;
+    }) =>
+      ReactModule.createElement(
+        Native.View,
+        { testID, accessibilityLabel: `cross-fade:${stateKey}` },
+        children,
+      ),
     Row: ({ children }: { children?: React.ReactNode }) =>
       ReactModule.createElement(Native.View, null, children),
     Screen: ({ children }: { children?: React.ReactNode }) =>
@@ -397,5 +433,26 @@ describe("TransactionsScreen applied filter summary", () => {
     expect(text).not.toContain("Type:");
     expect(text).not.toContain("Category:");
     expect(text).not.toContain("Account:");
+  });
+});
+
+describe("TransactionsScreen transaction feedback", () => {
+  it("cross-fades transaction rows only as search/filter state changes", async () => {
+    const root = await renderScreen();
+    const initial = root.root.findAll(
+      (node) => typeof node.props.accessibilityLabel === "string"
+        && node.props.accessibilityLabel.startsWith("cross-fade:"),
+    );
+    expect(initial.length).toBeGreaterThan(0);
+    const initialLabel = initial[0]!.props.accessibilityLabel;
+
+    await setSearch(root, "coffee");
+
+    const searched = root.root.findAll(
+      (node) => typeof node.props.accessibilityLabel === "string"
+        && node.props.accessibilityLabel.startsWith("cross-fade:"),
+    );
+    expect(searched.length).toBeGreaterThan(0);
+    expect(searched[0]!.props.accessibilityLabel).not.toBe(initialLabel);
   });
 });

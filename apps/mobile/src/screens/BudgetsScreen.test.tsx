@@ -44,6 +44,25 @@ vi.mock("@expense/ui", async () => {
   const ReactModule = await import("react");
   const Native = await import("react-native");
   return {
+    MotionCrossFade: ({ children, stateKey, testID }: {
+      children?: React.ReactNode;
+      stateKey: string;
+      testID?: string;
+    }) =>
+      ReactModule.createElement(Native.View, { testID, accessibilityLabel: `cross-fade:${stateKey}` }, children),
+    AnimatedProgressBar: ({ ratio, accessibilityLabel, testID }: {
+      ratio: number;
+      accessibilityLabel?: string;
+      testID?: string;
+    }) =>
+      ReactModule.createElement(Native.View, {
+        accessibilityLabel,
+        accessibilityRole: "progressbar",
+        accessibilityValue: { min: 0, max: 100, now: Math.round(ratio * 100) },
+        testID,
+      }),
+    useReduceMotion: () => false,
+    getMotionDuration: (_name: string, reduceMotion: boolean) => reduceMotion ? 0 : 200,
     FloatingActionButton: ({ onPress, bottom }: {
       onPress: () => void;
       bottom: number;
@@ -288,6 +307,31 @@ describe("BudgetsScreen monitoring", () => {
     expect(text).toContain("enabled");
     expect(text).toContain("Status:");
     expect(text).toContain("Warning");
+  });
+
+  it("renders utilization from the read model and animates to its exact value once", async () => {
+    budgetsData = [{
+      id: "budget-1",
+      name: "Dining",
+      categoryName: "Food",
+      period: "2026-12-01 to 2026-12-31",
+      spentLabel: "₹125",
+      limitLabel: "₹100",
+      remainingLabel: "₹-25",
+      utilization: 125,
+      state: "exceeded",
+      rollover: false,
+    }];
+    await act(async () => {
+      renderer = TestRenderer.create(<BudgetsScreen />);
+    });
+    const progress = renderer!.root.findAll(
+      (item) => item.props.testID === "budget-progress-budget-1"
+        && item.props.accessibilityRole === "progressbar"
+    )[0];
+    expect(progress).toBeDefined();
+    expect(progress!.props.accessibilityValue.now).toBe(100);
+    expect(progress!.props.accessibilityLabel).toBe("125% of budget used");
   });
 });
 

@@ -1,4 +1,4 @@
-**Status:** pending
+**Status:** blocked
 
 # 007 - Verify and Archive Plan
 

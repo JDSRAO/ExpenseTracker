@@ -25,6 +25,10 @@ const navigationMocks = vi.hoisted(() => ({
   navigate: vi.fn(),
 }));
 
+const motionMocks = vi.hoisted(() => ({
+  reduceMotion: false,
+}));
+
 // Shared with the real WorkspaceHeader rendered in the dirty-draft navigation case below.
 const headerMocks = vi.hoisted(() => ({
   alert: vi.fn(),
@@ -45,6 +49,18 @@ vi.mock("react-native", () => {
     StyleSheet: { hairlineWidth: 1, create: (styles: unknown) => styles },
     Text: "Text",
     View: "View",
+    Animated: {
+      Value: class {
+        constructor(public value: number) {}
+        setValue(value: number) {
+          this.value = value;
+        }
+        interpolate = () => 1;
+      },
+      timing: () => ({ start: (callback?: () => void) => callback?.() }),
+      spring: () => ({ start: (callback?: () => void) => callback?.() }),
+      View: "AnimatedView",
+    },
     useWindowDimensions: () => ({ width: 390, height: 844 }),
   };
 });
@@ -106,6 +122,18 @@ vi.mock("@expense/ui", async () => {
       ReactModule.createElement(Native.View, null, children),
     ThemeProvider: ({ children }: { children?: React.ReactNode }) => children,
     ToastProvider: ({ children }: { children?: React.ReactNode }) => children,
+    MOTION_DURATIONS: {
+      immediate: 100,
+      press: 110,
+      state: 200,
+      sheet: 300,
+      reveal: 240,
+      exit: 160,
+    },
+    MOTION_EASING: { decelerate: (value: number) => value },
+    getMotionDuration: (name: string, reduce: boolean) =>
+      reduce ? 0 : ({ state: 200, sheet: 300, exit: 160 } as Record<string, number>)[name] ?? 200,
+    useReduceMotion: () => motionMocks.reduceMotion,
     useTheme: () => ({
       theme: {
         dark: false,
@@ -475,6 +503,26 @@ describe("bottom navigation behavior", () => {
         .findAll((item) => item.props.children === "GoalsScreen screen")
         .length,
     ).toBeGreaterThan(0);
+  });
+
+  it("keeps tab selection immediate and legible in reduced-motion mode", async () => {
+    motionMocks.reduceMotion = true;
+    await act(async () => {
+      renderer = TestRenderer.create(<Tabs />);
+    });
+
+    await act(async () => {
+      renderer!.root
+        .findAll((item) => item.props.accessibilityRole === "tab")
+        .find((tab) => tab.props.accessibilityLabel === "Goals")
+        ?.props.onPress();
+    });
+
+    const goalsTab = renderer!.root
+      .findAll((item) => item.props.accessibilityRole === "tab")
+      .find((tab) => tab.props.accessibilityLabel === "Goals");
+    expect(goalsTab?.props.accessibilityState.selected).toBe(true);
+    motionMocks.reduceMotion = false;
   });
 
   it("opens the workspace switcher from the Workspace tab without selecting it", async () => {

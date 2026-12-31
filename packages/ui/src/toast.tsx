@@ -1,7 +1,8 @@
 import type { PropsWithChildren } from "react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
 import { useTheme } from "./theme";
+import { getMotionDuration, MOTION_EASING, useReduceMotion } from "./theme";
 
 export const TOAST_AUTO_DISMISS_MS = 4000;
 
@@ -16,6 +17,10 @@ export function ToastProvider({ children }: PropsWithChildren): React.JSX.Elemen
   const [message, setMessage] = useState<string | null>(null);
   const [visibleKey, setVisibleKey] = useState(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const exitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reduceMotion = useReduceMotion();
+  const opacity = useRef(new Animated.Value(0)).current;
+  const translateY = useRef(new Animated.Value(12)).current;
 
   const clearTimer = useCallback(() => {
     if (timer.current !== null) {
@@ -24,20 +29,84 @@ export function ToastProvider({ children }: PropsWithChildren): React.JSX.Elemen
     }
   }, []);
 
+  const clearExitTimer = useCallback(() => {
+    if (exitTimer.current !== null) {
+      clearTimeout(exitTimer.current);
+      exitTimer.current = null;
+    }
+  }, []);
+
+  const dismiss = useCallback(() => {
+    clearTimer();
+    clearExitTimer();
+    if (reduceMotion) {
+      setMessage(null);
+      return;
+    }
+    opacity.stopAnimation();
+    translateY.stopAnimation();
+    const exitDuration = getMotionDuration("exit", reduceMotion);
+    Animated.parallel([
+      Animated.timing(opacity, {
+        toValue: 0,
+        duration: exitDuration,
+        easing: MOTION_EASING.decelerate,
+        useNativeDriver: true,
+      }),
+      Animated.timing(translateY, {
+        toValue: 8,
+        duration: exitDuration,
+        easing: MOTION_EASING.decelerate,
+        useNativeDriver: true,
+      }),
+    ]).start(() => setMessage(null));
+  }, [clearExitTimer, clearTimer, opacity, reduceMotion, translateY]);
+
   const showToast = useCallback(
     (next: string) => {
       clearTimer();
+      clearExitTimer();
+      opacity.stopAnimation();
+      translateY.stopAnimation();
       setMessage(next);
       setVisibleKey((key) => key + 1);
       timer.current = setTimeout(() => {
         timer.current = null;
-        setMessage(null);
+        dismiss();
       }, TOAST_AUTO_DISMISS_MS);
     },
-    [clearTimer],
+    [clearExitTimer, clearTimer, dismiss, opacity, translateY],
   );
 
-  useEffect(() => clearTimer, [clearTimer]);
+  useEffect(() => {
+    if (message === null) return;
+    if (reduceMotion) {
+      opacity.setValue(1);
+      translateY.setValue(0);
+      return;
+    }
+    opacity.setValue(0);
+    translateY.setValue(12);
+    Animated.parallel([
+      Animated.timing(opacity, {
+        toValue: 1,
+        duration: getMotionDuration("reveal", reduceMotion),
+        easing: MOTION_EASING.decelerate,
+        useNativeDriver: true,
+      }),
+      Animated.timing(translateY, {
+        toValue: 0,
+        duration: getMotionDuration("reveal", reduceMotion),
+        easing: MOTION_EASING.decelerate,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [message, visibleKey, reduceMotion, opacity, translateY]);
+
+  useEffect(() => () => {
+    clearTimer();
+    clearExitTimer();
+  }, [clearTimer, clearExitTimer]);
 
   const value = useMemo(() => ({ showToast }), [showToast]);
 
@@ -50,14 +119,22 @@ export function ToastProvider({ children }: PropsWithChildren): React.JSX.Elemen
           pointerEvents="box-none"
           style={styles.host}
         >
+          <Animated.View
+            style={[
+              styles.animatedHost,
+              reduceMotion
+                ? undefined
+                : {
+                    opacity,
+                    transform: [{ translateY }],
+                  },
+            ]}
+          >
           <Pressable
             accessibilityRole="alert"
             accessibilityLiveRegion="polite"
             accessibilityLabel={message}
-            onPress={() => {
-              clearTimer();
-              setMessage(null);
-            }}
+            onPress={dismiss}
             style={[
               styles.toast,
               {
@@ -70,6 +147,7 @@ export function ToastProvider({ children }: PropsWithChildren): React.JSX.Elemen
               {message}
             </Text>
           </Pressable>
+          </Animated.View>
         </View>
       ) : null}
     </ToastContext.Provider>
@@ -91,6 +169,10 @@ const styles = StyleSheet.create({
     right: 16,
     bottom: 32,
     alignItems: "center",
+  },
+  animatedHost: {
+    width: "100%",
+    maxWidth: 560,
   },
   toast: {
     paddingHorizontal: 16,
