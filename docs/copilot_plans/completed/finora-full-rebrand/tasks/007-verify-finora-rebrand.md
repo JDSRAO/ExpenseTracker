@@ -1,4 +1,4 @@
-**Status:** blocked
+**Status:** done
 
 # 007 - Verify the Complete Rebrand
 
@@ -46,6 +46,9 @@ exports, and finance invariants.
 
 ## Blocker
 
-Task 005 remains blocked because `pnpm build:apk` could not run without Docker. Because task 007
-cannot pass until the renamed package build and package verification are complete, this task is
-blocked by 005.
+Resolved: the emulator package build and installation completed. The package identity audit
+confirmed `com.finora.app`, app label `Finora`, and launchable activity
+`com.finora.app/.MainActivity`. The app was foregrounded successfully on Android 17.
+
+Automated workspace verification passed for typecheck, lint, UI/mobile/import-export tests,
+accounting invariants, and the full test suite.

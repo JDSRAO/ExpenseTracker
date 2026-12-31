@@ -1,4 +1,4 @@
-**Status:** blocked
+**Status:** done
 
 # 008 - Complete and Archive the Finora Rebrand Plan
 
@@ -42,6 +42,5 @@ folder from `docs/copilot_plans/new/` to `docs/copilot_plans/completed/`.
 
 ## Blocker
 
-Task 007 is blocked by the unavailable Android APK build environment. The archive task cannot
-complete or move the plan folder until every prerequisite is `done` and task 007 verification
-passes.
+Resolved: task 005 produced and installed the Finora APK, and task 007 completed package and
+emulator verification. All prerequisites are done and the plan is ready to archive.

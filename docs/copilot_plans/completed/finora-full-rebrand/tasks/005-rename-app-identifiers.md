@@ -1,4 +1,4 @@
-**Status:** blocked
+**Status:** done
 
 # 005 - Rename App Configuration and Native Identifiers
 
@@ -48,6 +48,6 @@ migration and compatibility guidance.
 
 ## Blocker
 
-The implementation and source audit are complete, but `pnpm build:apk` cannot complete in the
-current environment because Docker is unavailable or its daemon is not running. This task remains
-blocked until an Android/Docker environment can execute the required APK build.
+Resolved: the Docker APK build produced
+`app-release-2026-12-31T16-36-54-192Z.apk` with package `com.finora.app` and app label `Finora`.
+The APK was installed and launched on the connected Medium Phone API 37 emulator.
