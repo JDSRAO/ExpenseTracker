@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="720" viewBox="0 0 900 720">
+  <rect width="900" height="720" fill="#fbfbf8"/>
+  <text x="58" y="70" font-family="Arial, sans-serif" font-size="24" font-weight="700" fill="#20313a">Reports</text>
+  <text x="58" y="98" font-family="Arial, sans-serif" font-size="14" fill="#68777d">Personal workspace · INR · May 2026</text>
+  <rect x="710" y="48" width="132" height="48" rx="24" fill="#ffffff" stroke="#aebbc0"/>
+  <text x="776" y="77" text-anchor="middle" font-family="Arial, sans-serif" font-size="14" fill="#20313a">Filter · 0</text>
+
+  <rect x="58" y="130" width="784" height="188" rx="24" fill="#ffffff" stroke="#aebbc0" stroke-width="2"/>
+  <text x="84" y="168" font-family="Arial, sans-serif" font-size="12" font-weight="700" fill="#68777d">NET CASH FLOW · MAY 2026</text>
+  <text x="84" y="224" font-family="Arial, sans-serif" font-size="42" font-weight="700" fill="#1e7a65">+₹18,420</text>
+  <text x="84" y="256" font-family="Arial, sans-serif" font-size="14" fill="#68777d">Income ₹65,280 minus spending ₹46,860</text>
+  <rect x="84" y="268" width="344" height="32" rx="16" fill="#eaf5f1"/>
+  <text x="256" y="289" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" font-weight="700" fill="#1e7a65">Insight: Food is the highest spending category</text>
+  <text x="84" y="303" font-family="Arial, sans-serif" font-size="13" fill="#20313a">Open cash flow</text>
+  <text x="810" y="303" text-anchor="end" font-family="Arial, sans-serif" font-size="20" fill="#68777d">›</text>
+
+  <text x="58" y="366" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#20313a">Explore reports</text>
+  <text x="842" y="366" text-anchor="end" font-family="Arial, sans-serif" font-size="13" fill="#68777d">View all</text>
+
+  <rect x="58" y="390" width="784" height="86" rx="18" fill="#eaf5f1" stroke="#75a99a" stroke-width="2"/>
+  <text x="82" y="424" font-family="Arial, sans-serif" font-size="12" font-weight="700" fill="#68777d">MONEY FLOW</text>
+  <text x="82" y="454" font-family="Arial, sans-serif" font-size="20" font-weight="700" fill="#20313a">Cash flow</text>
+  <text x="816" y="448" text-anchor="end" font-family="Arial, sans-serif" font-size="20" font-weight="700" fill="#20313a">+₹18.4k</text>
+
+  <g fill="#ffffff" stroke="#aebbc0" stroke-width="2">
+    <rect x="58" y="494" width="382" height="174" rx="18"/>
+    <rect x="460" y="494" width="382" height="174" rx="18"/>
+  </g>
+  <text x="82" y="526" font-family="Arial, sans-serif" font-size="12" font-weight="700" fill="#68777d">SPENDING</text>
+  <text x="82" y="566" font-family="Arial, sans-serif" font-size="20" font-weight="700" fill="#20313a">Categories</text>
+  <text x="82" y="606" font-family="Arial, sans-serif" font-size="24" font-weight="700" fill="#20313a">₹46,860</text>
+  <text x="82" y="638" font-family="Arial, sans-serif" font-size="13" fill="#68777d">Food is the highest category</text>
+
+  <text x="484" y="526" font-family="Arial, sans-serif" font-size="12" font-weight="700" fill="#68777d">SOURCE ACCOUNTS</text>
+  <text x="484" y="566" font-family="Arial, sans-serif" font-size="20" font-weight="700" fill="#20313a">Accounts</text>
+  <text x="484" y="606" font-family="Arial, sans-serif" font-size="24" font-weight="700" fill="#20313a">5 used</text>
+  <text x="484" y="638" font-family="Arial, sans-serif" font-size="13" fill="#68777d">View exact account spending</text>
+</svg>

@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="720" viewBox="0 0 900 720">
+  <rect width="900" height="720" fill="#fbfbf8"/>
+  <text x="58" y="62" font-family="Arial, sans-serif" font-size="16" fill="#68777d">‹ Reports</text>
+  <text x="58" y="104" font-family="Arial, sans-serif" font-size="24" font-weight="700" fill="#20313a">Categories</text>
+  <text x="58" y="132" font-family="Arial, sans-serif" font-size="13" fill="#68777d">INR · May 2026 · No extra filters</text>
+  <rect x="680" y="78" width="162" height="48" rx="24" fill="#ffffff" stroke="#aebbc0"/>
+  <text x="761" y="107" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" fill="#20313a">Filter · 0</text>
+
+  <rect x="58" y="160" width="784" height="160" rx="24" fill="#ffffff" stroke="#aebbc0" stroke-width="2"/>
+  <text x="84" y="198" font-family="Arial, sans-serif" font-size="12" font-weight="700" fill="#68777d">TOTAL SPENDING</text>
+  <text x="84" y="250" font-family="Arial, sans-serif" font-size="38" font-weight="700" fill="#20313a">₹46,860</text>
+  <rect x="620" y="188" width="194" height="48" rx="24" fill="#ffffff" stroke="#aebbc0"/>
+  <text x="717" y="218" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" fill="#20313a">Export XLSX</text>
+  <rect x="620" y="244" width="194" height="48" rx="24" fill="#20313a" stroke="#20313a"/>
+  <text x="717" y="274" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" fill="#ffffff">Export PDF</text>
+
+  <text x="58" y="358" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#20313a">Where money went</text>
+  <text x="842" y="358" text-anchor="end" font-family="Arial, sans-serif" font-size="13" fill="#68777d">Exact amounts</text>
+
+  <g fill="#ffffff" stroke="#aebbc0" stroke-width="2">
+    <rect x="58" y="382" width="784" height="72" rx="14"/>
+    <rect x="58" y="468" width="784" height="72" rx="14"/>
+    <rect x="58" y="554" width="784" height="72" rx="14"/>
+  </g>
+  <text x="84" y="425" font-family="Arial, sans-serif" font-size="16" font-weight="700" fill="#20313a">Food</text>
+  <text x="84" y="447" font-family="Arial, sans-serif" font-size="12" fill="#68777d">27% · 18 entries</text>
+  <text x="816" y="435" text-anchor="end" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#20313a">₹12,460</text>
+
+  <text x="84" y="511" font-family="Arial, sans-serif" font-size="16" font-weight="700" fill="#20313a">Shopping</text>
+  <text x="84" y="533" font-family="Arial, sans-serif" font-size="12" fill="#68777d">19% · 7 entries</text>
+  <text x="816" y="521" text-anchor="end" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#20313a">₹8,720</text>
+
+  <text x="84" y="597" font-family="Arial, sans-serif" font-size="16" font-weight="700" fill="#20313a">Transport</text>
+  <text x="84" y="619" font-family="Arial, sans-serif" font-size="12" fill="#68777d">14% · 12 entries</text>
+  <text x="816" y="607" text-anchor="end" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#20313a">₹6,390</text>
+
+  <text x="58" y="680" font-family="Arial, sans-serif" font-size="12" fill="#68777d">XLSX/PDF exports include report parameters and exact report values.</text>
+</svg>
