@@ -2,7 +2,7 @@ import { createRef, type ReactElement, type ReactNode } from "react";
 import TestRenderer, { act } from "react-test-renderer";
 import { describe, expect, it, vi } from "vitest";
 import type { TextInput } from "react-native";
-import { Button, DropdownField, Field, LedgerRow } from "./components";
+import { AppText, Button, DropdownField, Field, LedgerRow } from "./components";
 import { ThemeProvider, useTheme, type Theme, type ThemeMode } from "./theme";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -107,6 +107,66 @@ function styleOf(node: HostNode): Record<string, unknown> {
   >;
 }
 
+describe("Finora theme contract", () => {
+  it.each([
+    ["light", {
+      background: "#F7F5EF",
+      surface: "#FFFFFF",
+      surfaceStrong: "#EEE9DE",
+      text: "#17130A",
+      muted: "#625F57",
+      border: "#918879",
+      disabled: "#777269",
+      primary: "#D6B36A",
+      onPrimary: "#17130A",
+      highlight: "#80601F",
+      onHighlight: "#17130A",
+      highlightSurface: "#F4EBCF",
+      success: "#2F7659",
+      danger: "#A94438",
+      onDanger: "#FFFFFF",
+    }],
+    ["dark", {
+      background: "#050505",
+      surface: "#101010",
+      surfaceStrong: "#1A1A1A",
+      text: "#F5F1E8",
+      muted: "#A7A39B",
+      border: "#777269",
+      disabled: "#777269",
+      primary: "#D6B36A",
+      onPrimary: "#17130A",
+      highlight: "#D6B36A",
+      onHighlight: "#17130A",
+      highlightSurface: "#2A2415",
+      success: "#83C59B",
+      danger: "#E68A80",
+      onDanger: "#17130A",
+    }],
+  ] as const)("exposes exact light/dark presentation roles in %s mode", (mode, expected) => {
+    const { colors } = renderInTheme(mode, <LedgerRow>Contract</LedgerRow>);
+    expect(colors).toMatchObject(expected);
+  });
+
+  it("uses the documented Inter roles and keeps financial values scalable", () => {
+    const { renderer } = renderInTheme(
+      "light",
+      <>
+        <AppText variant="title">Title</AppText>
+        <AppText variant="body">Body</AppText>
+        <AppText variant="caption">Caption</AppText>
+        <AppText variant="amount">1,234.56</AppText>
+      </>,
+    );
+    const text = (label: string) => labelText(renderer.root, label);
+
+    expect(styleOf(text("Title"))).toMatchObject({ fontSize: 28, lineHeight: 35, fontWeight: "700" });
+    expect(styleOf(text("Body"))).toMatchObject({ fontSize: 16, lineHeight: 21, fontWeight: "500" });
+    expect(styleOf(text("Caption"))).toMatchObject({ fontSize: 13, lineHeight: 17, fontWeight: "500" });
+    expect(styleOf(text("1,234.56"))).toMatchObject({ fontSize: 22, lineHeight: 29, fontWeight: "700" });
+  });
+});
+
 describe("LedgerRow disabled state", () => {
   it("announces and prevents interaction while loading", () => {
     const onPress = vi.fn();
@@ -159,7 +219,7 @@ describe("Button theme roles", () => {
     expect(styleOf(labelText(renderer.root, "Cancel")).color).toBe(colors.text);
   });
 
-  it("disables interaction and dims the control without changing its role colors", () => {
+  it("disables interaction with the dedicated disabled role and no opacity reduction", () => {
     const onPress = vi.fn();
     const { renderer, colors } = renderInTheme(
       "light",
@@ -170,9 +230,10 @@ describe("Button theme roles", () => {
     expect(pressable.props.disabled).toBe(true);
     expect(pressable.props.accessibilityState).toEqual({ disabled: true, busy: false });
     expect(styleOf(pressable)).toMatchObject({
-      backgroundColor: colors.primary,
-      opacity: 0.5,
+      backgroundColor: colors.surfaceStrong,
+      opacity: 1,
     });
+    expect(styleOf(labelText(renderer.root, "Save")).color).toBe(colors.disabled);
   });
 
   it("shows a busy indicator in the foreground role instead of the label", () => {

@@ -45,6 +45,10 @@ export function AboutScreen(): React.JSX.Element {
         }}
       >
         <WorkspaceHeader />
+        <LedgerGroup title="Finora">
+          <AppText>Personal Finance OS</AppText>
+          <AppText>Your financial life, in focus.</AppText>
+        </LedgerGroup>
         <LedgerGroup title="App version">
           <AppText>Marketing version: {metadata.marketingVersion}</AppText>
           <AppText>Build number: {metadata.buildNumber}</AppText>

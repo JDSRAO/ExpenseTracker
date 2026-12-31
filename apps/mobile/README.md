@@ -1,6 +1,6 @@
-# Expense Tracker mobile
+# Finora mobile
 
-Expo/React Native TypeScript shell for the offline-first Expense Tracker.
+Expo/React Native TypeScript shell for the offline-first Finora Personal Finance OS.
 
 ## Run
 
@@ -145,3 +145,23 @@ pnpm --filter @expense/mobile test
 pnpm --filter @expense/mobile lint
 pnpm --filter @expense/mobile build
 ```
+
+## Android release identity and migration
+
+The Expo public name is **Finora**, the Expo slug is `finora`, and the Android application ID and
+namespace are `com.finora.app`. The iOS bundle identifier contract is also `com.finora.app` in
+Expo configuration.
+
+Changing the Android application ID creates a distinct installed-app identity. Existing Android
+installs cannot be treated as an in-place update of the new package: the Play listing, signing
+identity, deep links, notification registration, and private app storage must be provisioned
+explicitly. The current release setup uses a debug keystore for the release build and does not
+contain a store-upload signing configuration. It must not be presented as a production signing
+or Play-update chain.
+
+Before a renamed Finora build is released, the user must export and verify a media-aware backup
+from the existing install, then install the renamed build and restore it through the validated
+backup/restore workflow. No automatic data copy or silent database recreation is implemented.
+This is the required migration decision for existing installs: **reinstall/new app identity, with
+an explicit backup-and-restore step**. If the Play/update or iOS listing is to preserve existing
+install identity instead, the approved identifier change must be revisited before store setup.

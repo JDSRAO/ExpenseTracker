@@ -112,21 +112,46 @@ export function AppText({
   } as const;
   const sizes = { title: 28, heading: 18, body: 16, caption: 13, amount: 22 };
   const fontSize = role ? semanticSizes[theme.roles[role].typography] : sizes[variant];
+  const lineHeights = {
+    title: 35,
+    heading: 23,
+    body: 21,
+    caption: 17,
+    amount: 29,
+  } as const;
+  const semanticLineHeights = {
+    hero: 35,
+    section: 23,
+    ledger: 21,
+    utility: 21,
+  } as const;
+  const lineHeight = role
+    ? semanticLineHeights[theme.roles[role].typography]
+    : lineHeights[variant];
   const fontWeight =
     role === "hero" || role === "supporting" || role === "groupedSection"
       ? "700"
       : variant === "body" || variant === "caption"
         ? "500"
         : "700";
+  const interFamily =
+    fontWeight === "500"
+      ? "Inter-Medium"
+      : fontWeight === "700"
+        ? "Inter-Bold"
+        : "Inter-Regular";
   return (
     <Text
+      allowFontScaling
       accessibilityRole={accessibilityRole}
       accessibilityLiveRegion={accessibilityLiveRegion}
       style={{
         color: color ?? theme.colors.text,
         fontSize,
         fontWeight,
-        lineHeight: fontSize * (role === "hero" ? 1.25 : 1.3),
+        lineHeight,
+        ...(theme.fonts.interLoaded ? { fontFamily: interFamily } : {}),
+        ...(variant === "amount" ? { fontVariant: ["tabular-nums"] } : {}),
         letterSpacing:
           role === "hero" || variant === "title"
             ? -0.8
@@ -559,13 +584,13 @@ export function Button({
   accessibilityState?: { selected?: boolean; disabled?: boolean; busy?: boolean };
 }): React.JSX.Element {
   const { theme } = useTheme();
-  const background = {
+  const background = disabled ? theme.colors.surfaceStrong : {
     primary: theme.colors.primary,
     danger: theme.colors.danger,
     highlight: theme.colors.highlight,
     secondary: theme.colors.surfaceStrong,
   }[variant];
-  const foreground = {
+  const foreground = disabled ? theme.colors.disabled : {
     primary: theme.colors.onPrimary,
     danger: theme.colors.onDanger,
     highlight: theme.colors.onHighlight,
@@ -586,7 +611,7 @@ export function Button({
         styles.button,
         {
           backgroundColor: background,
-          opacity: disabled ? 0.5 : pressed ? 0.82 : 1,
+          opacity: pressed && !disabled ? 0.82 : 1,
           transform: [{ scale: pressed ? 0.975 : 1 }],
         },
       ]}
@@ -594,7 +619,18 @@ export function Button({
       {busy ? (
         <ActivityIndicator color={foreground} />
       ) : (
-        <Text style={[styles.buttonText, { color: foreground }]}>{label}</Text>
+        <Text
+          allowFontScaling
+          style={[
+            styles.buttonText,
+            {
+              color: foreground,
+              ...(theme.fonts.interLoaded ? { fontFamily: "Inter-Bold" } : {}),
+            },
+          ]}
+        >
+          {label}
+        </Text>
       )}
     </Pressable>
   );
@@ -617,6 +653,7 @@ export const Field = forwardRef<TextInput, FieldProps>(function Field(
     <TextInput
       {...inputProps}
       ref={ref}
+      allowFontScaling
       accessibilityLabel={label}
       accessibilityState={{ disabled: inputProps.editable === false }}
       placeholderTextColor={theme.colors.muted}
@@ -629,6 +666,7 @@ export const Field = forwardRef<TextInput, FieldProps>(function Field(
           borderColor: error ? theme.colors.danger : theme.colors.border,
           borderRadius: theme.radius.md,
           minHeight: 56,
+          ...(theme.fonts.interLoaded ? { fontFamily: "Inter-Medium" } : {}),
         },
       ]}
     />
@@ -716,7 +754,6 @@ export function DropdownField({
           borderRadius: theme.radius.md,
           paddingHorizontal: theme.spacing.md,
           backgroundColor: theme.colors.surface,
-          opacity: isDisabled ? 0.55 : 1,
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "space-between",

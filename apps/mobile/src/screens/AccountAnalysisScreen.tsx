@@ -109,7 +109,9 @@ export function AccountAnalysisScreen(): React.JSX.Element {
     >
       <AppText
         variant="caption"
-        color={segment === value ? "#FFFFFF" : theme.colors.text}
+        color={
+          segment === value ? theme.colors.onPrimary : theme.colors.text
+        }
       >
         {value === "balances" ? "Balances" : "Spending"}
       </AppText>

@@ -377,6 +377,7 @@ describe("report XLSX and PDF exports", () => {
     const bytes = buildXlsxReport(envelope);
     expect(Array.from(bytes.slice(0, 4))).toEqual([0x50, 0x4b, 0x03, 0x04]);
     const workbook = XLSX.read(bytes, { type: "array" });
+    expect(workbook.Props?.Author).toBe("Finora");
     expect(workbook.SheetNames).toEqual(["Metadata", "Summary", "Data"]);
     const metadata = XLSX.utils.sheet_to_json(workbook.Sheets.Metadata!, { header: 1 }) as string[][];
     expect(metadata[1]).toEqual(["Export Format Version", "1"]);

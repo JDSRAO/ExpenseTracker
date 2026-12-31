@@ -517,8 +517,8 @@ describe("WorkspaceSettingsScreen formats", () => {
 
     expect(radioChecked(root, "Date format: DD/MM/YYYY")).toBe(true);
     expect(radioChecked(root, "Date format: MM/DD/YYYY")).toBe(false);
-    expect(radioChecked(root, "Number preset: Indian")).toBe(true);
-    expect(radioChecked(root, "Number preset: European")).toBe(false);
+    expect(radioChecked(root, "Number preset: 12,34,567.89")).toBe(true);
+    expect(radioChecked(root, "Number preset: 1.234.567,89")).toBe(false);
     expect(radioChecked(root, "First day of week: Monday")).toBe(true);
     expect(radioChecked(root, "First day of week: Sunday")).toBe(false);
   });
@@ -528,10 +528,10 @@ describe("WorkspaceSettingsScreen formats", () => {
 
     expect(previewText(root)).toContain("12,34,567.89");
 
-    await act(async () => pressableByLabel(root, "Number preset: International").props.onPress());
+    await act(async () => pressableByLabel(root, "Number preset: 1,234,567.89").props.onPress());
 
-    expect(radioChecked(root, "Number preset: International")).toBe(true);
-    expect(radioChecked(root, "Number preset: Indian")).toBe(false);
+    expect(radioChecked(root, "Number preset: 1,234,567.89")).toBe(true);
+    expect(radioChecked(root, "Number preset: 12,34,567.89")).toBe(false);
     expect(previewText(root)).toContain("1,234,567.89");
     expect(previewText(root)).not.toContain("12,34,567.89");
     expect(mocks.repository.updateWorkspaceDisplayFormats).toHaveBeenCalledWith("personal", {

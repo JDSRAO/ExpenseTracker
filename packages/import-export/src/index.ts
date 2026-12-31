@@ -1909,7 +1909,7 @@ export function buildXlsxReport(envelope: ExecutableReportEnvelope, options: Rep
   try {
     const workbook = XLSX.utils.book_new();
     workbook.Props = {
-      Author: "Expense Tracker",
+      Author: "Finora",
       Title: envelope.generatedAt,
     };
     XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(metadata), "Metadata");
@@ -2153,7 +2153,7 @@ export async function buildPdfReport(request: PdfReportExportRequest): Promise<U
 
     const pageCount = pages.length;
     pages.forEach((targetPage, index) => {
-      const footer = `Expense Tracker  |  Generated ${request.envelope.generatedAt}  |  Page ${index + 1} of ${pageCount}`;
+      const footer = `Finora  |  Generated ${request.envelope.generatedAt}  |  Page ${index + 1} of ${pageCount}`;
       targetPage.drawText(footer, {
         x: PDF_MARGIN,
         y: PDF_FOOTER_Y,

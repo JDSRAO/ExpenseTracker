@@ -165,7 +165,7 @@ Converted Amount Display | Source Entry IDs`
   rows at `Depth` `0`. Summing every row double-counts each child inside its parent.
 - `Flattened Data Row Count` counts `CHILD` rows as well as `ROW` rows.
 
-Workbook properties use `Expense Tracker` as creator and the report `generatedAt` text as
+Workbook properties use `Finora` as creator and the report `generatedAt` text as
 `Title` metadata only; no Excel numeric date is stored for money or generated timestamps.
 
 ## PDF layout
@@ -186,7 +186,7 @@ Page 1 contains:
 6. The data table.
 
 Subsequent pages repeat the document title and a 7-point table header. The footer on every page,
-in 7-point text, is `Expense Tracker`, `Generated <generatedAt>`, and `Page <n> of <total>`.
+in 7-point text, is `Finora`, `Generated <generatedAt>`, and `Page <n> of <total>`.
 
 The data table columns and widths are fixed:
 

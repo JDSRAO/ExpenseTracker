@@ -1,17 +1,23 @@
 {
   "expo": {
-    "name": "Expense Tracker",
-    "slug": "expense-tracker",
+    "name": "Finora",
+    "slug": "finora",
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
-    "icon": "./assets/spendora-icon.png",
+    "icon": "./assets/finora-app-icon.png",
+    "splash": {
+      "image": "./assets/finora-splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#050505"
+    },
     "newArchEnabled": true,
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.finora.app"
     },
     "android": {
-      "package": "com.expensetracker.app",
+      "package": "com.finora.app",
       "edgeToEdgeEnabled": true,
       "navigationBar": {
         "visible": "leanback",
@@ -19,8 +25,9 @@
         "backgroundColor": "#F5F7F4"
       },
       "adaptiveIcon": {
-        "foregroundImage": "./assets/spendora-icon.png",
-        "backgroundColor": "#064E3B"
+        "foregroundImage": "./assets/finora-adaptive-foreground.png",
+        "backgroundColor": "#050505",
+        "monochromeImage": "./assets/finora-adaptive-monochrome.png"
       }
     },
     "plugins": [

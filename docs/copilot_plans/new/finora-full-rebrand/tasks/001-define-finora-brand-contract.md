@@ -1,4 +1,4 @@
-**Status:** pending
+**Status:** done
 
 # 001 - Define the Finora Brand Contract
 
@@ -31,6 +31,9 @@ copy tone, identifiers, and accessibility boundaries.
 - Define warm, direct copy examples for success, retry, correction, destructive, and disabled states.
 - Define recommended identifiers: Expo slug `finora`, Android application ID `com.finora.app`,
   and an iOS bundle identifier to be documented consistently.
+- Package-name assumptions and migration risk are explicit.
+
+The exact contract source is [Finora Brand Contract](../../../../finora-brand-contract.md).
 
 ## Verification
 

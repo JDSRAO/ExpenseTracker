@@ -77,6 +77,16 @@ afterEach(() => {
 });
 
 describe("About", () => {
+  it("shows the approved public name, category, and tagline", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<AboutScreen />);
+    });
+    const text = renderedText(renderer!).join(" ");
+    expect(text).toContain("Finora");
+    expect(text).toContain("Personal Finance OS");
+    expect(text).toContain("Your financial life, in focus.");
+  });
+
   it("uses native Expo metadata and bundled license data", async () => {
     await act(async () => {
       renderer = TestRenderer.create(<AboutScreen />);

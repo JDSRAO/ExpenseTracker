@@ -1,4 +1,8 @@
-# Expense Tracker
+# Finora
+
+**Personal Finance OS**
+
+**Tagline:** “Your financial life, in focus.”
 
 Offline-first personal expense and budget tracking for Android and iOS. The app is an Expo/React
 Native TypeScript workspace backed by local SQLite and an immutable double-entry ledger.

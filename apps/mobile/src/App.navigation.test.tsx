@@ -3,6 +3,7 @@ import TestRenderer, { act } from "react-test-renderer";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+vi.stubGlobal("__DEV__", true);
 
 const financeMocks = vi.hoisted(() => ({
   retry: vi.fn(),
@@ -58,6 +59,10 @@ vi.mock("expo-status-bar", () => ({
 
 vi.mock("expo-navigation-bar", () => ({
   NavigationBar: "NavigationBar",
+}));
+
+vi.mock("expo-font", () => ({
+  useFonts: () => [true],
 }));
 
 vi.mock("react-native-safe-area-context", () => ({

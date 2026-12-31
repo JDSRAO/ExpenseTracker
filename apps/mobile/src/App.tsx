@@ -9,6 +9,7 @@ import {
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { NavigationBar } from "expo-navigation-bar";
 import { StatusBar } from "expo-status-bar";
+import { useFonts } from "expo-font";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { ActivityIndicator, Pressable, Text } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
@@ -126,6 +127,9 @@ export function Tabs(): React.JSX.Element {
                 color,
                 fontSize: 12,
                 fontWeight: focused ? "800" : "600",
+                ...(theme.fonts.interLoaded
+                  ? { fontFamily: focused ? "Inter-Bold" : "Inter-SemiBold" }
+                  : {}),
                 textAlign: "center",
                 textDecorationLine: focused ? "underline" : "none",
               }}
@@ -308,7 +312,9 @@ export function AppNavigation(): React.JSX.Element {
               paddingVertical: 12,
             }}
           >
-            <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>
+            <Text
+              style={{ color: theme.colors.onPrimary, fontWeight: "700" }}
+            >
               {nextAction}
             </Text>
           </Pressable>
@@ -461,6 +467,17 @@ export function AppNavigation(): React.JSX.Element {
 }
 
 function AppContent(): React.JSX.Element {
+  const [interFontsLoaded] = useFonts({
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    "Inter-Regular": require("../assets/fonts/Inter-Regular.ttf"),
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    "Inter-Medium": require("../assets/fonts/Inter-Medium.ttf"),
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    "Inter-SemiBold": require("../assets/fonts/Inter-SemiBold.ttf"),
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    "Inter-Bold": require("../assets/fonts/Inter-Bold.ttf"),
+  });
+
   useEffect(() => {
     let cleanup: (() => void) | undefined;
     void import("./reminders/expenseReminderAdapter").then(
@@ -480,7 +497,7 @@ function AppContent(): React.JSX.Element {
   }, []);
 
   return (
-    <ThemeProvider>
+    <ThemeProvider interFontsLoaded={interFontsLoaded}>
       <FinanceProvider>
         <ToastProvider>
           <AppNavigation />
@@ -503,7 +520,7 @@ class AppErrorBoundary extends Component<
   }
 
   override componentDidCatch(error: Error, info: ErrorInfo): void {
-    console.error("Expense Tracker startup failed", error, info.componentStack);
+    console.error("Finora startup failed", error, info.componentStack);
   }
 
   override render(): ReactNode {
@@ -517,21 +534,21 @@ class AppErrorBoundary extends Component<
             justifyContent: "center",
             gap: 12,
             paddingHorizontal: 24,
-            backgroundColor: "#FFFFFF",
+            backgroundColor: "#F7F5EF",
           }}
         >
           <Text
             style={{
-              color: "#17211B",
+              color: "#17130A",
               fontSize: 18,
               fontWeight: "700",
               textAlign: "center",
             }}
           >
-            Expense Tracker startup failed
+            Finora startup failed
           </Text>
           <Text
-            style={{ color: "#52605A", lineHeight: 20, textAlign: "center" }}
+            style={{ color: "#625F57", lineHeight: 20, textAlign: "center" }}
           >
             {this.state.error.message}
           </Text>

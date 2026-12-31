@@ -59,7 +59,7 @@ function errorText(cause: unknown, fallback: string): string {
 
 function backupFileName(createdAt: string): string {
   const timestamp = createdAt.replace(/[^0-9TZ]/g, "");
-  return `expense-tracker-backup-${timestamp}.zip`;
+  return `finora-backup-${timestamp}.zip`;
 }
 
 function backupWarnings(snapshot: BackupSnapshot): readonly string[] {
@@ -243,7 +243,7 @@ export function SettingsScreen(): React.JSX.Element {
       temporaryFile.create({ overwrite: true });
       temporaryFile.write(mediaPackage.bytes);
       await Sharing.shareAsync(temporaryFile.uri, {
-        dialogTitle: "Save unencrypted Expense Tracker backup",
+        dialogTitle: "Save unencrypted Finora backup",
         mimeType: "application/zip",
         UTI: "public.zip-archive",
       });
@@ -320,7 +320,7 @@ export function SettingsScreen(): React.JSX.Element {
           rawSnapshot = JSON.parse(fileContents) as unknown;
         } catch {
           throw new Error(
-            "The selected file is not valid JSON or ZIP. Choose an Expense Tracker backup file.",
+            "The selected file is not valid JSON or ZIP. Choose a Finora backup file.",
           );
         }
         const legacy = detectLegacyBackupJson(rawSnapshot);
@@ -336,7 +336,7 @@ export function SettingsScreen(): React.JSX.Element {
       setRestoreError(
         `Backup not restored. ${errorText(
           cause,
-          "This file is not a supported Expense Tracker backup.",
+          "This file is not a supported Finora backup.",
         )} Choose another backup file.`,
       );
       setRestorePhase("idle");
@@ -759,7 +759,7 @@ export function SettingsScreen(): React.JSX.Element {
                 .exportTransactionsCsv(workspaceId)
                 .then((csv) =>
                   Share.share({
-                    title: "Expense Tracker transactions",
+                    title: "Finora transactions",
                     message: csv,
                   }),
                 )
@@ -896,7 +896,7 @@ export function SettingsScreen(): React.JSX.Element {
           }
         >
           <Button
-            label="About Expense Tracker"
+            label="About Finora"
             variant="secondary"
             onPress={() => navigation.navigate("About")}
           />

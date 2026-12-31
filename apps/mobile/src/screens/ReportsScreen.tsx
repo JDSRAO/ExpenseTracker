@@ -370,8 +370,10 @@ export function ReportsScreen(): React.JSX.Element {
               style={{
                 minHeight: 44,
                 minWidth: 44,
+                flexDirection: "row",
                 alignItems: "center",
                 justifyContent: "center",
+                gap: theme.spacing.xs,
                 paddingHorizontal: theme.spacing.md,
                 borderRadius: theme.radius.pill,
                 borderWidth: 1,
@@ -379,6 +381,11 @@ export function ReportsScreen(): React.JSX.Element {
                 backgroundColor: theme.colors.surface,
               }}
             >
+              <MaterialCommunityIcons
+                name={activeFilterCount > 0 ? "filter" : "filter-outline"}
+                size={18}
+                color={theme.colors.text}
+              />
               <AppText variant="caption">
                 Filters{activeFilterCount > 0 ? ` · ${activeFilterCount}` : ""}
               </AppText>
@@ -481,7 +488,14 @@ export function ReportsScreen(): React.JSX.Element {
           }}
         >
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: theme.spacing.md }}>
-            <AppText variant="caption" color={theme.colors.muted}>Money flow</AppText>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: theme.spacing.sm }}>
+              <MaterialCommunityIcons
+                name="swap-horizontal"
+                size={18}
+                color={theme.colors.primary}
+              />
+              <AppText variant="caption" color={theme.colors.muted}>Money flow</AppText>
+            </View>
             <MaterialCommunityIcons
               name="chevron-right"
               size={20}
@@ -516,7 +530,14 @@ export function ReportsScreen(): React.JSX.Element {
             }}
           >
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: theme.spacing.sm }}>
-              <AppText variant="caption" color={theme.colors.muted}>Spending</AppText>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: theme.spacing.sm }}>
+                <MaterialCommunityIcons
+                  name="chart-donut"
+                  size={18}
+                  color={theme.colors.highlight}
+                />
+                <AppText variant="caption" color={theme.colors.muted}>Spending</AppText>
+              </View>
               <MaterialCommunityIcons
                 name="chevron-right"
                 size={18}
@@ -552,7 +573,14 @@ export function ReportsScreen(): React.JSX.Element {
             }}
           >
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: theme.spacing.sm }}>
-              <AppText variant="caption" color={theme.colors.muted}>Source accounts</AppText>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: theme.spacing.sm }}>
+                <MaterialCommunityIcons
+                  name="bank-outline"
+                  size={18}
+                  color={theme.colors.primary}
+                />
+                <AppText variant="caption" color={theme.colors.muted}>Source accounts</AppText>
+              </View>
               <MaterialCommunityIcons
                 name="chevron-right"
                 size={18}
@@ -594,7 +622,14 @@ export function ReportsScreen(): React.JSX.Element {
               }}
             >
               <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: theme.spacing.sm }}>
-                <AppText variant="caption" color={theme.colors.muted}>Plan</AppText>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: theme.spacing.sm }}>
+                  <MaterialCommunityIcons
+                    name="chart-arc"
+                    size={18}
+                    color={theme.colors.success}
+                  />
+                  <AppText variant="caption" color={theme.colors.muted}>Plan</AppText>
+                </View>
                 <MaterialCommunityIcons
                   name="chevron-right"
                   size={18}
@@ -622,7 +657,14 @@ export function ReportsScreen(): React.JSX.Element {
               }}
             >
               <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: theme.spacing.sm }}>
-                <AppText variant="caption" color={theme.colors.muted}>Cards</AppText>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: theme.spacing.sm }}>
+                  <MaterialCommunityIcons
+                    name="credit-card-outline"
+                    size={18}
+                    color={theme.colors.warning}
+                  />
+                  <AppText variant="caption" color={theme.colors.muted}>Cards</AppText>
+                </View>
                 <MaterialCommunityIcons
                   name="chevron-right"
                   size={18}
@@ -639,6 +681,8 @@ export function ReportsScreen(): React.JSX.Element {
                 <View key={option.kind} style={{ flexBasis: "48%", flexGrow: 1 }}>
                   <Choice
                     label={option.label}
+                    icon={option.icon}
+                    tone={option.tone}
                     selected={selectedKind === option.kind}
                     onPress={() => openReportDetail(option.kind)}
                   />
@@ -717,15 +761,18 @@ export function ReportsScreen(): React.JSX.Element {
 type ReportDateFilter = ReportFilterState["date"];
 type AppliedReportFilters = ReportFilterState;
 
-const MORE_REPORT_OPTIONS: readonly { kind: ReportKind; label: string }[] = [
-  { kind: "INCOME", label: "Income" },
-  { kind: "EXPENSES", label: "Expenses" },
-  { kind: "MONTHLY_COMPARISON", label: "Monthly comparison" },
-  { kind: "YEARLY_COMPARISON", label: "Yearly comparison" },
-  { kind: "ACCOUNT_ACTIVITY", label: "Account activity" },
-  { kind: "PAYMENT_MODE", label: "Payment modes" },
-  { kind: "NET_WORTH", label: "Net worth" },
-  { kind: "CURRENCY_EXPOSURE", label: "Currency exposure" },
+type ReportIconName = React.ComponentProps<typeof MaterialCommunityIcons>["name"];
+type ReportIconTone = "primary" | "highlight" | "success" | "warning" | "danger";
+
+const MORE_REPORT_OPTIONS: readonly { kind: ReportKind; label: string; icon: ReportIconName; tone: ReportIconTone }[] = [
+  { kind: "INCOME", label: "Income", icon: "arrow-down-bold-circle-outline", tone: "success" },
+  { kind: "EXPENSES", label: "Expenses", icon: "arrow-up-bold-circle-outline", tone: "danger" },
+  { kind: "MONTHLY_COMPARISON", label: "Monthly comparison", icon: "calendar-month-outline", tone: "highlight" },
+  { kind: "YEARLY_COMPARISON", label: "Yearly comparison", icon: "calendar-range", tone: "highlight" },
+  { kind: "ACCOUNT_ACTIVITY", label: "Account activity", icon: "bank-outline", tone: "primary" },
+  { kind: "PAYMENT_MODE", label: "Payment modes", icon: "credit-card-outline", tone: "warning" },
+  { kind: "NET_WORTH", label: "Net worth", icon: "scale-balance", tone: "primary" },
+  { kind: "CURRENCY_EXPOSURE", label: "Currency exposure", icon: "currency-usd", tone: "highlight" },
 ];
 
 function archivedReportLabel(
@@ -805,18 +852,55 @@ function reportFilterSummary(
 
 function Choice({
   label,
+  icon,
+  tone,
   selected,
   onPress,
 }: {
   label: string;
+  icon: ReportIconName;
+  tone: ReportIconTone;
   selected: boolean;
   onPress: () => void;
 }): React.JSX.Element {
+  const { theme } = useTheme();
+  const iconColor = {
+    primary: theme.colors.primary,
+    highlight: theme.colors.highlight,
+    success: theme.colors.success,
+    warning: theme.colors.warning,
+    danger: theme.colors.danger,
+  }[tone];
   return (
-    <Button
-      label={label}
-      variant={selected ? "primary" : "secondary"}
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected }}
       onPress={onPress}
-    />
+      style={{
+        minHeight: 48,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "flex-start",
+        gap: theme.spacing.sm,
+        borderRadius: theme.radius.md,
+        borderWidth: 1,
+        borderColor: selected ? theme.colors.primary : theme.colors.border,
+        backgroundColor: selected ? theme.colors.primary : theme.colors.surface,
+        paddingHorizontal: theme.spacing.md,
+      }}
+    >
+      <MaterialCommunityIcons
+        name={icon}
+        size={18}
+        color={selected ? theme.colors.onPrimary : iconColor}
+      />
+      <AppText
+        variant="caption"
+        color={selected ? theme.colors.onPrimary : theme.colors.text}
+      >
+        {label}
+      </AppText>
+    </Pressable>
   );
 }

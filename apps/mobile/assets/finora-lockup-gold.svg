@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="280" viewBox="0 0 980 280">
+  <g transform="translate(0 0) scale(.2734375)">
+    <path d="M512 238 C738 238 818 360 818 512 C818 666 704 786 512 786 C320 786 206 666 206 512 C206 358 286 238 512 238 Z"
+          fill="none" stroke="#D6B36A" stroke-width="72" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="342" y="205" fill="#D6B36A" font-family="Inter, Segoe UI, sans-serif"
+        font-size="176" font-weight="400" letter-spacing="-7">Finora</text>
+</svg>

@@ -1,4 +1,4 @@
-package com.expensetracker.app
+package com.finora.app
 
 import android.os.Build
 import android.os.Bundle

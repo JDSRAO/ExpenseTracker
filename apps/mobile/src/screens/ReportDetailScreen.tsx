@@ -440,15 +440,23 @@ export function ReportDetailScreen(): React.JSX.Element {
             onPress={() => setFilterSheetOpen(true)}
             style={{
               minHeight: 44,
+              flexDirection: "row",
               alignItems: "center",
               justifyContent: "center",
+              gap: theme.spacing.xs,
               marginTop: theme.spacing.sm,
               borderRadius: theme.radius.pill,
               borderWidth: 1,
               borderColor: theme.colors.border,
               backgroundColor: theme.colors.background,
+              paddingHorizontal: theme.spacing.md,
             }}
           >
+            <MaterialCommunityIcons
+              name={activeFilterCount > 0 ? "filter" : "filter-outline"}
+              size={18}
+              color={theme.colors.text}
+            />
             <AppText variant="caption">
               Filters{activeFilterCount > 0 ? ` · ${activeFilterCount}` : ""}
             </AppText>
@@ -469,24 +477,74 @@ export function ReportDetailScreen(): React.JSX.Element {
               gap: theme.spacing.sm,
             }}
           >
-            <Button
-              label="Export XLSX"
+            <Pressable
+              accessibilityRole="button"
               accessibilityLabel="Export XLSX"
+              accessibilityState={{
+                disabled: reportExport.phase !== "idle",
+                busy: reportExport.phase !== "idle",
+              }}
               disabled={reportExport.phase !== "idle"}
-              busy={reportExport.phase !== "idle"}
               onPress={() => {
                 void reportExport.exportReport(report, "xlsx");
               }}
-            />
-            <Button
-              label="Export PDF"
+              style={{
+                minHeight: 44,
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: theme.spacing.sm,
+                borderRadius: theme.radius.md,
+                backgroundColor: theme.colors.primary,
+                paddingHorizontal: theme.spacing.lg,
+                opacity: reportExport.phase !== "idle" ? 0.5 : 1,
+              }}
+            >
+              {reportExport.phase !== "idle" ? (
+                <ActivityIndicator color={theme.colors.onPrimary} />
+              ) : (
+                <MaterialCommunityIcons
+                  name="file-excel-outline"
+                  size={18}
+                  color={theme.colors.onPrimary}
+                />
+              )}
+              <AppText variant="caption" color={theme.colors.onPrimary}>Export XLSX</AppText>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
               accessibilityLabel="Export PDF"
+              accessibilityState={{
+                disabled: reportExport.phase !== "idle",
+                busy: reportExport.phase !== "idle",
+              }}
               disabled={reportExport.phase !== "idle"}
-              busy={reportExport.phase !== "idle"}
               onPress={() => {
                 void reportExport.exportReport(report, "pdf");
               }}
-            />
+              style={{
+                minHeight: 44,
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: theme.spacing.sm,
+                borderRadius: theme.radius.md,
+                backgroundColor: theme.colors.primary,
+                paddingHorizontal: theme.spacing.lg,
+                opacity: reportExport.phase !== "idle" ? 0.5 : 1,
+              }}
+            >
+              {reportExport.phase !== "idle" ? (
+                <ActivityIndicator color={theme.colors.onPrimary} />
+              ) : (
+                <MaterialCommunityIcons
+                  name="file-pdf-box"
+                  size={18}
+                  color={theme.colors.onPrimary}
+                />
+              )}
+              <AppText variant="caption" color={theme.colors.onPrimary}>Export PDF</AppText>
+            </Pressable>
             {reportExport.phase !== "idle" ? (
               <Button
                 label="Cancel export"

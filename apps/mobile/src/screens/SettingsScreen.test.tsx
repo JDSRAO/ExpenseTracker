@@ -598,7 +598,7 @@ describe("Settings backup and restore", () => {
 
     const cases = [
       ["Import transactions from CSV", "GuidedCsvImport"],
-      ["About Expense Tracker", "About"],
+      ["About Finora", "About"],
     ] as const;
 
     for (const [label, route] of cases) {
@@ -628,7 +628,7 @@ describe("Settings backup and restore", () => {
       expect.any(Uint8Array),
     );
     expect(mocks.shareAsync).toHaveBeenCalledWith(
-      "file://cache/expense-tracker-backup-20261220T120000000Z.zip",
+      "file://cache/finora-backup-20261220T120000000Z.zip",
       expect.objectContaining({ mimeType: "application/zip" }),
     );
     expect(mocks.fileDelete).toHaveBeenCalledOnce();

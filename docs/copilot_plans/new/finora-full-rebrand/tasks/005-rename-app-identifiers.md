@@ -1,4 +1,4 @@
-**Status:** pending
+**Status:** blocked
 
 # 005 - Rename App Configuration and Native Identifiers
 
@@ -45,3 +45,9 @@ migration and compatibility guidance.
 - No stale public name or old Android package identifier remains in active app configuration.
 - The Android build completes with the renamed package.
 - Package migration risk is recorded in release documentation.
+
+## Blocker
+
+The implementation and source audit are complete, but `pnpm build:apk` cannot complete in the
+current environment because Docker is unavailable or its daemon is not running. This task remains
+blocked until an Android/Docker environment can execute the required APK build.

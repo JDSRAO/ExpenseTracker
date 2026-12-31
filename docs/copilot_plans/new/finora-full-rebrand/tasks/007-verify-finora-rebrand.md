@@ -1,4 +1,4 @@
-**Status:** pending
+**Status:** blocked
 
 # 007 - Verify the Complete Rebrand
 
@@ -43,3 +43,9 @@ exports, and finance invariants.
 - No AC1–AC7 acceptance criterion remains unverified.
 - Physical-device-only limitations are reported as blockers, not passes.
 - No accounting behavior or persisted data regression is introduced.
+
+## Blocker
+
+Task 005 remains blocked because `pnpm build:apk` could not run without Docker. Because task 007
+cannot pass until the renamed package build and package verification are complete, this task is
+blocked by 005.

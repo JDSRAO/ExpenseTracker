@@ -635,9 +635,9 @@ const DATE_FORMAT_OPTIONS: readonly FormatOption<DateFormat>[] = [
 ];
 
 const NUMBER_PRESET_OPTIONS: readonly FormatOption<NumberFormatPreset>[] = [
-  { value: "indian", label: "Indian" },
-  { value: "international", label: "International" },
-  { value: "european", label: "European" },
+  { value: "indian", label: "12,34,567.89" },
+  { value: "international", label: "1,234,567.89" },
+  { value: "european", label: "1.234.567,89" },
 ];
 
 const FIRST_DAY_OPTIONS: readonly FormatOption<FirstDayOfWeek>[] = [

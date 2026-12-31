@@ -14,6 +14,7 @@ export type Theme = {
     text: string;
     muted: string;
     border: string;
+    disabled: string;
     primary: string;
     onPrimary: string;
     highlight: string;
@@ -27,29 +28,30 @@ export type Theme = {
   spacing: { xs: number; sm: number; md: number; lg: number; xl: number };
   radius: { sm: number; md: number; lg: number; pill: number };
   roles: typeof visualRoles;
+  fonts: {
+    interLoaded: boolean;
+  };
 };
 export type { VisualRole, VisualRoleTokens } from "./visualRoles";
 
 const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 } as const;
 const radius = { sm: 10, md: 18, lg: 24, pill: 999 } as const;
-// Contrast floors: text 4.5:1 (WCAG AA), non-text state and border indicators 3:1.
-// Dark mode uses champagne gold as its primary; light mode keeps green. Gold never replaces success, warning, or danger.
-// Light highlight text is a deepened gold because #D6B36A fails contrast on light surfaces.
 const lightColors: Theme["colors"] = {
-  background: "#F5F7F4",
+  background: "#F7F5EF",
   surface: "#FFFFFF",
-  surfaceStrong: "#E9EEE7",
-  text: "#15231A",
-  muted: "#56665B",
-  border: "#DCE4DC",
-  primary: "#176B3A",
-  onPrimary: "#FFFFFF",
-  highlight: "#7A5A1E",
-  onHighlight: "#FFFFFF",
-  highlightSurface: "#F6EEDC",
-  success: "#237A48",
+  surfaceStrong: "#EEE9DE",
+  text: "#17130A",
+  muted: "#625F57",
+  border: "#918879",
+  disabled: "#777269",
+  primary: "#D6B36A",
+  onPrimary: "#17130A",
+  highlight: "#80601F",
+  onHighlight: "#17130A",
+  highlightSurface: "#F4EBCF",
+  success: "#2F7659",
   warning: "#A15C00",
-  danger: "#B3261E",
+  danger: "#A94438",
   onDanger: "#FFFFFF",
 };
 const darkColors: Theme["colors"] = {
@@ -58,13 +60,14 @@ const darkColors: Theme["colors"] = {
   surfaceStrong: "#1A1A1A",
   text: "#F5F1E8",
   muted: "#A7A39B",
-  border: "#2A2926",
+  border: "#777269",
+  disabled: "#777269",
   primary: "#D6B36A",
   onPrimary: "#17130A",
   highlight: "#D6B36A",
   onHighlight: "#17130A",
   highlightSurface: "#2A2415",
-  success: "#C9CCD3",
+  success: "#83C59B",
   warning: "#E6B96A",
   danger: "#E68A80",
   onDanger: "#17130A",
@@ -79,7 +82,11 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 export function ThemeProvider({
   children,
   initialMode = "system",
-}: PropsWithChildren<{ initialMode?: ThemeMode }>): React.JSX.Element {
+  interFontsLoaded = false,
+}: PropsWithChildren<{
+  initialMode?: ThemeMode;
+  interFontsLoaded?: boolean;
+}>): React.JSX.Element {
   const system = useColorScheme();
   const [mode, setMode] = useState<ThemeMode>(initialMode);
   const dark = mode === "dark" || (mode === "system" && system === "dark");
@@ -91,8 +98,9 @@ export function ThemeProvider({
       spacing,
       radius,
       roles: visualRoles,
+      fonts: { interLoaded: interFontsLoaded },
     }),
-    [dark, mode],
+    [dark, interFontsLoaded, mode],
   );
   return (
     <ThemeContext.Provider value={{ theme, setMode }}>
