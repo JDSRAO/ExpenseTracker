@@ -234,10 +234,11 @@ describe("layout and navigation invariants", () => {
     const reports = screenSource("ReportsScreen.tsx");
     expect(reports).toMatch(/\{\s*kind:\s*"CASH_FLOW"/);
     expect(reports).toMatch(/\{\s*kind:\s*"CATEGORY"/);
-    expect(reports).toMatch(/\{\s*kind:\s*"BUDGET_VS_ACTUAL"/);
+    expect(reports).toMatch(/openReportDetail\("BUDGET_VS_ACTUAL"\)/);
     expect(reports).toMatch(/previousWorkspaceId/);
     expect(reports).toMatch(/setAppliedFilters/);
-    expect(reports).toMatch(/setDraftFilters/);
+    expect(reports).toMatch(/<ReportFilterSheet/);
+    expect(reports).toMatch(/appliedFilters=\{appliedFilters\}/);
   });
 
   it("does not introduce financial calculations into Overview, Reports, or account-spending UI", () => {

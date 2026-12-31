@@ -1,5 +1,5 @@
 import { Fragment, type PropsWithChildren, type ReactNode } from "react";
-import { View } from "react-native";
+import { Pressable, View } from "react-native";
 import Svg, { Circle, Rect, Text as SvgText } from "react-native-svg";
 import { AppText } from "./components";
 import { useTheme } from "./theme";
@@ -30,6 +30,7 @@ export type ReportExactValueRow = {
   readonly exactText: string;
   readonly cue?: string;
   readonly accessibilityLabel?: string;
+  readonly onPress?: () => void;
 };
 
 export type ReportChartItem = {
@@ -101,8 +102,12 @@ export function ReportExactTable({
       style={{ gap: theme.spacing.sm }}
     >
       {rows.map((row) => (
-        <View
+        <Pressable
           key={`${row.label}-${row.exactText}-${row.cue ?? ""}`}
+          onPress={row.onPress}
+          disabled={row.onPress === undefined}
+          accessibilityRole={row.onPress ? "button" : undefined}
+          accessibilityHint={row.onPress ? "Open matching source transactions" : undefined}
           accessibilityLabel={
             row.accessibilityLabel ??
             `${row.label}: ${row.exactText}${row.cue ? `, ${row.cue}` : ""}`
@@ -121,7 +126,7 @@ export function ReportExactTable({
               {row.cue}
             </AppText>
           ) : null}
-        </View>
+        </Pressable>
       ))}
     </View>
   );

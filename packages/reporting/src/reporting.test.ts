@@ -672,6 +672,44 @@ describe("ledger-derived reporting", () => {
       expect(report.schemaVersion).toBe(1);
     }
   });
+
+  it("preserves exact category/account presentation values with active filter context", () => {
+    const filteredParameters = {
+      ...parameters,
+      kind: "CATEGORY" as const,
+      dateRange: { preset: "CUSTOM" as const, from: "2026-01-01", through: "2026-01-31" },
+      accountIds: [accounts[0]!.id],
+      categoryIds: [accounts[1]!.id],
+    };
+    const categoryReport = generateReport(filteredParameters, input);
+    const composition = buildCategoryComposition(categoryReport);
+    expect(categoryReport.filterSummary).toContain("2026-01-01");
+    expect(categoryReport.filterSummary).toContain("2026-01-31");
+    expect(composition.positiveTotal.currency).toBe("USD");
+    expect(composition.positiveTotal.amountMinor).toBe(
+      categoryReport.rows.reduce(
+        (total, row) => total + (row.amount.converted.amountMinor > 0 ? row.amount.converted.amountMinor : 0),
+        0,
+      ),
+    );
+
+    const accountReport = generateReport({
+      ...parameters,
+      kind: "ACCOUNT_BALANCE",
+      dateRange: filteredParameters.dateRange,
+      accountIds: filteredParameters.accountIds,
+      categoryIds: filteredParameters.categoryIds,
+    }, input);
+    const accountPresentation = buildAccountPresentation(accountReport, accounts);
+    expect(accountPresentation.assets).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          key: accounts[0]!.id,
+          exact: expect.objectContaining({ currency: "USD", scale: 2 }),
+        }),
+      ]),
+    );
+  });
 });
 
 describe("parent category roll-up", () => {

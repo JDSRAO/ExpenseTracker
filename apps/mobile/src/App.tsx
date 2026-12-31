@@ -26,6 +26,10 @@ import { CategoriesScreen } from "./screens/CategoriesScreen";
 import { BudgetsScreen } from "./screens/BudgetsScreen";
 import { FastEntryScreen } from "./screens/FastEntryScreen";
 import { ReportsScreen } from "./screens/ReportsScreen";
+import {
+  ReportDetailScreen,
+  reportDetailTitle,
+} from "./screens/ReportDetailScreen";
 import { AccountAnalysisScreen } from "./screens/AccountAnalysisScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { PaymentModesScreen } from "./screens/PaymentModesScreen";
@@ -374,6 +378,13 @@ export function AppNavigation(): React.JSX.Element {
           name="TransactionDetail"
           component={TransactionDetailScreen}
           options={{ title: "Transaction" }}
+        />
+        <Stack.Screen
+          name="ReportDetail"
+          component={ReportDetailScreen}
+          options={({ route }) => ({
+            title: reportDetailTitle(route.params.kind),
+          })}
         />
         <Stack.Screen
           name="Categories"

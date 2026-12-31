@@ -3732,9 +3732,21 @@ export class SqliteFinanceRepository implements FinanceRepository {
   async sourceAccountExpenses(
     workspaceId: string,
     dateRange: ReportParameters["dateRange"],
+    request?: {
+      readonly accountIds?: readonly string[];
+      readonly categoryIds?: readonly string[];
+      readonly paymentModeIds?: readonly string[];
+      readonly refundPolicy?: "ORIGINAL_DATE" | "REFUND_DATE";
+    },
   ): Promise<SourceAccountExpenseReport> {
     const { workspace, input } = await this.reportInput(workspaceId);
-    const parameters = reportParameters(workspace, "EXPENSES", dateRange);
+    const parameters = {
+      ...reportParameters(workspace, "EXPENSES", dateRange),
+      ...(request?.accountIds?.length ? { accountIds: request.accountIds } : {}),
+      ...(request?.categoryIds?.length ? { categoryIds: request.categoryIds } : {}),
+      ...(request?.paymentModeIds?.length ? { paymentModeIds: request.paymentModeIds } : {}),
+      refundPolicy: request?.refundPolicy ?? "ORIGINAL_DATE",
+    };
     const report = generateSourceAccountExpenseReport(parameters, input);
     return {
       parameters,

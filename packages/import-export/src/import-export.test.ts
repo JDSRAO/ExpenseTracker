@@ -383,6 +383,10 @@ describe("report XLSX and PDF exports", () => {
     expect(metadata[4]).toEqual(["Workspace ID", "workspace-1"]);
     expect(metadata[11]).toEqual(["Refund Policy", "ORIGINAL_DATE"]);
     expect(metadata[15]).toEqual(["Flattened Data Row Count", "3"]);
+    expect(metadata).toContainEqual(["Report Kind", "EXPENSES"]);
+    expect(metadata).toContainEqual(["Account IDs", "account-2|account-1"]);
+    expect(metadata).toContainEqual(["Category IDs", "category-1"]);
+    expect(metadata).toContainEqual(["Payment Mode IDs", "mode-1"]);
     const data = XLSX.utils.sheet_to_json(workbook.Sheets.Data!, { header: 1 }) as string[][];
     expect(data[0]).toContain("Original Amount Display");
     expect(data[1]?.slice(4, 8)).toEqual(["12345", "USD", "2", "123.45"]);

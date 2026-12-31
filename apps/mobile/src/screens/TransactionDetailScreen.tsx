@@ -492,6 +492,22 @@ export function TransactionDetailScreen({
         ) : null}
         {data ? (
           <>
+            {route.params.reportContext ? (
+              <Card accessibilityLabel="Report source context">
+                <Detail
+                  label="Report period"
+                  value={route.params.reportContext.period}
+                />
+                <Detail
+                  label="Reporting currency"
+                  value={route.params.reportContext.reportingCurrency}
+                />
+                <Detail
+                  label="Report filters"
+                  value={route.params.reportContext.filters}
+                />
+              </Card>
+            ) : null}
             <AppText variant="title" accessibilityRole="header">
               {data.merchant}
             </AppText>

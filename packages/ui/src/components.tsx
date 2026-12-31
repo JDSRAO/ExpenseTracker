@@ -95,11 +95,13 @@ export function AppText({
   color,
   accessibilityRole,
   role,
+  accessibilityLiveRegion,
 }: PropsWithChildren<{
   variant?: "title" | "heading" | "body" | "caption" | "amount";
   color?: string;
   accessibilityRole?: AccessibilityRole;
   role?: VisualRole;
+  accessibilityLiveRegion?: "none" | "polite" | "assertive";
 }>): React.JSX.Element {
   const { theme } = useTheme();
   const semanticSizes = {
@@ -119,6 +121,7 @@ export function AppText({
   return (
     <Text
       accessibilityRole={accessibilityRole}
+      accessibilityLiveRegion={accessibilityLiveRegion}
       style={{
         color: color ?? theme.colors.text,
         fontSize,

@@ -5,7 +5,7 @@ import {
   type ReportChartItem,
 } from "@expense/ui";
 import type { ExecutableReportRow } from "@expense/reporting";
-import { View } from "react-native";
+import { Pressable, View } from "react-native";
 import { formatMoney } from "../data/money";
 import type { NumberFormatPreset } from "@expense/domain";
 
@@ -58,10 +58,12 @@ export function AccountSpendingChart({
   rows,
   numberFormat,
   archivedAccountIds,
+  onItemPress,
 }: {
   readonly rows: readonly ExecutableReportRow[];
   readonly numberFormat: NumberFormatPreset;
   readonly archivedAccountIds?: ReadonlySet<string>;
+  readonly onItemPress?: (row: ExecutableReportRow) => void;
 }): React.JSX.Element {
   const { theme } = useTheme();
   const items = sourceAccountSpendingItems(
@@ -80,14 +82,23 @@ export function AccountSpendingChart({
   }
   return (
     <View style={{ gap: theme.spacing.sm }}>
+      <AppText variant="caption" accessibilityRole="header">
+        Expenses by source account
+      </AppText>
       <View
         accessibilityRole="list"
         accessibilityLabel="Expenses by source account"
       >
-        {items.map((item) => (
-          <View
+        {items.map((item) => {
+          const row = rows.find((candidate) => candidate.key === item.key);
+          return (
+          <Pressable
             key={item.key}
             accessibilityLabel={`${item.label}: ${item.exactText}`}
+            accessibilityRole={onItemPress ? "button" : undefined}
+            accessibilityHint={onItemPress ? "Open matching source transactions" : undefined}
+            disabled={onItemPress === undefined}
+            onPress={row && onItemPress ? () => onItemPress(row) : undefined}
             style={{
               flexDirection: "row",
               alignItems: "center",
@@ -126,8 +137,9 @@ export function AccountSpendingChart({
             <View style={{ minWidth: 72, alignItems: "flex-end" }}>
               <AppText variant="caption">{item.exactText}</AppText>
             </View>
-          </View>
-        ))}
+          </Pressable>
+          );
+        })}
       </View>
     </View>
   );

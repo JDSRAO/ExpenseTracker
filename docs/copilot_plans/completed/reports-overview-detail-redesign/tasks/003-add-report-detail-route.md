@@ -1,4 +1,4 @@
-**Status:** pending
+**Status:** done
 
 # 003 - Add report detail route
 

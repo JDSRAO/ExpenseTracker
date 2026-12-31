@@ -934,6 +934,12 @@ export type FinanceRepository = {
   sourceAccountExpenses(
     workspaceId: string,
     dateRange: ReportParameters["dateRange"],
+    request?: {
+      readonly accountIds?: readonly string[];
+      readonly categoryIds?: readonly string[];
+      readonly paymentModeIds?: readonly string[];
+      readonly refundPolicy?: "ORIGINAL_DATE" | "REFUND_DATE";
+    },
   ): Promise<SourceAccountExpenseReport>;
   exportTransactionsCsv(workspaceId: string): Promise<string>;
   createCsvImportProfile(profile: CsvImportProfile): Promise<CsvImportProfile>;

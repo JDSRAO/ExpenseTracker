@@ -646,21 +646,22 @@ describe("AccountsScreen spending chart", () => {
     });
     const root = renderer!;
     const texts = textsOf(root);
-    const bigLabel = `Everyday account: ${formatMoney(12_345, "INR", 2, "indian")}`;
-    const smallLabel = `Small card: ${formatMoney(2_500, "INR", 2, "indian")}`;
+    const bigAmount = formatMoney(12_345, "INR", 2, "indian");
+    const smallAmount = formatMoney(2_500, "INR", 2, "indian");
 
     expect(texts).toContain("Spending this month");
     expect(texts).toContain("Expenses by source account");
-    expect(texts).toContain(bigLabel);
-    expect(texts).toContain(smallLabel);
+    expect(texts).toContain("Everyday account");
+    expect(texts).toContain("Small card");
+    expect(texts).toContain(bigAmount);
+    expect(texts).toContain(smallAmount);
     expect(texts.join(" ")).not.toContain("Refund card");
     expect(texts.join(" ")).not.toContain("Idle account");
     expect(texts).not.toContain("No expenses in this period");
 
-    const chartLabels = texts.filter((text) => text.includes(": "));
-    expect(chartLabels.indexOf(bigLabel)).toBeLessThan(chartLabels.indexOf(smallLabel));
+    expect(texts.indexOf("Everyday account")).toBeLessThan(texts.indexOf("Small card"));
     expect(
-      root.root.findAll((node) => node.props.accessibilityLabel === "Expense legend"),
+      root.root.findAll((node) => node.props.accessibilityLabel === "Expenses by source account"),
     ).toHaveLength(1);
   });
 

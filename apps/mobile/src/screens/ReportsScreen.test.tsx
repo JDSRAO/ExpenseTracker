@@ -2,7 +2,14 @@ import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
 import { Platform } from "react-native";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ReportsScreen } from "./ReportsScreen";
+import {
+  PRIMARY_REPORT_KINDS,
+  ADVANCED_REPORT_KINDS,
+  buildReportDetailParams,
+  ReportsScreen,
+} from "./ReportsScreen";
+import type { ReportFilterState } from "../navigation/types";
+import { sourceAccountSpendingItems } from "../components/AccountSpendingChart";
 
 vi.hoisted(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __DEV__: false });
@@ -13,12 +20,20 @@ const mocks = vi.hoisted(() => ({
   sourceAccountExpenses: vi.fn(),
   entryOptions: vi.fn(),
   paymentModes: vi.fn(),
+  categories: vi.fn(),
+  transactions: vi.fn(),
+  accountActivity: vi.fn(),
   exportReportEnvelope: vi.fn(),
   shareAsync: vi.fn(),
   fileCreate: vi.fn(),
   fileWrite: vi.fn(),
   readFontBase64: vi.fn(),
   navigate: vi.fn(),
+  setParams: vi.fn(),
+  routeParams: undefined as undefined | {
+    kind: "CASH_FLOW";
+    filters: ReportFilterState;
+  },
   financeState: {
     workspaceId: "workspace-1",
     refreshToken: 1,
@@ -41,11 +56,23 @@ vi.mock("react-native-safe-area-context", () => ({
 }));
 
 vi.mock("@react-navigation/native", () => ({
-  useNavigation: () => ({ navigate: mocks.navigate }),
+  useNavigation: () => ({
+    navigate: mocks.navigate,
+    setParams: mocks.setParams,
+  }),
+  useRoute: () => ({
+    key: "report-detail",
+    name: "ReportDetail",
+    params: mocks.routeParams,
+  }),
 }));
 
 vi.mock("@react-navigation/bottom-tabs", () => ({
   useBottomTabBarHeight: () => 64,
+}));
+
+vi.mock("@expo/vector-icons", () => ({
+  MaterialCommunityIcons: () => null,
 }));
 
 vi.mock("expo", () => ({
@@ -128,17 +155,28 @@ vi.mock("@expense/ui", async () => {
       label,
       onPress,
       disabled,
+      busy,
+      accessibilityLabel,
+      accessibilityState,
     }: {
       label: string;
       onPress: () => void;
       disabled?: boolean;
+      busy?: boolean;
+      accessibilityLabel?: string;
+      accessibilityState?: { selected?: boolean; disabled?: boolean; busy?: boolean };
     }) =>
       ReactModule.createElement(
         Native.Pressable,
         {
-          accessibilityLabel: label,
+          accessibilityLabel: accessibilityLabel ?? label,
           accessibilityRole: "button",
-          disabled,
+          accessibilityState: {
+            ...accessibilityState,
+            disabled: disabled || busy,
+            busy,
+          },
+          disabled: disabled || busy,
           onPress,
         },
         ReactModule.createElement(Native.Text, null, label),
@@ -476,6 +514,9 @@ vi.mock("../state/FinanceProvider", () => ({
       sourceAccountExpenses: mocks.sourceAccountExpenses,
       entryOptions: mocks.entryOptions,
       paymentModes: mocks.paymentModes,
+      categories: mocks.categories,
+      transactions: mocks.transactions,
+      accountActivity: mocks.accountActivity,
     };
     return () => ({
       repository,
@@ -507,6 +548,16 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.financeState.workspaceId = "workspace-1";
   mocks.financeState.refreshToken = 1;
+  mocks.routeParams = {
+    kind: "CASH_FLOW",
+    filters: {
+      date: { preset: "CURRENT_MONTH" },
+      accountIds: [],
+      categoryIds: [],
+      paymentModeIds: [],
+      refundPolicy: "ORIGINAL_DATE",
+    },
+  };
   Object.assign(Platform, { OS: "android" });
   mocks.readFontBase64.mockResolvedValue("");
   mocks.shareAsync.mockResolvedValue(undefined);
@@ -525,6 +576,9 @@ beforeEach(() => {
     paymentModes: [{ id: "bank", name: "Bank transfer" }],
   });
   mocks.paymentModes.mockResolvedValue([{ id: "bank", name: "Bank transfer" }]);
+  mocks.categories.mockResolvedValue([]);
+  mocks.transactions.mockResolvedValue([]);
+  mocks.accountActivity.mockResolvedValue([]);
   mocks.sourceAccountExpenses.mockResolvedValue({
     parameters: {},
     generatedAt: "2026-12-23T10:00:00.000Z",
@@ -605,6 +659,291 @@ describe("ReportsScreen floating action button", () => {
 });
 
 describe("ReportsScreen", () => {
+  it("renders the monthly snapshot and primary report cards without overview export controls", async () => {
+    mocks.reports.mockResolvedValue([
+      {
+        id: "cash-flow",
+        kind: "CASH_FLOW",
+        name: "Cash flow",
+        description: "Ledger-derived income, expenses, and net cash flow.",
+        status: "available",
+        highlights: [],
+        parameters: {
+          workspaceId: "workspace-1",
+          kind: "CASH_FLOW",
+          dateRange: { preset: "CURRENT_MONTH" },
+          reportingCurrency: "USD",
+          refundPolicy: "ORIGINAL_DATE",
+        },
+        generatedAt: "2026-12-23T10:00:00.000Z",
+        filterSummary: "December 2026 · USD",
+        summary: {
+          income: { amountMinor: 65280, currency: "USD", scale: 2 },
+          expenses: { amountMinor: 46860, currency: "USD", scale: 2 },
+          netCashFlow: { amountMinor: 18420, currency: "USD", scale: 2 },
+        },
+        rows: [],
+        empty: false,
+        schemaVersion: 1,
+      },
+      {
+        id: "category",
+        kind: "CATEGORY",
+        name: "Categories",
+        description: "Ledger-derived category spending.",
+        status: "available",
+        highlights: [],
+        parameters: {
+          workspaceId: "workspace-1",
+          kind: "CATEGORY",
+          dateRange: { preset: "CURRENT_MONTH" },
+          reportingCurrency: "USD",
+          refundPolicy: "ORIGINAL_DATE",
+        },
+        generatedAt: "2026-12-23T10:00:00.000Z",
+        filterSummary: "December 2026 · USD",
+        summary: {},
+        rows: [],
+        categoryComposition: {
+          context: { reportingCurrency: "USD", mixed: false, originalCurrencies: ["USD"] },
+          rows: [
+            {
+              key: "food",
+              label: "Food",
+              amount: {
+                originals: [],
+                converted: { amountMinor: 46860, currency: "USD", scale: 2 },
+              },
+              sourceEntryIds: [],
+              chartRatioBasisPoints: 10000,
+            },
+          ],
+          positiveRowCount: 1,
+          positiveTotal: { amountMinor: 46860, currency: "USD", scale: 2 },
+        },
+        empty: false,
+        schemaVersion: 1,
+      },
+    ]);
+    mocks.sourceAccountExpenses.mockResolvedValue({
+      parameters: {},
+      generatedAt: "2026-12-23T10:00:00.000Z",
+      empty: false,
+      rows: [
+        {
+          key: "bank",
+          label: "Bank",
+          amount: {
+            originals: [],
+            converted: { amountMinor: 46860, currency: "USD", scale: 2 },
+          },
+          sourceEntryIds: ["entry-1"],
+        },
+      ],
+    });
+
+    await act(async () => {
+      renderer = TestRenderer.create(<ReportsScreen />);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const text = renderedText(renderer as TestRenderer.ReactTestRenderer);
+    expect(text).toContain("Net cash flow");
+    expect(text).toContain("MONTHLY SNAPSHOT");
+    expect(text).toContain("$184.20");
+    expect(text).toContain("Income");
+    expect(text).toContain("$652.80");
+    expect(text).toContain("Spending");
+    expect(text).toContain("$468.60");
+    expect(text).toContain("Cash flow");
+    expect(text).toContain("Categories");
+    expect(text).toContain("Accounts");
+    expect(text).toContain("Food is the highest spending category");
+    expect(text).toContain("View all");
+    expect(text).not.toContain("Export XLSX");
+    expect(text).not.toContain("Export PDF");
+  });
+
+  it("navigates each primary report card with the matching detail kind", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<ReportsScreen />);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    for (const [label, kind] of [
+      ["Open cash flow", "CASH_FLOW"],
+      ["Open categories", "CATEGORY"],
+      ["Open accounts", "ACCOUNT_BALANCE"],
+    ] as const) {
+      const control = (renderer as TestRenderer.ReactTestRenderer).root
+        .findAll((item) => item.props.accessibilityLabel === label)
+        .find((item) => String(item.type) === "Pressable");
+      await act(async () => {
+        control?.props.onPress();
+      });
+      expect(mocks.navigate).toHaveBeenLastCalledWith(
+        "ReportDetail",
+        expect.objectContaining({ kind }),
+      );
+    }
+  });
+
+  it("preserves applied period and filters when navigating to report detail", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<ReportsScreen />);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const filters = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Filters")
+      .find((item) => String(item.type) === "Pressable");
+    await act(async () => {
+      filters?.props.onPress();
+    });
+    await act(async () => {
+      (renderer as TestRenderer.ReactTestRenderer).root
+        .findAll((item) => item.props.accessibilityLabel === "All time")
+        .find((item) => String(item.type) === "Pressable")
+        ?.props.onPress();
+      (renderer as TestRenderer.ReactTestRenderer).root
+        .findAll((item) => item.props.accessibilityLabel === "Bank")
+        .find((item) => String(item.type) === "Pressable")
+        ?.props.onPress();
+      (renderer as TestRenderer.ReactTestRenderer).root
+        .findAll((item) => item.props.accessibilityLabel === "Food")
+        .find((item) => String(item.type) === "Pressable")
+        ?.props.onPress();
+    });
+    const apply = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Apply filters")
+      .find((item) => String(item.type) === "Pressable");
+    await act(async () => {
+      apply?.props.onPress();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    mocks.navigate.mockClear();
+    const category = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Open categories")
+      .find((item) => String(item.type) === "Pressable");
+    await act(async () => {
+      category?.props.onPress();
+    });
+    expect(mocks.navigate).toHaveBeenCalledWith(
+      "ReportDetail",
+      expect.objectContaining({
+        kind: "CATEGORY",
+        filters: {
+          date: { preset: "ALL_TIME" },
+          accountIds: ["account-1"],
+          categoryIds: ["expense-1"],
+          paymentModeIds: [],
+          refundPolicy: "ORIGINAL_DATE",
+        },
+      }),
+    );
+  });
+
+  it("renders accessible primary report actions with 44pt-or-larger targets", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<ReportsScreen />);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    for (const label of ["Open cash flow", "Open categories", "Open accounts"]) {
+      const control = (renderer as TestRenderer.ReactTestRenderer).root
+        .findAll((item) => item.props.accessibilityLabel === label)
+        .find((item) => String(item.type) === "Pressable");
+      expect(control).toBeDefined();
+      expect(control!.props.accessibilityRole).toBe("button");
+      expect(control!.props.style.minHeight).toBeGreaterThanOrEqual(44);
+    }
+  });
+
+  it("defines complete report sets and preserves applied filters for detail navigation", () => {
+    expect(PRIMARY_REPORT_KINDS).toEqual([
+      "CASH_FLOW",
+      "CATEGORY",
+      "ACCOUNT_BALANCE",
+    ]);
+    const allKinds = [...PRIMARY_REPORT_KINDS, ...ADVANCED_REPORT_KINDS];
+    expect(new Set(allKinds).size).toBe(allKinds.length);
+    expect(allKinds).toEqual(
+      expect.arrayContaining([
+        "INCOME",
+        "EXPENSES",
+        "CASH_FLOW",
+        "ACCOUNT_BALANCE",
+        "ACCOUNT_ACTIVITY",
+        "CATEGORY",
+        "PAYMENT_MODE",
+        "BUDGET_VS_ACTUAL",
+        "CREDIT_CARD_OUTSTANDING",
+        "NET_WORTH",
+        "CURRENCY_EXPOSURE",
+        "MONTHLY_COMPARISON",
+        "YEARLY_COMPARISON",
+      ]),
+    );
+
+    const filters: ReportFilterState = {
+      date: { preset: "CUSTOM", from: "2026-01-01", through: "2026-01-31" },
+      accountIds: ["account-1"],
+      categoryIds: ["expense-1"],
+      paymentModeIds: ["bank"],
+      refundPolicy: "REFUND_DATE",
+    };
+    expect(
+      buildReportDetailParams("CATEGORY", filters, {
+        kind: "category",
+        categoryId: "expense-1",
+      }),
+    ).toEqual({
+      kind: "CATEGORY",
+      filters,
+      drillDown: { kind: "category", categoryId: "expense-1" },
+    });
+    expect(
+      buildReportDetailParams("ACCOUNT_BALANCE", filters, {
+        kind: "account",
+        accountId: "account-1",
+      }),
+    ).toEqual({
+      kind: "ACCOUNT_BALANCE",
+      filters,
+      drillDown: { kind: "account", accountId: "account-1" },
+    });
+    expect(
+      sourceAccountSpendingItems(
+        [
+          {
+            key: "bank",
+            label: "Bank",
+            amount: {
+              originals: [],
+              converted: { amountMinor: 46860, currency: "USD", scale: 2 },
+            },
+            sourceEntryIds: ["entry-1"],
+            chartRatioBasisPoints: 10000,
+          },
+          {
+            key: "card",
+            label: "Card",
+            amount: {
+              originals: [],
+              converted: { amountMinor: -100, currency: "USD", scale: 2 },
+            },
+            sourceEntryIds: ["entry-2"],
+            chartRatioBasisPoints: 0,
+          },
+        ],
+        "international",
+        new Set(["archived-account"]),
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        key: "bank",
+        exactText: "$468.60",
+        cue: "Expense amount",
+      }),
+    ]);
+  });
+
   it("shows an explicit loading state while report data is pending", async () => {
     mocks.reports.mockImplementationOnce(() => new Promise(() => undefined));
     await act(async () => {
@@ -618,161 +957,53 @@ describe("ReportsScreen", () => {
     ).toHaveLength(1);
   });
 
-  it("labels archived accounts and categories in report choices and historical rows", async () => {
-    mocks.entryOptions.mockResolvedValue({
-      accounts: [{ id: "archived-account", name: "Old bank", active: false }],
-      incomeCategories: [
-        { id: "archived-category", name: "Old salary", active: false },
-      ],
-      expenseCategories: [],
-      paymentModes: [],
-    });
+  it("names no-posted-data recovery without offering false success", async () => {
     mocks.reports.mockResolvedValue([
       {
-        id: "accounts",
-        kind: "ACCOUNT_BALANCE",
-        name: "Account balances",
+        id: "cash-flow",
+        kind: "CASH_FLOW",
+        name: "Cash flow",
+        description: "Ledger-derived cash flow.",
         status: "available",
-        empty: false,
-        rows: [],
-        accountPresentation: {
-          context: { reportingCurrency: "USD", mixed: false },
-          assets: [
-            {
-              key: "archived-account",
-              label: "Old bank",
-              exact: { amountMinor: 1000, currency: "USD", scale: 2 },
-              outstandingMinor: 1000,
-              classification: "ASSET",
-              chartRatioBasisPoints: 10000,
-              sourceEntryIds: [],
-            },
-          ],
-          liabilities: [],
-        },
+        highlights: [],
         parameters: {
           workspaceId: "workspace-1",
-          kind: "ACCOUNT_BALANCE",
-          dateRange: { preset: "ALL_TIME" },
+          kind: "CASH_FLOW",
+          dateRange: { preset: "CURRENT_MONTH" },
           reportingCurrency: "USD",
           refundPolicy: "ORIGINAL_DATE",
         },
         generatedAt: "2026-12-23T10:00:00.000Z",
-        filterSummary: "all dates · USD",
+        filterSummary: "December 2026 · USD",
         summary: {},
-        schemaVersion: 1,
+        rows: [],
+        empty: true,
       },
     ]);
     await act(async () => {
       renderer = TestRenderer.create(<ReportsScreen />);
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
-    const accountBalance = (renderer as TestRenderer.ReactTestRenderer).root
-      .findAll((item) => item.props.accessibilityLabel === "Account balances")
-      .find((item) => String(item.type) === "Pressable");
-    await act(async () => {
-      accountBalance?.props.onPress();
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-    expect(renderedText(renderer as TestRenderer.ReactTestRenderer)).toContain(
-      "Old bank (Archived)",
-    );
-  });
-
-  it("renders the Category and Account charts as stacked report sections", async () => {
-    await act(async () => {
-      renderer = TestRenderer.create(<ReportsScreen />);
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    });
     const text = renderedText(renderer as TestRenderer.ReactTestRenderer);
-    expect(text).toContain("Active period");
-    expect(text).toContain("Spending by category");
-    expect(text).toContain("Accounts");
-    expect(text).toContain("Spending ·");
-  });
-
-  it("provides direct management actions from the Account and Category sections", async () => {
-    await act(async () => {
-      renderer = TestRenderer.create(<ReportsScreen />);
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    });
-
-    const manageAccounts = (
-      renderer as TestRenderer.ReactTestRenderer
-    ).root.findAll(
-      (item) => item.props.accessibilityLabel === "Manage accounts",
-    );
-    const manageCategories = (
-      renderer as TestRenderer.ReactTestRenderer
-    ).root.findAll(
-      (item) => item.props.accessibilityLabel === "Manage categories",
-    );
-
-    expect(manageAccounts.length).toBeGreaterThanOrEqual(1);
-    expect(manageCategories.length).toBeGreaterThanOrEqual(1);
-    await act(async () => {
-      manageAccounts[0]?.props.onPress();
-    });
-    expect(mocks.navigate).toHaveBeenLastCalledWith("Accounts");
-    await act(async () => {
-      manageCategories[0]?.props.onPress();
-    });
-    expect(mocks.navigate).toHaveBeenLastCalledWith("Categories");
-  });
-
-  it("selects the existing CATEGORY report from detailed reports", async () => {
-    await act(async () => {
-      renderer = TestRenderer.create(<ReportsScreen />);
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    });
-    const categoryReport = (renderer as TestRenderer.ReactTestRenderer).root
-      .findAll((item) => item.props.accessibilityLabel === "Category spending")
-      .find((item) => String(item.type) === "Pressable");
-    await act(async () => {
-      categoryReport?.props.onPress();
-    });
+    expect(text).toContain("No posted data");
+    expect(text).toContain("There are no posted transactions for reports yet.");
     expect(
-      mocks.reports.mock.calls.some((call) => {
-        const parameters = call[1] as { kind?: string } | undefined;
-        return parameters?.kind === "CATEGORY";
-      }),
-    ).toBe(true);
+      (renderer as TestRenderer.ReactTestRenderer).root
+        .findAll((item) => item.props.accessibilityLabel === "Add transaction")
+        .filter((item) =>
+          String(item.type) === "Pressable" &&
+          item.props.testID !== "floating-action-button",
+        ),
+    ).toHaveLength(1);
   });
 
-  it("leads with one selected report title and its primary summary", async () => {
-    await act(async () => {
-      renderer = TestRenderer.create(<ReportsScreen />);
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    });
-    const text = renderedText(renderer as TestRenderer.ReactTestRenderer);
-    expect(text).toContain("Cash flow");
-    expect(text).toContain("income: $50.00");
-  });
-
-  it("shows exact currency and signed fallback values when local summary is opened", async () => {
-    await act(async () => {
-      renderer = TestRenderer.create(<ReportsScreen />);
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    });
-    const view = (renderer as TestRenderer.ReactTestRenderer).root
-      .findAll((item) => item.props.accessibilityLabel === "View local summary")
-      .find((item) => String(item.type) === "Pressable");
-    await act(async () => {
-      view?.props.onPress();
-    });
-    const text = renderedText(renderer as TestRenderer.ReactTestRenderer);
-    expect(text).toContain("Currency: USD");
-    expect(text).toContain("Income: $50.00");
-    expect(text).toContain("Positive signed value");
-  });
-
-  it("hides export controls when the selected report has no data", async () => {
-    mocks.reports.mockResolvedValueOnce([
+  it("offers clear filters for an empty filtered report", async () => {
+    mocks.reports.mockResolvedValue([
       {
         id: "cash-flow",
         kind: "CASH_FLOW",
         name: "Cash flow",
-        description: "Ledger-derived income, expenses, and net cash flow.",
+        description: "Ledger-derived cash flow.",
         status: "available",
         highlights: [],
         parameters: {
@@ -785,59 +1016,79 @@ describe("ReportsScreen", () => {
         generatedAt: "2026-12-23T10:00:00.000Z",
         filterSummary: "all dates · USD",
         summary: {},
-        rows: [
-          {
-            key: "food",
-            label: "Food",
-            amount: {
-              originals: [],
-              converted: { amountMinor: 1250, currency: "USD", scale: 2 },
-            },
-            sourceEntryIds: ["entry-1"],
-            chartRatioBasisPoints: 6250,
-          },
-          {
-            key: "travel",
-            label: "Travel",
-            amount: {
-              originals: [],
-              converted: { amountMinor: 750, currency: "USD", scale: 2 },
-            },
-            sourceEntryIds: ["entry-2"],
-            chartRatioBasisPoints: 3750,
-          },
-        ],
+        rows: [],
         empty: true,
-        schemaVersion: 1,
       },
     ]);
     await act(async () => {
       renderer = TestRenderer.create(<ReportsScreen />);
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
-    const text = renderedText(renderer as TestRenderer.ReactTestRenderer);
-    expect(text).toContain("No posted data matches these report filters.");
-    expect(text).toContain(
-      "Export is unavailable because this report has no data to export.",
+    const filters = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Filters")
+      .find((item) => String(item.type) === "Pressable");
+    await act(async () => {
+      filters?.props.onPress();
+    });
+    await act(async () => {
+      (renderer as TestRenderer.ReactTestRenderer).root
+        .findAll((item) => item.props.accessibilityLabel === "All time")
+        .find((item) => String(item.type) === "Pressable")
+        ?.props.onPress();
+      (renderer as TestRenderer.ReactTestRenderer).root
+        .findAll((item) => item.props.accessibilityLabel === "Bank")
+        .find((item) => String(item.type) === "Pressable")
+        ?.props.onPress();
+    });
+    const apply = (renderer as TestRenderer.ReactTestRenderer).root
+      .findAll((item) => item.props.accessibilityLabel === "Apply filters")
+      .find((item) => String(item.type) === "Pressable");
+    await act(async () => {
+      apply?.props.onPress();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(renderedText(renderer as TestRenderer.ReactTestRenderer)).toContain(
+      "No report matches",
     );
     expect(
-      (renderer as TestRenderer.ReactTestRenderer).root.findAll(
-        (item) => item.props.accessibilityLabel === "Export XLSX",
-      ),
-    ).toHaveLength(0);
+      (renderer as TestRenderer.ReactTestRenderer).root
+        .findAll((item) => item.props.accessibilityLabel === "Clear report filters")
+        .filter((item) => String(item.type) === "Pressable"),
+    ).toHaveLength(1);
   });
 
-  it("renders four quick reports and keeps advanced reports disclosed", async () => {
+  it("labels archived source accounts in the overview insight", async () => {
+    mocks.entryOptions.mockResolvedValue({
+      accounts: [{ id: "archived-account", name: "Old bank", active: false }],
+      incomeCategories: [
+        { id: "archived-category", name: "Old salary", active: false },
+      ],
+      expenseCategories: [],
+      paymentModes: [],
+    });
+    mocks.sourceAccountExpenses.mockResolvedValue({
+      parameters: {},
+      generatedAt: "2026-12-23T10:00:00.000Z",
+      empty: false,
+      rows: [
+        {
+          key: "archived-account",
+          label: "Old bank",
+          amount: {
+            originals: [],
+            converted: { amountMinor: 1000, currency: "USD", scale: 2 },
+          },
+          sourceEntryIds: ["entry-1"],
+        },
+      ],
+    });
     await act(async () => {
       renderer = TestRenderer.create(<ReportsScreen />);
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await new Promise((resolve) => setTimeout(resolve, 20));
     });
-    const text = renderedText(renderer as TestRenderer.ReactTestRenderer);
-    expect(text).toContain("Cash flow");
-    expect(text).toContain("Account balances");
-    expect(text).toContain("Card outstanding");
-    expect(text).toContain("More reports");
-    expect(text).not.toContain("Yearly comparison");
+    expect(renderedText(renderer as TestRenderer.ReactTestRenderer)).toContain(
+      "Old bank (Archived)",
+    );
   });
 
   it("discloses advanced reports while keeping them selectable", async () => {
@@ -860,63 +1111,6 @@ describe("ReportsScreen", () => {
     expect(text).toContain("Yearly comparison");
     expect(text).toContain("Net worth");
     expect(text).toContain("Currency exposure");
-  });
-
-  it("renders ledger report rows with filter context", async () => {
-    await act(async () => {
-      renderer = TestRenderer.create(<ReportsScreen />);
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    });
-    const [workspaceId, parameters] = mocks.reports.mock.calls.find((call) => {
-      const reportParameters = call[1] as { kind?: string } | undefined;
-      return reportParameters?.kind === "CASH_FLOW";
-    }) as [
-      string,
-      {
-        kind: string;
-        dateRange: { preset: string; from?: string; through?: string };
-        refundPolicy: string;
-      },
-    ];
-    expect(workspaceId).toBe("workspace-1");
-    expect(Object.keys(parameters).sort()).toEqual([
-      "dateRange",
-      "kind",
-      "refundPolicy",
-    ]);
-    expect(parameters.kind).toBe("CASH_FLOW");
-    expect(parameters.dateRange.preset).toBe("CUSTOM");
-    expect(parameters.dateRange.from).toMatch(/^\d{4}-\d{2}-01$/);
-    expect(parameters.dateRange.through).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    expect(parameters.refundPolicy).toBe("ORIGINAL_DATE");
-    const view = (renderer as TestRenderer.ReactTestRenderer).root
-      .findAll((item) => item.props.accessibilityLabel === "View local summary")
-      .find((item) => String(item.type) === "Pressable");
-    await act(async () => {
-      view?.props.onPress();
-    });
-    const text = renderedText(renderer as TestRenderer.ReactTestRenderer);
-    expect(text).toContain("Cash flow");
-    expect(text).toContain("all dates");
-  });
-
-  it("passes a selected report kind to the repository", async () => {
-    await act(async () => {
-      renderer = TestRenderer.create(<ReportsScreen />);
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    });
-    const control = (renderer as TestRenderer.ReactTestRenderer).root
-      .findAll((item) => item.props.accessibilityLabel === "Cash flow")
-      .find((item) => String(item.type) === "Pressable");
-    expect(control).toBeDefined();
-    await act(async () => {
-      control?.props.onPress();
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    });
-    expect(mocks.reports).toHaveBeenCalledWith(
-      "workspace-1",
-      expect.objectContaining({ kind: "CASH_FLOW" }),
-    );
   });
 
   it("stages filters and cancels draft changes", async () => {
@@ -1008,487 +1202,6 @@ describe("ReportsScreen", () => {
     expect(apply?.props.disabled).toBe(true);
   });
 
-  it("creates and shares an XLSX export from the report DTO", async () => {
-    await act(async () => {
-      renderer = TestRenderer.create(<ReportsScreen />);
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    });
-    const control = (renderer as TestRenderer.ReactTestRenderer).root
-      .findAll((item) => item.props.accessibilityLabel === "Export XLSX")
-      .find((item) => String(item.type) === "Pressable");
-    expect(control).toBeDefined();
-    await act(async () => {
-      control?.props.onPress();
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-    expect(mocks.exportReportEnvelope).toHaveBeenCalledWith(
-      expect.objectContaining({
-        format: "xlsx",
-        envelope: expect.objectContaining({
-          parameters: expect.objectContaining({ kind: "CASH_FLOW" }),
-        }),
-      }),
-    );
-    expect(mocks.fileWrite).toHaveBeenCalledWith(expect.any(Uint8Array));
-    expect(mocks.shareAsync).toHaveBeenCalledWith(
-      "file://cache/Expenses-ALL_TIME.xlsx",
-      expect.objectContaining({
-        mimeType:
-          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      }),
-    );
-  });
-
-  it("selects a quick report and sends its kind to the repository", async () => {
-    mocks.reports.mockResolvedValue([
-      {
-        id: "category",
-        kind: "CATEGORY",
-        name: "Category spending",
-        description: "Ledger-derived category spending.",
-        status: "available",
-        highlights: ["Food: $12.50"],
-        parameters: {
-          workspaceId: "workspace-1",
-          kind: "CATEGORY",
-          dateRange: { preset: "ALL_TIME" },
-          reportingCurrency: "USD",
-          refundPolicy: "ORIGINAL_DATE",
-        },
-        generatedAt: "2026-12-23T10:00:00.000Z",
-        filterSummary: "all dates · USD",
-        summary: {},
-        rows: [
-          {
-            key: "food",
-            label: "Food",
-            amount: {
-              originals: [],
-              converted: { amountMinor: 1250, currency: "USD", scale: 2 },
-            },
-            sourceEntryIds: ["entry-1"],
-            chartRatioBasisPoints: 6250,
-          },
-          {
-            key: "travel",
-            label: "Travel",
-            amount: {
-              originals: [],
-              converted: { amountMinor: 750, currency: "USD", scale: 2 },
-            },
-            sourceEntryIds: ["entry-2"],
-            chartRatioBasisPoints: 3750,
-          },
-        ],
-        empty: false,
-        schemaVersion: 1,
-      },
-    ]);
-    await act(async () => {
-      renderer = TestRenderer.create(<ReportsScreen />);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-    mocks.reports.mockClear();
-    const control = (renderer as TestRenderer.ReactTestRenderer).root
-      .findAll((item) => item.props.accessibilityLabel === "Budget vs actual")
-      .find((item) => String(item.type) === "Pressable");
-    await act(async () => {
-      control?.props.onPress();
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-    expect(mocks.reports).toHaveBeenCalledWith(
-      "workspace-1",
-      expect.objectContaining({ kind: "BUDGET_VS_ACTUAL" }),
-    );
-    expect(renderedText(renderer as TestRenderer.ReactTestRenderer)).toContain(
-      "Food",
-    );
-  });
-
-  it("renders category and budget chart fallbacks from reporting rows", async () => {
-    mocks.reports.mockResolvedValue([
-      {
-        id: "category",
-        kind: "CATEGORY",
-        name: "Category spending",
-        description: "Ledger-derived category spending.",
-        status: "available",
-        highlights: ["Food: $12.50"],
-        parameters: {
-          workspaceId: "workspace-1",
-          kind: "CATEGORY",
-          dateRange: { preset: "ALL_TIME" },
-          reportingCurrency: "USD",
-          refundPolicy: "ORIGINAL_DATE",
-        },
-        generatedAt: "2026-12-23T10:00:00.000Z",
-        filterSummary: "all dates · USD",
-        summary: {},
-        rows: [
-          {
-            key: "food",
-            label: "Food",
-            amount: {
-              originals: [{ amountMinor: 1250, currency: "USD", scale: 2 }],
-              converted: { amountMinor: 1250, currency: "USD", scale: 2 },
-            },
-            sourceEntryIds: ["entry-1"],
-            chartRatioBasisPoints: 10000,
-          },
-        ],
-        empty: false,
-        schemaVersion: 1,
-      },
-    ]);
-    await act(async () => {
-      renderer = TestRenderer.create(<ReportsScreen />);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-    const text = renderedText(renderer as TestRenderer.ReactTestRenderer);
-    expect(text).toContain("Food");
-    expect(text).toContain("$12.50");
-    expect(text).toContain("Positive signed value");
-  });
-
-  it("renders reporting-owned category composition with an exact legend", async () => {
-    mocks.reports.mockResolvedValue([
-      {
-        id: "category",
-        kind: "CATEGORY",
-        name: "Category spending",
-        description: "Ledger-derived category spending.",
-        status: "available",
-        highlights: ["Food: $12.50"],
-        parameters: {
-          workspaceId: "workspace-1",
-          kind: "CATEGORY",
-          dateRange: { preset: "ALL_TIME" },
-          reportingCurrency: "USD",
-          refundPolicy: "ORIGINAL_DATE",
-        },
-        generatedAt: "2026-12-23T10:00:00.000Z",
-        filterSummary: "all dates · USD",
-        summary: {},
-        rows: [
-          {
-            key: "food",
-            label: "Food",
-            amount: {
-              originals: [],
-              converted: { amountMinor: 1250, currency: "USD", scale: 2 },
-            },
-            sourceEntryIds: ["entry-1"],
-            chartRatioBasisPoints: 6250,
-          },
-          {
-            key: "travel",
-            label: "Travel",
-            amount: {
-              originals: [],
-              converted: { amountMinor: 750, currency: "USD", scale: 2 },
-            },
-            sourceEntryIds: ["entry-2"],
-            chartRatioBasisPoints: 3750,
-          },
-        ],
-        empty: false,
-        schemaVersion: 1,
-        categoryComposition: {
-          context: {
-            reportingCurrency: "USD",
-            mixed: true,
-            originalCurrencies: ["EUR"],
-          },
-          rows: [
-            {
-              key: "food",
-              label: "Food",
-              amount: {
-                originals: [],
-                converted: { amountMinor: 1250, currency: "USD", scale: 2 },
-              },
-              sourceEntryIds: ["entry-1"],
-              chartRatioBasisPoints: 6250,
-            },
-            {
-              key: "travel",
-              label: "Travel",
-              amount: {
-                originals: [],
-                converted: { amountMinor: 750, currency: "USD", scale: 2 },
-              },
-              sourceEntryIds: ["entry-2"],
-              chartRatioBasisPoints: 3750,
-            },
-          ],
-          positiveRowCount: 2,
-          positiveTotal: { amountMinor: 2000, currency: "USD", scale: 2 },
-        },
-      },
-    ]);
-    await act(async () => {
-      renderer = TestRenderer.create(<ReportsScreen />);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-    const control = (renderer as TestRenderer.ReactTestRenderer).root
-      .findAll((item) => item.props.accessibilityLabel === "Category spending")
-      .find((item) => String(item.type) === "Pressable");
-    await act(async () => {
-      control?.props.onPress();
-    });
-    const text = renderedText(renderer as TestRenderer.ReactTestRenderer);
-    expect(text).toContain("Food: $12.50");
-    expect(text).toContain("Travel: $7.50");
-    expect(text).toContain("Mixed original currencies");
-    expect(text).toContain("Food: $12.50, 62.5%");
-    expect(text).toContain("Travel: $7.50, 37.5%");
-    expect(
-      (renderer as TestRenderer.ReactTestRenderer).root.findAll(
-        (item) => item.props.accessibilityLabel === "Category spending donut",
-      ),
-    ).toHaveLength(1);
-  });
-
-  it("shows the category donut once and hides it for an empty category report", async () => {
-    mocks.reports.mockResolvedValue([
-      {
-        id: "category",
-        kind: "CATEGORY",
-        name: "Category spending",
-        description: "Ledger-derived category spending.",
-        status: "available",
-        highlights: [],
-        parameters: {
-          workspaceId: "workspace-1",
-          kind: "CATEGORY",
-          dateRange: { preset: "ALL_TIME" },
-          reportingCurrency: "USD",
-          refundPolicy: "ORIGINAL_DATE",
-        },
-        generatedAt: "2026-12-23T10:00:00.000Z",
-        filterSummary: "all dates · USD",
-        summary: {},
-        rows: [],
-        empty: true,
-        schemaVersion: 1,
-      },
-    ]);
-    await act(async () => {
-      renderer = TestRenderer.create(<ReportsScreen />);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-    const text = renderedText(renderer as TestRenderer.ReactTestRenderer);
-    expect(text).toContain("No category chart data matches these filters.");
-    const manageCategories = (
-      renderer as TestRenderer.ReactTestRenderer
-    ).root.findAll(
-      (item) => item.props.accessibilityLabel === "Manage categories",
-    );
-    expect(manageCategories.length).toBeGreaterThanOrEqual(1);
-    await act(async () => {
-      manageCategories[0]?.props.onPress();
-    });
-    expect(mocks.navigate).toHaveBeenLastCalledWith("Categories");
-    expect(
-      (renderer as TestRenderer.ReactTestRenderer).root.findAll(
-        (item) => item.props.accessibilityLabel === "Category spending donut",
-      ),
-    ).toHaveLength(0);
-  });
-
-  it("renders reporting-owned budget progress and exact status values", async () => {
-    mocks.reports.mockResolvedValue([
-      {
-        id: "budget",
-        kind: "BUDGET_VS_ACTUAL",
-        name: "Budget vs actual",
-        description: "Ledger-derived budget progress.",
-        status: "available",
-        highlights: ["Groceries: Exceeded"],
-        parameters: {
-          workspaceId: "workspace-1",
-          kind: "BUDGET_VS_ACTUAL",
-          dateRange: { preset: "ALL_TIME" },
-          reportingCurrency: "USD",
-          refundPolicy: "ORIGINAL_DATE",
-        },
-        generatedAt: "2026-12-23T10:00:00.000Z",
-        filterSummary: "all dates · USD",
-        summary: {},
-        rows: [
-          {
-            key: "groceries",
-            label: "Groceries",
-            amount: {
-              originals: [],
-              converted: { amountMinor: 6000, currency: "USD", scale: 2 },
-            },
-            sourceEntryIds: [],
-          },
-        ],
-        empty: false,
-        schemaVersion: 1,
-        budgetPresentation: {
-          context: {
-            reportingCurrency: "USD",
-            mixed: false,
-            originalCurrencies: [],
-          },
-          bars: [
-            {
-              key: "groceries",
-              label: "Groceries",
-              actual: { amountMinor: 6000, currency: "USD", scale: 2 },
-              allocated: { amountMinor: 5000, currency: "USD", scale: 2 },
-              remaining: { amountMinor: -1000, currency: "USD", scale: 2 },
-              exactRemainingMinor: -1000,
-              visualRatioBasisPoints: 10000,
-              exceeded: true,
-              status: "EXCEEDED",
-              context: {
-                reportingCurrency: "USD",
-                mixed: false,
-                originalCurrencies: [],
-              },
-            },
-          ],
-        },
-      },
-    ]);
-    await act(async () => {
-      renderer = TestRenderer.create(<ReportsScreen />);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-    const control = (renderer as TestRenderer.ReactTestRenderer).root
-      .findAll((item) => item.props.accessibilityLabel === "Budget vs actual")
-      .find((item) => String(item.type) === "Pressable");
-    await act(async () => {
-      control?.props.onPress();
-    });
-    const text = renderedText(renderer as TestRenderer.ReactTestRenderer);
-    expect(text).toContain("Groceries:");
-    expect(text).toContain("Actual $60.00");
-    expect(text).toContain("Allocated $50.00");
-    expect(text).toContain("Remaining");
-    expect(text).toContain("Exceeded");
-  });
-
-  it("renders separate asset and liability account bars", async () => {
-    mocks.reports.mockResolvedValue([
-      {
-        id: "accounts",
-        kind: "ACCOUNT_BALANCE",
-        name: "Account balances",
-        description: "Ledger-derived account balances.",
-        status: "available",
-        highlights: [],
-        parameters: {
-          workspaceId: "workspace-1",
-          kind: "ACCOUNT_BALANCE",
-          dateRange: { preset: "ALL_TIME" },
-          reportingCurrency: "USD",
-          refundPolicy: "ORIGINAL_DATE",
-        },
-        generatedAt: "2026-12-23T10:00:00.000Z",
-        filterSummary: "all dates · USD",
-        summary: {},
-        rows: [
-          {
-            key: "bank",
-            label: "Bank",
-            amount: {
-              originals: [],
-              converted: { amountMinor: 9000, currency: "USD", scale: 2 },
-            },
-            sourceEntryIds: ["entry-1"],
-            classification: "ASSET",
-          },
-          {
-            key: "card",
-            label: "Card",
-            amount: {
-              originals: [],
-              converted: { amountMinor: -3000, currency: "USD", scale: 2 },
-            },
-            sourceEntryIds: ["entry-2"],
-            classification: "LIABILITY",
-          },
-        ],
-        empty: false,
-        schemaVersion: 1,
-        accountPresentation: {
-          context: {
-            reportingCurrency: "USD",
-            mixed: false,
-            originalCurrencies: [],
-          },
-          assets: [
-            {
-              key: "bank",
-              label: "Bank",
-              exact: { amountMinor: 9000, currency: "USD", scale: 2 },
-              outstandingMinor: 9000,
-              classification: "ASSET",
-              chartRatioBasisPoints: 10000,
-              sourceEntryIds: ["entry-1"],
-            },
-          ],
-          liabilities: [
-            {
-              key: "card",
-              label: "Card",
-              exact: { amountMinor: -3000, currency: "USD", scale: 2 },
-              outstandingMinor: 3000,
-              classification: "LIABILITY",
-              chartRatioBasisPoints: 3333,
-              sourceEntryIds: ["entry-2"],
-            },
-          ],
-        },
-      },
-    ]);
-    await act(async () => {
-      renderer = TestRenderer.create(<ReportsScreen />);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-    const control = (renderer as TestRenderer.ReactTestRenderer).root
-      .findAll((item) => item.props.accessibilityLabel === "Account balances")
-      .find((item) => String(item.type) === "Pressable");
-    await act(async () => {
-      control?.props.onPress();
-    });
-    const text = renderedText(renderer as TestRenderer.ReactTestRenderer);
-    expect(text).toContain("Asset Bank: $90.00");
-    expect(text).toContain("Liability Card: $30.00");
-  });
-
-  it("selects an advanced report from the disclosed More path", async () => {
-    await act(async () => {
-      renderer = TestRenderer.create(<ReportsScreen />);
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    });
-    const more = (renderer as TestRenderer.ReactTestRenderer).root
-      .findAll(
-        (item) => item.props.accessibilityLabel === "Show advanced reports",
-      )
-      .find((item) => String(item.type) === "Pressable");
-    await act(async () => {
-      more?.props.onPress();
-    });
-    mocks.reports.mockClear();
-    const netWorth = (renderer as TestRenderer.ReactTestRenderer).root
-      .findAll((item) => item.props.accessibilityLabel === "Net worth")
-      .find((item) => String(item.type) === "Pressable");
-    await act(async () => {
-      netWorth?.props.onPress();
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-    expect(mocks.reports).toHaveBeenCalledWith(
-      "workspace-1",
-      expect.objectContaining({ kind: "NET_WORTH" }),
-    );
-  });
-
   it("applies draft filters and shows the active count and period summary", async () => {
     await act(async () => {
       renderer = TestRenderer.create(<ReportsScreen />);
@@ -1561,161 +1274,6 @@ describe("ReportsScreen", () => {
     expect(text).not.toContain("Could not read report data");
     expect(text).not.toContain("SELECT");
     expect(text).not.toContain("FROM ");
-  });
-
-  it("shows the requires-data state for linked report availability", async () => {
-    mocks.reports.mockResolvedValue([
-      {
-        id: "cash-flow",
-        kind: "CASH_FLOW",
-        name: "Cash flow",
-        description: "Ledger-derived income, expenses, and net cash flow.",
-        status: "requires-data",
-        highlights: [],
-        parameters: {
-          workspaceId: "workspace-1",
-          kind: "CASH_FLOW",
-          dateRange: { preset: "ALL_TIME" },
-          reportingCurrency: "USD",
-          refundPolicy: "ORIGINAL_DATE",
-        },
-        generatedAt: "2026-12-23T10:00:00.000Z",
-        filterSummary: "all dates · USD",
-        summary: {},
-        rows: [],
-        empty: false,
-        schemaVersion: 1,
-      },
-    ]);
-    await act(async () => {
-      renderer = TestRenderer.create(<ReportsScreen />);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-    const text = renderedText(renderer as TestRenderer.ReactTestRenderer);
-    expect(text).toContain(
-      "No posted data is available for this report in the selected workspace.",
-    );
-    expect(text).toContain(
-      "Export is unavailable until the report has linked data.",
-    );
-  });
-
-  it("shows export progress and allows cancellation", async () => {
-    let resolveExport!: (value: unknown) => void;
-    mocks.exportReportEnvelope.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          resolveExport = resolve;
-        }),
-    );
-    await act(async () => {
-      renderer = TestRenderer.create(<ReportsScreen />);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-    const control = (renderer as TestRenderer.ReactTestRenderer).root
-      .findAll((item) => item.props.accessibilityLabel === "Export XLSX")
-      .find((item) => String(item.type) === "Pressable");
-    await act(async () => {
-      control?.props.onPress();
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    });
-    expect(renderedText(renderer as TestRenderer.ReactTestRenderer)).toContain(
-      "Generating export…",
-    );
-    const cancel = (renderer as TestRenderer.ReactTestRenderer).root
-      .findAll((item) => item.props.accessibilityLabel === "Cancel export")
-      .find((item) => String(item.type) === "Pressable");
-    await act(async () => {
-      cancel?.props.onPress();
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    });
-    expect(renderedText(renderer as TestRenderer.ReactTestRenderer)).toContain(
-      "Export cancelled.",
-    );
-    await act(async () => {
-      resolveExport({
-        bytes: new Uint8Array([1]),
-        fileName: "report.xlsx",
-        mimeType:
-          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        uti: "com.microsoft.Excel.xlsx",
-        formatVersion: 1,
-      });
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    });
-    expect(mocks.shareAsync).not.toHaveBeenCalled();
-  });
-
-  it("shows a visible share-cancellation result", async () => {
-    mocks.shareAsync.mockRejectedValue(new Error("Share sheet cancelled"));
-    await act(async () => {
-      renderer = TestRenderer.create(<ReportsScreen />);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-    const control = (renderer as TestRenderer.ReactTestRenderer).root
-      .findAll((item) => item.props.accessibilityLabel === "Export XLSX")
-      .find((item) => String(item.type) === "Pressable");
-    await act(async () => {
-      control?.props.onPress();
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-    expect(renderedText(renderer as TestRenderer.ReactTestRenderer)).toContain(
-      "Sharing cancelled. The temporary export remains in app cache.",
-    );
-  });
-
-  it("shows the web export constraint and hides export actions", async () => {
-    Object.assign(Platform, { OS: "web" });
-    await act(async () => {
-      renderer = TestRenderer.create(<ReportsScreen />);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-    const text = renderedText(renderer as TestRenderer.ReactTestRenderer);
-    expect(text).toContain(
-      "XLSX and PDF exports are unavailable on web. Use Android or iOS.",
-    );
-    expect(
-      (renderer as TestRenderer.ReactTestRenderer).root.findAll(
-        (item) => item.props.accessibilityLabel === "Export XLSX",
-      ),
-    ).toHaveLength(0);
-  });
-
-  it("shows an export failure and retries safely", async () => {
-    mocks.exportReportEnvelope
-      .mockRejectedValueOnce(new Error("Could not create export"))
-      .mockResolvedValueOnce({
-        bytes: new Uint8Array([0x50, 0x4b]),
-        fileName: "Expenses-ALL_TIME.xlsx",
-        mimeType:
-          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        uti: "com.microsoft.Excel.xlsx",
-        formatVersion: 1,
-      });
-    await act(async () => {
-      renderer = TestRenderer.create(<ReportsScreen />);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-    const exportButton = (renderer as TestRenderer.ReactTestRenderer).root
-      .findAll((item) => item.props.accessibilityLabel === "Export XLSX")
-      .find((item) => String(item.type) === "Pressable");
-    await act(async () => {
-      exportButton?.props.onPress();
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-    expect(renderedText(renderer as TestRenderer.ReactTestRenderer)).toContain(
-      "Export failed",
-    );
-    expect(mocks.shareAsync).not.toHaveBeenCalled();
-    const retry = (renderer as TestRenderer.ReactTestRenderer).root
-      .findAll((item) => item.props.accessibilityLabel === "Retry export")
-      .find((item) => String(item.type) === "Pressable");
-    await act(async () => {
-      retry?.props.onPress();
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-    expect(mocks.exportReportEnvelope).toHaveBeenCalledTimes(2);
-    expect(mocks.shareAsync).toHaveBeenCalledOnce();
   });
 
   it("resets stale report and filter state when the workspace switches", async () => {

@@ -1,4 +1,4 @@
-**Status:** pending
+**Status:** done
 
 # 001 - Define report navigation and detail contract
 

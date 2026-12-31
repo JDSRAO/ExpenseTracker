@@ -293,6 +293,14 @@ vi.mock("./screens/CategoriesScreen", mockScreenModule("CategoriesScreen"));
 vi.mock("./screens/BudgetsScreen", mockScreenModule("BudgetsScreen"));
 vi.mock("./screens/FastEntryScreen", mockScreenModule("FastEntryScreen"));
 vi.mock("./screens/ReportsScreen", mockScreenModule("ReportsScreen"));
+vi.mock("./screens/ReportDetailScreen", async () => {
+  const ReactModule = await import("react");
+  return {
+    reportDetailTitle: (kind: string) => kind,
+    ReportDetailScreen: () =>
+      ReactModule.createElement("Text", null, "ReportDetail screen"),
+  };
+});
 vi.mock("./screens/SettingsScreen", mockScreenModule("SettingsScreen"));
 vi.mock("./screens/PaymentModesScreen", mockScreenModule("PaymentModesScreen"));
 vi.mock("./screens/TransactionDetailScreen", mockScreenModule("TransactionDetailScreen"));
@@ -546,6 +554,32 @@ describe("bottom navigation behavior", () => {
         .length,
     ).toBeGreaterThan(0);
 
+    await act(async () => {
+      renderer!.root
+        .findAll((item) => item.props.accessibilityLabel === "Back")[0]
+        ?.props.onPress();
+    });
+    expect(
+      renderer!.root.findAll((item) =>
+        item.props.accessibilityLabel === "Open Tabs",
+      ),
+    ).not.toHaveLength(0);
+  });
+
+  it("opens ReportDetail in the native stack and Back returns to the Reports overview", async () => {
+    await act(async () => {
+      renderer = TestRenderer.create(<AppNavigation />);
+    });
+    await act(async () => {
+      renderer!.root
+        .findAll((item) => item.props.accessibilityLabel === "Open ReportDetail")[0]
+        ?.props.onPress();
+    });
+    expect(
+      renderer!.root.findAll(
+        (node) => node.props.children === "ReportDetail screen",
+      ).length,
+    ).toBeGreaterThan(0);
     await act(async () => {
       renderer!.root
         .findAll((item) => item.props.accessibilityLabel === "Back")[0]

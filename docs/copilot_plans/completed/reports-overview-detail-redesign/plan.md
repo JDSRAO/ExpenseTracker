@@ -1,4 +1,4 @@
-**Status:** planned
+**Status:** completed
 
 # Reports overview and detail redesign
 
