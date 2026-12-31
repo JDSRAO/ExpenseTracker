@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Modal, ScrollView, View } from "react-native";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText, Button, Field, Row, useTheme } from "@expense/ui";
 import type { EntryOptions } from "../data/types";
@@ -168,14 +169,35 @@ function archivedEntryLabel(label: string, active?: boolean): string {
 
 function FilterChoices({ label, choices }: { label: string; choices: readonly { label: string; selected: boolean; onPress: () => void }[] }): React.JSX.Element {
   const { theme } = useTheme();
+  const icon = filterSectionIcon(label);
   return (
     <View style={{ marginTop: theme.spacing.sm, gap: 8 }}>
-      <AppText variant="caption">{label}</AppText>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: theme.spacing.sm }}>
+        {icon ? (
+          <MaterialCommunityIcons
+            name={icon}
+            size={18}
+            color={theme.colors.primary}
+          />
+        ) : null}
+        <AppText variant="caption">{label}</AppText>
+      </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         {choices.map((choice) => <Choice key={choice.label} {...choice} />)}
       </View>
     </View>
   );
+}
+
+type FilterIconName = React.ComponentProps<typeof MaterialCommunityIcons>["name"];
+
+function filterSectionIcon(label: string): FilterIconName | null {
+  if (label === "Date") return "calendar-range";
+  if (label === "Accounts") return "bank-outline";
+  if (label === "Categories" || label === "Income categories" || label === "Expense categories") return "shape-outline";
+  if (label === "Payment modes") return "credit-card-outline";
+  if (label === "Refund reporting") return "cash-refund";
+  return null;
 }
 
 function Choice({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }): React.JSX.Element {

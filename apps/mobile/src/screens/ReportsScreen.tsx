@@ -512,7 +512,7 @@ export function ReportsScreen(): React.JSX.Element {
           </View>
         </Pressable>
 
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.sm }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.md }}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Open categories"
@@ -603,7 +603,7 @@ export function ReportsScreen(): React.JSX.Element {
 
         <View style={{ gap: theme.spacing.sm }}>
           <AppText variant="heading" accessibilityRole="header">More reports</AppText>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.sm }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.md }}>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="View budgets"
@@ -676,7 +676,7 @@ export function ReportsScreen(): React.JSX.Element {
             </Pressable>
           </View>
           {advancedOpen ? (
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.sm }}>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.md }}>
               {MORE_REPORT_OPTIONS.map((option) => (
                 <View key={option.kind} style={{ flexBasis: "48%", flexGrow: 1 }}>
                   <Choice
