@@ -1,6 +1,6 @@
 # P0-008: Reports screen copy
 
-**Status:** pending
+**Status:** done
 
 **Plan:** [Full plain-language pass](../plan.md)
 

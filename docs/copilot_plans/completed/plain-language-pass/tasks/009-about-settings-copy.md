@@ -1,6 +1,6 @@
 # P0-009: About and settings screen copy
 
-**Status:** pending
+**Status:** done
 
 **Plan:** [Full plain-language pass](../plan.md)
 

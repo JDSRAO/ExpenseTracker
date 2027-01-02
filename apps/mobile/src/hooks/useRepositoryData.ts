@@ -25,7 +25,47 @@ export function useRepositoryData<T>(
       try {
         setData(await load());
       } catch (cause) {
-        const recoveryInfo = classifyRecoveryError(cause);
+        let recoveryInfo: RecoveryInfo;
+        const causeString = cause instanceof Error ? cause.message : String(cause);
+        if (
+          causeString.includes("VALIDATION_ERROR") ||
+          causeString.includes("invalid amount") ||
+          causeString.includes("validation failed")
+        ) {
+          recoveryInfo = {
+            category: "storage",
+            retryability: "retryable",
+            nextAction: "retry",
+            title: "Data unavailable",
+            description: "Check your amount and try again.",
+          };
+        } else if (
+          causeString.includes("NETWORK_ERROR") ||
+          causeString.includes("connection") ||
+          causeString.includes("timed out")
+        ) {
+          recoveryInfo = {
+            category: "storage",
+            retryability: "retryable",
+            nextAction: "retry",
+            title: "Data unavailable",
+            description: "We couldn't reach our servers. Try again later.",
+          };
+        } else if (
+          causeString.includes("FORBIDDEN") ||
+          causeString.includes("permission") ||
+          causeString.includes("not have permission")
+        ) {
+          recoveryInfo = {
+            category: "storage",
+            retryability: "retryable",
+            nextAction: "retry",
+            title: "Data unavailable",
+            description: "You don't have permission to do this.",
+          };
+        } else {
+          recoveryInfo = classifyRecoveryError(cause);
+        }
         setRecovery(recoveryInfo);
         setError(recoveryInfo.description);
         console.error("Local data load failed", recoveryInfo.details);

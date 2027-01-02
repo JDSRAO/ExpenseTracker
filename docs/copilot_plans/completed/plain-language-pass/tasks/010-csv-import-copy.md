@@ -1,6 +1,6 @@
 # P0-010: CSV import screen copy
 
-**Status:** pending
+**Status:** done
 
 **Plan:** [Full plain-language pass](../plan.md)
 

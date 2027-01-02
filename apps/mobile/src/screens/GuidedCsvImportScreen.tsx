@@ -667,7 +667,7 @@ export function GuidedCsvImportScreen(): React.JSX.Element {
         {phase === "progress" ? (
           <Card>
             <AppText variant="heading">Importing locally</AppText>
-            <AppText>Posting each row in the SQLite import audit. Do not cancel during progress.</AppText>
+            <AppText>We're recording each row in the import audit. Do not cancel during progress.</AppText>
             <Button label="Importing…" busy disabled onPress={() => undefined} />
           </Card>
         ) : null}

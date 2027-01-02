@@ -493,7 +493,7 @@ export function BudgetEditorScreen({
             label="Rollover"
             options={[
               { id: "false", name: "Off" },
-              { id: "true", name: "Carry unused amount" },
+              { id: "true", name: "Carry over unused" },
             ]}
             selectedId={draft.rollover ? "true" : "false"}
             onSelect={(value) =>

@@ -1,0 +1,1715 @@
+﻿
+> @expense/mobile@0.0.0 test C:\KJDS\Pet Projects\Personal Expense and Budget Tracker\Code\ExpenseTracker\apps\mobile
+> vitest run
+
+
+[1m[46m RUN [49m[22m [36mv3.2.7 [39m[90mC:/KJDS/Pet Projects/Personal Expense and Budget Tracker/Code/ExpenseTracker/apps/mobile[39m
+
+node.exe : [90mstderr[2m | src/screens/SettingsScreen.test.tsx[2m > [22m[2mSettings header[2m > [22m[2mrenders 
+no in-body title; the native header is the only title
+At C:\Users\SrinivasRao\AppData\Roaming\npm\pnpm.ps1:24 char:5
++     & "node$exe"  "$basedir/node_modules/pnpm/bin/pnpm.mjs" $args
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ([90mstderr[2m... the only title:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/SettingsScreen.test.tsx[2m > [22m[2mSettings daily expense reminder[2m > 
+[22m[2mdefaults to off with an 8:30 PM suggestion
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/SettingsScreen.test.tsx[2m > [22m[2mSettings daily expense reminder[2m > 
+[22m[2menables only after the scheduling service succeeds
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/SettingsScreen.test.tsx[2m > [22m[2mSettings daily expense reminder[2m > 
+[22m[2mshows denied permission recovery and opens system settings
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/SettingsScreen.test.tsx[2m > [22m[2mSettings daily expense reminder[2m > 
+[22m[2mshows scheduling failure with a retry action
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CategoriesScreen.test.tsx[2m > [22m[2mCategoriesScreen layout and states[2m > 
+[22m[2mpins the workspace header and search field above the scrolling FlatList
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceHeader.test.tsx[2m > [22m[2mWorkspaceHeader create form[2m > 
+[22m[2mdefaults the new workspace currency to INR
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/SettingsScreen.test.tsx[2m > [22m[2mSettings daily expense reminder[2m > 
+[22m[2mchanges and persists the selected wall-clock time
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AccountEditorScreen.test.tsx[2m > [22m[2mAccountEditorScreen leaving the screen[2m > 
+[22m[2mkeeps the native back control visible
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/SettingsScreen.test.tsx[2m > [22m[2mSettings daily expense reminder[2m > 
+[22m[2mdisables an enabled reminder
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceHeader.test.tsx[2m > [22m[2mWorkspaceHeader create form[2m > 
+[22m[2msubmits the name with the selected currency
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceHeader.test.tsx[2m > [22m[2mWorkspaceHeader create journey[2m > 
+[22m[2mshows a Cancel button in the create form
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AccountEditorScreen.test.tsx[2m > [22m[2mAccountEditorScreen leaving the screen[2m > 
+[22m[2masks before discarding when native back is used with unsaved changes
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/SettingsScreen.test.tsx[2m > [22m[2mSettings daily expense reminder[2m > 
+[22m[2mkeeps reminder controls recoverable when disabling fails
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CategoriesScreen.test.tsx[2m > [22m[2mCategoriesScreen layout and states[2m > 
+[22m[2mrenders the search field with the expected label, placeholder, search key, and filter icon
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceHeader.test.tsx[2m > [22m[2mWorkspaceHeader create journey[2m > 
+[22m[2masks before discarding a dirty draft, and Discard closes the form and clears the draft
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AccountEditorScreen.test.tsx[2m > [22m[2mAccountEditorScreen leaving the screen[2m > 
+[22m[2mdoes not guard native back when the draft is clean
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceHeader.test.tsx[2m > [22m[2mWorkspaceHeader create journey[2m > 
+[22m[2mreopening after a discard shows a blank name and INR
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CategoriesScreen.test.tsx[2m > [22m[2mCategoriesScreen layout and states[2m > 
+[22m[2mshows loading with a spinner, hides search/filter, and keeps Add category available
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/SettingsScreen.test.tsx[2m > [22m[2mSettings daily expense reminder[2m > 
+[22m[2momits reminder controls on web and explains unsupported native builds
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AccountEditorScreen.test.tsx[2m > [22m[2mAccountEditorScreen leaving the screen[2m > 
+[22m[2mCancel exits immediately when the draft is clean
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceHeader.test.tsx[2m > [22m[2mWorkspaceHeader create journey[2m > 
+[22m[2mreopening after a successful save shows a blank form
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CategoriesScreen.test.tsx[2m > [22m[2mCategoriesScreen layout and states[2m > 
+[22m[2mshows the load error recovery with retry, hides search/filter, and keeps Add category available
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AccountEditorScreen.test.tsx[2m > [22m[2mAccountEditorScreen leaving the screen[2m > 
+[22m[2mexits without the discard prompt after a successful save
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/SettingsScreen.test.tsx[2m > [22m[2mSettings daily expense reminder[2m > 
+[22m[2momits reminder controls on web and explains unsupported native builds
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CategoriesScreen.test.tsx[2m > [22m[2mCategoriesScreen layout and states[2m > 
+[22m[2mshows No categories without search or filter and keeps Add category available
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AccountEditorScreen.test.tsx[2m > [22m[2mAccountEditorScreen opening balance[2m > 
+[22m[2mdisables posting and explains when there is no single opening-equity account
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceSwitcherSheet.test.tsx[2m > [22m[2mWorkspaceSwitcherSheet create form[2m 
+> [22m[2mshows Cancel, the shared currency picker, and the Reporting currency label
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/SettingsScreen.test.tsx[2m > [22m[2mSettings hierarchy[2m > [22m[2muses a wide 
+tablet layout and collapses it for large text
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceHeader.test.tsx[2m > [22m[2mWorkspaceHeader create journey[2m > 
+[22m[2mshows a failed create error inline and keeps the typed name
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CategoriesScreen.test.tsx[2m > [22m[2mCategoriesScreen search and hierarchy[2m > 
+[22m[2mrenders compact hierarchical rows with indentation, live counts, type, and state
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/SettingsScreen.test.tsx[2m > [22m[2mSettings hierarchy[2m > [22m[2muses a wide 
+tablet layout and collapses it for large text
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AccountEditorScreen.test.tsx[2m > [22m[2mAccountEditorScreen opening balance[2m > 
+[22m[2mdisables posting and asks for a non-zero amount when the amount is zero
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceHeader.test.tsx[2m > [22m[2mWorkspaceHeader create journey[2m > 
+[22m[2mignores Android back while saving
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CategoriesScreen.test.tsx[2m > [22m[2mCategoriesScreen search and hierarchy[2m > 
+[22m[2msearches by name, parent name, and full path, matching trimmed case-insensitive multi-term queries
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/SettingsScreen.test.tsx[2m > [22m[2mSettings hierarchy[2m > [22m[2mexposes 
+selected appearance and plain offline data states
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AccountEditorScreen.test.tsx[2m > [22m[2mAccountEditorScreen opening balance[2m > 
+[22m[2mdisables posting until the account draft is saved or discarded
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceHeader.test.tsx[2m > [22m[2mWorkspaceHeader create journey[2m > 
+[22m[2mdismissal via 'the Cancel button'[2m > [22m[2mshows the discard alert for a dirty draft and keeps the form 
+open
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/SettingsScreen.test.tsx[2m > [22m[2mSettings backup and restore[2m > [22m[2mkeeps 
+app-only routes reachable from Settings
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AccountEditorScreen.test.tsx[2m > [22m[2mAccountEditorScreen opening balance[2m > 
+[22m[2mposts the opening balance with exact minor units after confirmation
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceHeader.test.tsx[2m > [22m[2mWorkspaceHeader create journey[2m > 
+[22m[2mdismissal via 'the Cancel button'[2m > [22m[2mcloses immediately for a clean draft
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceSwitcherSheet.test.tsx[2m > [22m[2mWorkspaceSwitcherSheet create form[2m 
+> [22m[2mpasses the chosen currency to createWorkspace, defaulting to INR
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CategoriesScreen.test.tsx[2m > [22m[2mCategoriesScreen search and hierarchy[2m > 
+[22m[2mshows Clear search on no matches and restores hierarchy with focus
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceHeader.test.tsx[2m > [22m[2mWorkspaceHeader create journey[2m > 
+[22m[2mdismissal via 'the Close control'[2m > [22m[2mshows the discard alert for a dirty draft and keeps the form 
+open
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/SettingsScreen.test.tsx[2m > [22m[2mSettings backup and restore[2m > 
+[22m[2mcreates an explicitly unencrypted JSON backup and opens the share sheet
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceHeader.test.tsx[2m > [22m[2mWorkspaceHeader create journey[2m > 
+[22m[2mdismissal via 'the Close control'[2m > [22m[2mcloses immediately for a clean draft
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceSwitcherSheet.test.tsx[2m > [22m[2mWorkspaceSwitcherSheet create form[2m 
+> [22m[2mreturns focus to the Create workspace tile after a clean Cancel
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceHeader.test.tsx[2m > [22m[2mWorkspaceHeader create journey[2m > 
+[22m[2mdismissal via 'Android back'[2m > [22m[2mshows the discard alert for a dirty draft and keeps the form open
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AccountEditorScreen.test.tsx[2m > [22m[2mAccountEditorScreen opening balance[2m > 
+[22m[2mshows repository failures inline and keeps the entered amount
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceSwitcherSheet.test.tsx[2m > [22m[2mWorkspaceSwitcherSheet create form[2m 
+> [22m[2mreturns focus to the Create workspace tile after a clean Cancel
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/SettingsScreen.test.tsx[2m > [22m[2mSettings backup and restore[2m > 
+[22m[2mpreviews validated backup compatibility and requires confirmation before replacement
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceHeader.test.tsx[2m > [22m[2mWorkspaceHeader create journey[2m > 
+[22m[2mdismissal via 'Android back'[2m > [22m[2mcloses immediately for a clean draft
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CategoriesScreen.test.tsx[2m > [22m[2mCategoriesScreen filter sheet[2m > 
+[22m[2mopens the filter sheet, announces the current selection, and applies a selection immediately
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AccountEditorScreen.test.tsx[2m > [22m[2mAccountEditorScreen archive[2m > 
+[22m[2mdisables archive while the draft is dirty and says why
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceHeader.test.tsx[2m > [22m[2mWorkspaceHeader create journey[2m > 
+[22m[2mshows the Reporting currency label above the shared currency picker
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceSwitcherSheet.test.tsx[2m > [22m[2mWorkspaceSwitcherSheet create form[2m 
+> [22m[2mreturns focus to the Create workspace tile after Discard
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AccountEditorScreen.test.tsx[2m > [22m[2mAccountEditorScreen archive[2m > 
+[22m[2mshows the archive confirmation with the disclosure and a destructive confirm
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceHeader.test.tsx[2m > [22m[2mWorkspaceHeader pending navigation guard[2m 
+> [22m[2mguards the Workspace settings link with a dirty draft until Discard
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceSwitcherSheet.test.tsx[2m > [22m[2mWorkspaceSwitcherSheet create form[2m 
+> [22m[2mshows a failed create error inline, keeps the draft open, and clears the error on retry
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceHeader.test.tsx[2m > [22m[2mWorkspaceHeader pending navigation guard[2m 
+> [22m[2mdoes not navigate from the settings link when Keep editing is chosen
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CategoriesScreen.test.tsx[2m > [22m[2mCategoriesScreen filter sheet[2m > 
+[22m[2mcloses without changing the filter on backdrop, back, and Close
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AccountEditorScreen.test.tsx[2m > [22m[2mAccountEditorScreen archive[2m > 
+[22m[2marchives the account after confirmation and refreshes
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/SettingsScreen.test.tsx[2m > [22m[2mSettings backup and restore[2m > 
+[22m[2mrestores only after destructive confirmation and reloads the workspace context
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceSwitcherSheet.test.tsx[2m > [22m[2mWorkspaceSwitcherSheet create form[2m 
+> [22m[2mcloses after a successful create and clears the draft
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceHeader.test.tsx[2m > [22m[2mWorkspaceHeader pending navigation guard[2m 
+> [22m[2mdoes not navigate later when a Keep editing choice is followed by Cancel and Discard
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AccountEditorScreen.test.tsx[2m > [22m[2mAccountEditorScreen archive[2m > 
+[22m[2mdoes nothing when the archive confirmation is cancelled
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceSwitcherSheet.test.tsx[2m > [22m[2mWorkspaceSwitcherSheet create form[2m 
+> [22m[2mignores Cancel while a save is in progress
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceHeader.test.tsx[2m > [22m[2mWorkspaceHeader pending navigation guard[2m 
+> [22m[2mnavigates from the settings link immediately for a clean draft
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AccountEditorScreen.test.tsx[2m > [22m[2mAccountEditorScreen[2m > [22m[2mcreates 
+an account with existing repository validation and calls
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceHeader.test.tsx[2m > [22m[2mWorkspaceHeader pending navigation guard[2m 
+> [22m[2mguards the App settings gear with a dirty draft until Discard
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceSwitcherSheet.test.tsx[2m > [22m[2mWorkspaceSwitcherSheet dismissal 
+paths[2m > [22m[2muses instant modal entrance in reduced-motion mode
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AccountEditorScreen.test.tsx[2m > [22m[2mAccountEditorScreen[2m > [22m[2mshows no 
+currency picker when creating an account
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CategoriesScreen.test.tsx[2m > [22m[2mCategoriesScreen filter sheet[2m > 
+[22m[2mcombines search and filter and offers Show all categories without clearing search
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceHeader.test.tsx[2m > [22m[2mWorkspaceHeader pending navigation guard[2m 
+> [22m[2mguards selecting a workspace with a dirty draft until Discard
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceSwitcherSheet.test.tsx[2m > [22m[2mWorkspaceSwitcherSheet dismissal 
+paths[2m > [22m[2mdismissal via 'the Cancel button'[2m > [22m[2mshows the discard alert for a dirty draft and 
+does not close
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AccountEditorScreen.test.tsx[2m > [22m[2mAccountEditorScreen[2m > [22m[2mshows the 
+workspace currency as read-only text when creating an account
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceHeader.test.tsx[2m > [22m[2mWorkspaceHeader pending navigation guard[2m 
+> [22m[2mdoes not navigate when a settings tap made during a save is followed by a successful save
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceSwitcherSheet.test.tsx[2m > [22m[2mWorkspaceSwitcherSheet dismissal 
+paths[2m > [22m[2mdismissal via 'the Cancel button'[2m > [22m[2mcloses immediately for a clean draft
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AccountEditorScreen.test.tsx[2m > [22m[2mAccountEditorScreen[2m > [22m[2mcreates a 
+new account in the workspace currency
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CategoriesScreen.test.tsx[2m > [22m[2mCategoriesScreen filter sheet[2m > 
+[22m[2mshows only Show all categories when the type filter has no results
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/SettingsScreen.test.tsx[2m > [22m[2mSettings backup and restore[2m > [22m[2mkeeps 
+the active data and offers recovery when validation or restore fails
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceHeader.test.tsx[2m > [22m[2mWorkspaceHeader pending navigation guard[2m 
+> [22m[2mdoes not run a settings tap made during a save when the save fails and the user later discards
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceSwitcherSheet.test.tsx[2m > [22m[2mWorkspaceSwitcherSheet dismissal 
+paths[2m > [22m[2mdismissal via 'the Close control'[2m > [22m[2mshows the discard alert for a dirty draft and 
+does not close
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AccountEditorScreen.test.tsx[2m > [22m[2mAccountEditorScreen[2m > [22m[2mkeeps the 
+stored currency of an existing account when the workspace currency differs
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CategoriesScreen.test.tsx[2m > [22m[2mCategoriesScreen rows and navigation[2m > 
+[22m[2mrenders compact rows without color dots, icon text, or inline action buttons
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceSwitcherSheet.test.tsx[2m > [22m[2mWorkspaceSwitcherSheet dismissal 
+paths[2m > [22m[2mdismissal via 'the Close control'[2m > [22m[2mcloses immediately for a clean draft
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceHeader.test.tsx[2m > [22m[2mWorkspaceHeader Settings entry[2m > 
+[22m[2mexposes separate workspace and app settings entries
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AccountEditorScreen.test.tsx[2m > [22m[2mAccountEditorScreen[2m > [22m[2mpre-fills 
+existing values and keeps currency fixed
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceSwitcherSheet.test.tsx[2m > [22m[2mWorkspaceSwitcherSheet dismissal 
+paths[2m > [22m[2mdismissal via 'the backdrop'[2m > [22m[2mshows the discard alert for a dirty draft and does 
+not close
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceHeader.test.tsx[2m > [22m[2mWorkspaceHeader Settings entry[2m > 
+[22m[2mopens the workspace menu and exposes an accessible App settings gear
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CategoriesScreen.test.tsx[2m > [22m[2mCategoriesScreen rows and navigation[2m > 
+[22m[2mnavigates active and inactive rows to the editor with the category id
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AccountEditorScreen.test.tsx[2m > [22m[2mAccountEditorScreen[2m > [22m[2mconfirms 
+discard while Keep editing preserves the draft
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceSwitcherSheet.test.tsx[2m > [22m[2mWorkspaceSwitcherSheet dismissal 
+paths[2m > [22m[2mdismissal via 'the backdrop'[2m > [22m[2mcloses immediately for a clean draft
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceHeader.test.tsx[2m > [22m[2mWorkspaceHeader Settings entry[2m > 
+[22m[2mcloses the menu before navigating to root-stack App settings from the gear
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CategoriesScreen.test.tsx[2m > [22m[2mCategoriesScreen rows and navigation[2m > 
+[22m[2mkeeps archived rows static while their ellipsis remains available
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceSwitcherSheet.test.tsx[2m > [22m[2mWorkspaceSwitcherSheet dismissal 
+paths[2m > [22m[2mdismissal via 'Android back'[2m > [22m[2mshows the discard alert for a dirty draft and does 
+not close
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceHeader.test.tsx[2m > [22m[2mWorkspaceHeader Settings entry[2m > 
+[22m[2mcancels the menu through its close control and onRequestClose
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AccountEditorScreen.test.tsx[2m > [22m[2mAccountEditorScreen[2m > [22m[2mpreserves 
+values and disables Save on repository failure
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CategoriesScreen.test.tsx[2m > [22m[2mCategoriesScreen rows and navigation[2m > 
+[22m[2mlabels ellipsis controls with the category and keeps them independent 44x44 targets
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+ [32mÔ£ô[39m src/components/WorkspaceHeader.test.tsx [2m([22m[2m27 tests[22m[2m)[22m[32m 175[2mms[22m[39m
+[90mstderr[2m | src/screens/SettingsScreen.test.tsx[2m > [22m[2mSettings backup and restore[2m > [22m[2mleaves 
+the preview available to retry after an atomic restore failure
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+ [32mÔ£ô[39m src/screens/AccountEditorScreen.test.tsx [2m([22m[2m22 tests[22m[2m)[22m[32m 166[2mms[22m[39m
+[90mstderr[2m | src/components/WorkspaceSwitcherSheet.test.tsx[2m > [22m[2mWorkspaceSwitcherSheet dismissal 
+paths[2m > [22m[2mdismissal via 'Android back'[2m > [22m[2mcloses immediately for a clean draft
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CategoriesScreen.test.tsx[2m > [22m[2mCategoriesScreen rows and navigation[2m > 
+[22m[2mnavigates Add category to create mode without an id
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceSwitcherSheet.test.tsx[2m > [22m[2mWorkspaceSwitcherSheet dismissal 
+paths[2m > [22m[2mignores Android back and the backdrop while saving
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/TransactionsScreen.test.tsx[2m > [22m[2mTransactionsScreen search clear action[2m > 
+[22m[2mshows Clear search only while the search text is non-empty
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CategoriesScreen.test.tsx[2m > [22m[2mCategoriesScreen rows and navigation[2m > 
+[22m[2mpreserves search, filter, and list state when returning from the editor
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceSwitcherSheet.test.tsx[2m > [22m[2mWorkspaceSwitcherSheet navigation and 
+switching guard[2m > [22m[2mguards selecting a workspace with a dirty draft until Discard, then selects and closes
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/WorkspaceSettingsScreen.test.tsx[2m > [22m[2mWorkspaceSettingsScreen header[2m > 
+[22m[2mrenders no in-body title; the native header is the only title
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/TransactionDetailScreen.test.tsx[2m > [22m[2mTransactionDetailScreen receipts[2m > 
+[22m[2mshows attachments and confirms removal without changing transaction history
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/GoalsScreen.test.tsx[2m > [22m[2mGoalsScreen header[2m > [22m[2mrenders no in-body 
+title; the native header is the only title
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceSwitcherSheet.test.tsx[2m > [22m[2mWorkspaceSwitcherSheet navigation and 
+switching guard[2m > [22m[2mdoes not select a workspace when Keep editing is chosen
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CategoriesScreen.test.tsx[2m > [22m[2mCategoriesScreen action sheet integration[2m > 
+[22m[2marchives a category with confirmation, refresh, and toast, replacing the inline success message
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceSwitcherSheet.test.tsx[2m > [22m[2mWorkspaceSwitcherSheet navigation and 
+switching guard[2m > [22m[2mguards the Workspace settings link with a dirty draft until Discard
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceSwitcherSheet.test.tsx[2m > [22m[2mWorkspaceSwitcherSheet navigation and 
+switching guard[2m > [22m[2mnavigates from the App settings gear immediately with a clean draft
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/WorkspaceSwitcherSheet.test.tsx[2m > [22m[2mWorkspaceSwitcherSheet navigation and 
+switching guard[2m > [22m[2mdoes not navigate later when Keep editing is followed by Cancel and Discard
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CategoriesScreen.test.tsx[2m > [22m[2mCategoriesScreen action sheet integration[2m > 
+[22m[2mrestores an archived category from its sheet with refresh and toast
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+ [32mÔ£ô[39m src/components/WorkspaceSwitcherSheet.test.tsx [2m([22m[2m23 tests[22m[2m)[22m[32m 158[2mms[22m[39m
+[90mstderr[2m | src/screens/GoalsScreen.test.tsx[2m > [22m[2mGoalsScreen[2m > [22m[2mrenders ledger balances 
+and allocations separately with shortfall
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CategoriesScreen.test.tsx[2m > [22m[2mCategoriesScreen action sheet integration[2m > 
+[22m[2mpasses the full-list archive blocker and keeps blocked Archive disabled
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/TransactionDetailScreen.test.tsx[2m > [22m[2mTransactionDetailScreen repeat 
+action[2m > [22m[2mshows repeat for income and expense and hands an editable validated draft to Fast Entry
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/WorkspaceSettingsScreen.test.tsx[2m > [22m[2mWorkspaceSettingsScreen rows[2m > 
+[22m[2muses a wrapping two-column layout on wide screens and a column for large text
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/SettingsScreen.test.tsx[2m > [22m[2mSettings backup and restore[2m > 
+[22m[2mreports a reload failure without claiming the restored database was unchanged
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/TransactionsScreen.test.tsx[2m > [22m[2mTransactionsScreen search clear action[2m > 
+[22m[2mclears the search text when Clear search is pressed
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/GoalsScreen.test.tsx[2m > [22m[2mGoalsScreen[2m > [22m[2mcross-fades Savings and 
+Debt tab content while preserving tab state
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CategoriesScreen.test.tsx[2m > [22m[2mCategoriesScreen action sheet integration[2m > 
+[22m[2mkeeps the sheet open on archive failure and retries without re-confirming
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/TransactionDetailScreen.test.tsx[2m > [22m[2mTransactionDetailScreen repeat 
+action[2m > [22m[2mdoes not expose repeat for an ineligible stale transaction type
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/WorkspaceSettingsScreen.test.tsx[2m > [22m[2mWorkspaceSettingsScreen rows[2m > 
+[22m[2muses a wrapping two-column layout on wide screens and a column for large text
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/TransactionsScreen.test.tsx[2m > [22m[2mTransactionsScreen filter icon[2m > 
+[22m[2mlabels the filter icon 'Filters' when no filters are active
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/GoalsScreen.test.tsx[2m > [22m[2mGoalsScreen[2m > [22m[2mrenders debt regression 
+and supports cancel without saving
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CategoriesScreen.test.tsx[2m > [22m[2mCategoriesScreen action sheet integration[2m > 
+[22m[2mcloses the action sheet without writing when dismissed
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/TransactionDetailScreen.test.tsx[2m > [22m[2mTransactionDetailScreen refunds[2m > 
+[22m[2mposts an accessible partial refund to the explicitly selected destination
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/WorkspaceSettingsScreen.test.tsx[2m > [22m[2mWorkspaceSettingsScreen rows[2m > 
+[22m[2mdisables reconciliation while accounts are loading
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/TransactionsScreen.test.tsx[2m > [22m[2mTransactionsScreen filter icon[2m > 
+[22m[2mlabels the filter icon with the number of active filters
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/GoalsScreen.test.tsx[2m > [22m[2mGoalsScreen[2m > [22m[2mopens the savings editor 
+for a new goal
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/TransactionDetailScreen.test.tsx[2m > [22m[2mTransactionDetailScreen refunds[2m > 
+[22m[2mposts an accessible full remaining refund to the explicitly selected destination
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/WorkspaceSettingsScreen.test.tsx[2m > [22m[2mWorkspaceSettingsScreen rows[2m > 
+[22m[2mshows the active workspace summary and the Money, Setup, and Planning groups
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+ [32mÔ£ô[39m src/screens/SettingsScreen.test.tsx [2m([22m[2m18 tests[22m[2m)[22m[33m 319[2mms[22m[39m
+[90mstderr[2m | src/screens/GoalsScreen.test.tsx[2m > [22m[2mGoalsScreen[2m > [22m[2mopens the debt editor for 
+a new goal
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+ [32mÔ£ô[39m src/screens/CategoriesScreen.test.tsx [2m([22m[2m23 tests[22m[2m)[22m[32m 262[2mms[22m[39m
+[90mstderr[2m | src/screens/TransactionsScreen.test.tsx[2m > [22m[2mTransactionsScreen filter icon[2m > 
+[22m[2mcounts filter groups, not selected values, in the label
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/GoalsScreen.test.tsx[2m > [22m[2mGoalsScreen[2m > [22m[2mopens edit and funding as 
+separate goal screens
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/TransactionDetailScreen.test.tsx[2m > [22m[2mTransactionDetailScreen refunds[2m > 
+[22m[2mkeeps an over-limit refund draft available so the user can recover
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/WorkspaceSettingsScreen.test.tsx[2m > [22m[2mWorkspaceSettingsScreen rows[2m > 
+[22m[2mgives each row a full label with a live summary
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/GoalsScreen.test.tsx[2m > [22m[2mGoalsScreen[2m > [22m[2mshows archive alongside 
+edit and add-to-goal with confirmation
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/TransactionDetailScreen.test.tsx[2m > [22m[2mTransactionDetailScreen refunds[2m > 
+[22m[2mrequires explicit issuer-credit selection for a card refund destination
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/WorkspaceSettingsScreen.test.tsx[2m > [22m[2mWorkspaceSettingsScreen rows[2m > 
+[22m[2mshows an empty summary when the workspace has no accounts or budgets yet
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/GoalsScreen.test.tsx[2m > [22m[2mGoalsScreen[2m > [22m[2mshows an archived-account 
+state
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/WorkspaceSettingsScreen.test.tsx[2m > [22m[2mWorkspaceSettingsScreen rows[2m > 
+[22m[2mnavigates to the existing routes from each row
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/GoalsScreen.test.tsx[2m > [22m[2mGoalsScreen[2m > [22m[2mshows compact savings 
+shortfall status without allocation detail
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/WorkspaceSettingsScreen.test.tsx[2m > [22m[2mWorkspaceSettingsScreen rows[2m > 
+[22m[2mkeeps Accounts and Categories linked to their existing management routes
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/TransactionsScreen.test.tsx[2m > [22m[2mTransactionsScreen filter icon[2m > 
+[22m[2mplaces the filter icon in the search field trailing slot
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/GoalsScreen.test.tsx[2m > [22m[2mGoalsScreen[2m > [22m[2mkeeps allocation and 
+available shortfall labels exact when allocation values change
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/GoalsScreen.test.tsx[2m > [22m[2mGoalsScreen[2m > [22m[2mrenders target-reached 
+debt without misleading remaining debt copy
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/GoalsScreen.test.tsx[2m > [22m[2mGoalsScreen[2m > [22m[2mnavigates add-to-goal to 
+the dedicated funding screen
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/GoalsScreen.test.tsx[2m > [22m[2mGoalsScreen[2m > [22m[2mrenders compact savings 
+card copy and opens detail with goal parameters
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/GoalsScreen.test.tsx[2m > [22m[2mGoalsScreen[2m > [22m[2mopens savings detail by 
+tapping the summary card without nesting actions
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/GoalsScreen.test.tsx[2m > [22m[2mGoalsScreen[2m > [22m[2mrenders compact debt card 
+context and opens debt detail
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/GoalsScreen.test.tsx[2m > [22m[2mGoalsScreen[2m > [22m[2mmoves edit and archive 
+behind an overflow affordance
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/GoalsScreen.test.tsx[2m > [22m[2mGoalsScreen[2m > [22m[2mrenders exact target 
+progress and no-data debt trend fallback
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/GoalsScreen.test.tsx[2m > [22m[2mGoalsScreen[2m > [22m[2mrenders compact credit, 
+zero-liability, and debt-regression states
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/GoalsScreen.test.tsx[2m > [22m[2mGoalsScreen[2m > [22m[2mrenders compact credit, 
+zero-liability, and debt-regression states
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/TransactionsScreen.test.tsx[2m > [22m[2mTransactionsScreen applied filter summary[2m 
+> [22m[2mgroups applied filters under their type labels
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/GoalsScreen.test.tsx[2m > [22m[2mGoalsScreen[2m > [22m[2mrenders compact credit, 
+zero-liability, and debt-regression states
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/CurrencyPicker.test.tsx[2m > [22m[2mCurrencyPicker[2m > [22m[2mrenders quick 
+options as a radio group with INR selected by default
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/GoalsScreen.test.tsx[2m > [22m[2mGoalsScreen[2m > [22m[2mshows archived debt 
+account status without adding debt payment controls
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/TransactionDetailScreen.test.tsx[2m > [22m[2mTransactionDetailScreen refunds[2m > 
+[22m[2mconfirms correction as an append-only reversal and replacement
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/WorkspaceSettingsScreen.test.tsx[2m > [22m[2mWorkspaceSettingsScreen add buttons[2m 
+> [22m[2mexposes separate labelled add controls for accounts and budgets
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/GoalsScreen.test.tsx[2m > [22m[2mGoalsScreen[2m > [22m[2mkeeps debt edit and 
+archive in the overflow actions
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AccountsScreen.test.tsx[2m > [22m[2mAccountsScreen floating action button[2m > 
+[22m[2mrenders one FAB above the tab bar that navigates to FastEntry
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/CurrencyPicker.test.tsx[2m > [22m[2mCurrencyPicker[2m > [22m[2mcalls onChange 
+with the chosen currency code
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/GoalsScreen.test.tsx[2m > [22m[2mGoalsScreen[2m > [22m[2mrenders available debt 
+trend bars from exact starting, current, and target values
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/WorkspaceSettingsScreen.test.tsx[2m > [22m[2mWorkspaceSettingsScreen removed 
+controls[2m > [22m[2momits the card statements row, App settings, and inline account and budget actions
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AccountsScreen.test.tsx[2m > [22m[2mAccountsScreen floating action button[2m > 
+[22m[2mpads scroll content so the last account clears the FAB and tab bar
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/CurrencyPicker.test.tsx[2m > [22m[2mCurrencyPicker[2m > [22m[2mfinds Japanese 
+Yen by name and by code, and USD by symbol
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AccountsScreen.test.tsx[2m > [22m[2mAccountsScreen lifecycle[2m > [22m[2moffers 
+management from the empty state
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/TransactionsScreen.test.tsx[2m > [22m[2mTransactionsScreen applied filter summary[2m 
+> [22m[2mClear all resets the applied filters and the filter icon
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+ [32mÔ£ô[39m src/screens/TransactionDetailScreen.test.tsx [2m([22m[2m8 tests[22m[2m)[22m[32m 203[2mms[22m[39m
+[90mstderr[2m | src/components/CurrencyPicker.test.tsx[2m > [22m[2mCurrencyPicker[2m > [22m[2mshows the 
+no-match message when the search has no results
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/WorkspaceSettingsScreen.test.tsx[2m > [22m[2mWorkspaceSettingsScreen per-row 
+errors[2m > [22m[2mshows an error on the accounts row only and retries just that load
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AccountsScreen.test.tsx[2m > [22m[2mAccountsScreen lifecycle[2m > [22m[2mshows 
+primary recovery copy and a retry action when account choices fail
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/TransactionsScreen.test.tsx[2m > [22m[2mTransactionsScreen transaction feedback[2m > 
+[22m[2mcross-fades transaction rows only as search/filter state changes
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/WorkspaceSettingsScreen.test.tsx[2m > [22m[2mWorkspaceSettingsScreen per-row 
+errors[2m > [22m[2moffers a budgets retry without disturbing the accounts row
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AccountsScreen.test.tsx[2m > [22m[2mAccountsScreen lifecycle[2m > [22m[2mopens 
+account management without lifecycle setup on the monitoring screen
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+ [32mÔ£ô[39m src/screens/GoalsScreen.test.tsx [2m([22m[2m22 tests[22m[2m)[22m[32m 205[2mms[22m[39m
+[90mstderr[2m | src/components/CurrencyPicker.test.tsx[2m > [22m[2mCurrencyPicker[2m > [22m[2mformats sample 
+amounts using the currency scale (JPY 0 decimals, KWD 3 decimals)
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/WorkspaceSettingsScreen.test.tsx[2m > [22m[2mWorkspaceSettingsScreen formats[2m > 
+[22m[2mshows the three format groups with the current values selected
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AccountsScreen.test.tsx[2m > [22m[2mAccountsScreen lifecycle[2m > [22m[2mopens 
+account actions from the ellipsis and exposes its labels
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+ [32mÔ£ô[39m src/screens/TransactionsScreen.test.tsx [2m([22m[2m9 tests[22m[2m)[22m[32m 260[2mms[22m[39m
+[90mstderr[2m | src/screens/WorkspaceSettingsScreen.test.tsx[2m > [22m[2mWorkspaceSettingsScreen formats[2m > 
+[22m[2mupdates the preview when a number preset changes
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AccountsScreen.test.tsx[2m > [22m[2mAccountsScreen lifecycle[2m > [22m[2mnavigates 
+to the account summary with the account id from the sheet
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/WorkspaceSettingsScreen.test.tsx[2m > [22m[2mWorkspaceSettingsScreen formats[2m > 
+[22m[2mshows an error and keeps the previously saved format when save fails
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AccountsScreen.test.tsx[2m > [22m[2mAccountsScreen lifecycle[2m > [22m[2mcloses 
+the sheet on Cancel and on Android back without navigating
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AccountsScreen.test.tsx[2m > [22m[2mAccountsScreen lifecycle[2m > [22m[2mshows 
+unsupported category accounts accurately without lifecycle controls
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AccountsScreen.test.tsx[2m > [22m[2mAccountsScreen lifecycle[2m > [22m[2mnavigates 
+to reconciliation from the account actions sheet
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+ [32mÔ£ô[39m src/components/CurrencyPicker.test.tsx [2m([22m[2m5 tests[22m[2m)[22m[32m 132[2mms[22m[39m
+[90mstderr[2m | src/screens/ReportsScreen.test.tsx[2m > [22m[2mReportsScreen floating action button[2m > 
+[22m[2mrenders one FAB above the tab bar that navigates to FastEntry
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AccountsScreen.test.tsx[2m > [22m[2mAccountsScreen lifecycle[2m > [22m[2mnavigates 
+to card statements for a credit-card liability account
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AccountsScreen.test.tsx[2m > [22m[2mAccountsScreen spending chart[2m > 
+[22m[2mrenders the chart and legend for loaded spending, excluding zero and negative rows, largest first
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AccountsScreen.test.tsx[2m > [22m[2mAccountsScreen spending chart[2m > 
+[22m[2mshows the empty state when no account has positive spending
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/WorkspaceSettingsScreen.test.tsx[2m > [22m[2mWorkspaceSettingsScreen formats[2m > 
+[22m[2mshows the Monday to Sunday weekly note with the actual range when weeks start on Sunday
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+ [32mÔ£ô[39m src/screens/AccountsScreen.test.tsx [2m([22m[2m13 tests[22m[2m)[22m[32m 119[2mms[22m[39m
+[90mstderr[2m | src/screens/WorkspaceSettingsScreen.test.tsx[2m > [22m[2mWorkspaceSettingsScreen formats[2m > 
+[22m[2mpreviews amounts with the workspace currency scale, so JPY shows no decimals
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/WorkspaceSettingsScreen.test.tsx[2m > [22m[2mWorkspaceSettingsScreen formats[2m > 
+[22m[2momits the weekly note when weeks start on Monday
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/ReportsScreen.test.tsx[2m > [22m[2mReportsScreen floating action button[2m > 
+[22m[2mpads scroll content so the last report row clears the FAB and tab bar
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/WorkspaceSettingsScreen.test.tsx[2m > [22m[2mWorkspaceSettingsScreen currency[2m > 
+[22m[2menables the Change action when the currency is unlocked
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/ReportsScreen.test.tsx[2m > [22m[2mReportsScreen[2m > [22m[2mrenders the monthly 
+snapshot and primary report cards without overview export controls
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/WorkspaceSettingsScreen.test.tsx[2m > [22m[2mWorkspaceSettingsScreen currency[2m > 
+[22m[2mcounts archived accounts in the retag confirmation
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/WorkspaceSettingsScreen.test.tsx[2m > [22m[2mWorkspaceSettingsScreen currency[2m > 
+[22m[2mconfirms the retag count and calls changeWorkspaceCurrency on confirm
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/ReportsScreen.test.tsx[2m > [22m[2mReportsScreen[2m > [22m[2mnavigates each 
+primary report card with the matching detail kind
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/WorkspaceSettingsScreen.test.tsx[2m > [22m[2mWorkspaceSettingsScreen currency[2m > 
+[22m[2mdisables the Change action with a visible reason when locked
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/ReportsScreen.test.tsx[2m > [22m[2mReportsScreen[2m > [22m[2mpreserves applied 
+period and filters when navigating to report detail
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/WorkspaceSettingsScreen.test.tsx[2m > [22m[2mWorkspaceSettingsScreen currency[2m > 
+[22m[2mshows an error and keeps the displayed currency when the change fails
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+ [32mÔ£ô[39m src/screens/WorkspaceSettingsScreen.test.tsx [2m([22m[2m23 tests[22m[2m)[22m[33m 365[2mms[22m[39m
+[90mstderr[2m | src/screens/ReportsScreen.test.tsx[2m > [22m[2mReportsScreen[2m > [22m[2mrenders accessible 
+primary report actions with 44pt-or-larger targets
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/ReportsScreen.test.tsx[2m > [22m[2mReportsScreen[2m > [22m[2mcross-fades report 
+totals and filter summaries by period/filter state
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/ReportsScreen.test.tsx[2m > [22m[2mReportsScreen[2m > [22m[2mshows an explicit 
+loading state while report data is pending
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/ReportsScreen.test.tsx[2m > [22m[2mReportsScreen[2m > [22m[2mnames no-posted-data 
+recovery without offering false success
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/ReportsScreen.test.tsx[2m > [22m[2mReportsScreen[2m > [22m[2moffers clear filters 
+for an empty filtered report
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/ReportsScreen.test.tsx[2m > [22m[2mReportsScreen[2m > [22m[2mlabels archived 
+source accounts in the overview insight
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/ReportsScreen.test.tsx[2m > [22m[2mReportsScreen[2m > [22m[2mdiscloses advanced 
+reports while keeping them selectable
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/ReportsScreen.test.tsx[2m > [22m[2mReportsScreen[2m > [22m[2mstages filters and 
+cancels draft changes
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/ReportsScreen.test.tsx[2m > [22m[2mReportsScreen[2m > [22m[2mgroups income and 
+expense categories in the filter sheet
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/ReportsScreen.test.tsx[2m > [22m[2mReportsScreen[2m > [22m[2mblocks invalid custom 
+ranges
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/ReportsScreen.test.tsx[2m > [22m[2mReportsScreen[2m > [22m[2mapplies draft filters 
+and shows the active count and period summary
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AccountAnalysisScreen.test.tsx[2m > [22m[2mAccountAnalysisScreen[2m > [22m[2mshows 
+an explicit loading state and labels archived historical accounts
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AccountAnalysisScreen.test.tsx[2m > [22m[2mAccountAnalysisScreen[2m > [22m[2mshows 
+both segments, period label, and balances contract
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AccountAnalysisScreen.test.tsx[2m > [22m[2mAccountAnalysisScreen[2m > 
+[22m[2mswitches to spending and loads the source-account expense contract
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/ReportsScreen.test.tsx[2m > [22m[2mReportsScreen[2m > [22m[2mshows unavailable and 
+retry states for a report load failure
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AccountAnalysisScreen.test.tsx[2m > [22m[2mAccountAnalysisScreen[2m > 
+[22m[2mnavigates Manage accounts to the existing Accounts route
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AccountAnalysisScreen.test.tsx[2m > [22m[2mAccountAnalysisScreen[2m > [22m[2mshows 
+explanatory empty and unavailable states
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AccountAnalysisScreen.test.tsx[2m > [22m[2mAccountAnalysisScreen[2m > [22m[2mshows 
+explanatory empty and unavailable states
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AccountAnalysisScreen.test.tsx[2m > [22m[2mAccountAnalysisScreen[2m > [22m[2mshows 
+explanatory empty and unavailable states
+[22m[39mLocal data load failed Error: Report unavailable
+    at [90mC:\KJDS\Pet Projects\Personal Expense and Budget 
+Tracker\Code\ExpenseTracker\apps\mobile\[39msrc\screens\AccountAnalysisScreen.test.tsx:302:41
+    at file:///C:/KJDS/Pet%20Projects/Personal%20Expense%20and%20Budget%20Tracker/Code/ExpenseTracker/node_modules/[4m
+.pnpm[24m/@vitest+runner@3.2.7/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:752:20
+
+[90mstderr[2m | src/screens/ReportsScreen.test.tsx[2m > [22m[2mReportsScreen[2m > [22m[2mresets stale report 
+and filter state when the workspace switches
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AccountAnalysisScreen.test.tsx[2m > [22m[2mAccountAnalysisScreen[2m > 
+[22m[2moffers account management recovery for an empty balance report
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+ [32mÔ£ô[39m src/screens/AccountAnalysisScreen.test.tsx [2m([22m[2m6 tests[22m[2m)[22m[32m 121[2mms[22m[39m
+[90mstderr[2m | src/screens/FastEntryScreen.test.tsx[2m > [22m[2mFastEntry transaction type dropdown[2m > 
+[22m[2mdefaults to Expense and keeps the amount while selecting other types
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/FastEntryScreen.test.tsx[2m > [22m[2mFastEntry transaction type dropdown[2m > 
+[22m[2mlists card purchase and card repayment and supports cancel
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/FastEntryScreen.test.tsx[2m > [22m[2mFastEntry transaction type dropdown[2m > 
+[22m[2mchanges to all supported transaction types
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/ReportsScreen.test.tsx[2m > [22m[2mReportsScreen[2m > [22m[2mpasses the selected 
+refund policy to report generation
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/FastEntryScreen.test.tsx[2m > [22m[2mFastEntry staged state[2m > [22m[2mkeeps the 
+amount as a stable anchor across details and review
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/FastEntryScreen.test.tsx[2m > [22m[2mFastEntry staged state[2m > [22m[2muses a 
+reduced-motion success fallback without spatial movement
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/FastEntryScreen.test.tsx[2m > [22m[2mFastEntry staged state[2m > [22m[2mdoes not 
+show success when posting fails
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/FastEntryScreen.test.tsx[2m > [22m[2mFastEntry staged state[2m > [22m[2mopens an 
+empty expense entry from a reminder and never saves on mount
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/FastEntryScreen.test.tsx[2m > [22m[2mFastEntry staged state[2m > [22m[2mkeeps 
+repeat-draft unavailable selections visible after a type switch
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+ [32mÔ£ô[39m src/screens/ReportsScreen.test.tsx [2m([22m[2m20 tests[22m[2m)[22m[33m 963[2mms[22m[39m
+[90mstderr[2m | src/screens/FastEntryScreen.test.tsx[2m > [22m[2mFastEntry staged state[2m > [22m[2mshows calm 
+entry-choice recovery and keeps save unavailable until choices retry
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/FastEntryScreen.test.tsx[2m > [22m[2mFastEntry staged state[2m > [22m[2mstarts 
+with one form: type, amount, required fields, and hidden More details
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/FastEntryScreen.test.tsx[2m > [22m[2mFastEntry staged state[2m > [22m[2mblocks 
+review for a missing or invalid amount
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/FastEntryScreen.test.tsx[2m > [22m[2mFastEntry staged state[2m > [22m[2mdoes not 
+dismiss the keyboard again when the amount is focused after a failed Proceed
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/FastEntryScreen.test.tsx[2m > [22m[2mFastEntry staged state[2m > [22m[2mclears 
+only the edited field's error when a valid amount is typed
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/FastEntryScreen.test.tsx[2m > [22m[2mFastEntry staged state[2m > [22m[2mfocuses 
+the amount TextInput and announces the first invalid field after a failed Proceed
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/FastEntryScreen.test.tsx[2m > [22m[2mFastEntry staged state[2m > [22m[2mfalls back 
+to accessibility focus when the first invalid field is not a text input
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/FastEntryScreen.test.tsx[2m > [22m[2mFastEntry staged state[2m > [22m[2mpreserves 
+keyboard-safe scrolling and dismisses the keyboard before validation navigation
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/FastEntryScreen.test.tsx[2m > [22m[2mFastEntry staged state[2m > [22m[2mkeeps the 
+description or merchant field visible outside More details
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/FastEntryScreen.test.tsx[2m > [22m[2mFastEntry staged state[2m > [22m[2mshows 
+type-relevant required fields and keeps secondary context grouped
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/FastEntryScreen.test.tsx[2m > [22m[2mFastEntry staged state[2m > [22m[2mshows card 
+repayment funding fields instead of expense category controls
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/FastEntryScreen.test.tsx[2m > [22m[2mFastEntry staged state[2m > [22m[2mshows 
+income details and card-purchase fields for their variants
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/FastEntryScreen.test.tsx[2m > [22m[2mFastEntry staged state[2m > 
+[22m[2mauto-expands More details for hidden split validation
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/FastEntryScreen.test.tsx[2m > [22m[2mFastEntry staged state[2m > [22m[2mreviews 
+the draft, preserves edits, and returns to details
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/FastEntryScreen.test.tsx[2m > [22m[2mFastEntry staged state[2m > [22m[2msummarizes 
+income and card posting consequences in review
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/FastEntryScreen.test.tsx[2m > [22m[2mFastEntry staged state[2m > [22m[2msummarizes 
+card repayment and edit draft preservation
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/FastEntryScreen.test.tsx[2m > [22m[2mFastEntry staged state[2m > [22m[2mkeeps 
+exact split allocations visible in details and review
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/FastEntryScreen.test.tsx[2m > [22m[2mFastEntry staged state[2m > [22m[2mrequires 
+explicit cross-currency transfer fields and shows them in review
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/FastEntryScreen.test.tsx[2m > [22m[2mFastEntry staged state[2m > [22m[2mprevents 
+duplicate confirmation submission while busy
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/FastEntryScreen.test.tsx[2m > [22m[2mFastEntry staged state[2m > [22m[2mkeeps 
+review open after submission failure and allows a safe retry
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+ [32mÔ£ô[39m src/layoutVerification.test.ts [2m([22m[2m19 tests[22m[2m)[22m[32m 52[2mms[22m[39m
+[90mstderr[2m | src/components/CreateWorkspaceForm.test.tsx[2m > [22m[2mCreateWorkspaceForm save state[2m > 
+[22m[2mdisables Save while the name is blank or whitespace-only
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/CreateWorkspaceForm.test.tsx[2m > [22m[2mCreateWorkspaceForm save state[2m > 
+[22m[2mdisables Save and ignores presses while saving
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/CreateWorkspaceForm.test.tsx[2m > [22m[2mCreateWorkspaceForm save state[2m > 
+[22m[2mcalls onCreate once when Save is pressed twice in the same tick
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/CategoryActionsSheet.test.tsx[2m > [22m[2mCategoryActionsSheet action 
+availability[2m > [22m[2moffers Archive and not Restore for a non-archived category
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/CreateWorkspaceForm.test.tsx[2m > [22m[2mCreateWorkspaceForm save state[2m > 
+[22m[2mpasses the trimmed name and the selected currency through unchanged
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/CreateWorkspaceForm.test.tsx[2m > [22m[2mCreateWorkspaceForm dismissal[2m > 
+[22m[2mcloses immediately on Cancel for a clean draft
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/CreateWorkspaceForm.test.tsx[2m > [22m[2mCreateWorkspaceForm dismissal[2m > 
+[22m[2mshows Keep editing / Discard for a dirty name and keeps the draft on Keep editing
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/CreateWorkspaceForm.test.tsx[2m > [22m[2mCreateWorkspaceForm dismissal[2m > 
+[22m[2mtreats a non-default currency as dirty even with a blank name
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/CreateWorkspaceForm.test.tsx[2m > [22m[2mCreateWorkspaceForm dismissal[2m > 
+[22m[2mresets fields and calls onDone when Discard is chosen
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/CreateWorkspaceForm.test.tsx[2m > [22m[2mCreateWorkspaceForm dismissal[2m > 
+[22m[2mrequestDismiss() closes a clean draft
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/CreateWorkspaceForm.test.tsx[2m > [22m[2mCreateWorkspaceForm dismissal[2m > 
+[22m[2mrequestDismiss() shows the discard alert for a dirty draft
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/CreateWorkspaceForm.test.tsx[2m > [22m[2mCreateWorkspaceForm dismissal[2m > 
+[22m[2mrequestDismiss() does nothing while saving
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/CreateWorkspaceForm.test.tsx[2m > [22m[2mCreateWorkspaceForm dismissal[2m > 
+[22m[2mcalls onKeepEditing when Keep editing is chosen, and not onDone
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/CreateWorkspaceForm.test.tsx[2m > [22m[2mCreateWorkspaceForm dismissal[2m > 
+[22m[2mdoes not call onKeepEditing when Discard is chosen or on a clean dismiss
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/FastEntryScreen.test.tsx[2m > [22m[2mFastEntry staged state[2m > [22m[2mcancel in 
+review keeps the draft until discard is confirmed
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/CreateWorkspaceForm.test.tsx[2m > [22m[2mCreateWorkspaceForm errors and busy 
+state[2m > [22m[2mshows the caller error inline and keeps the typed name
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/CategoryActionsSheet.test.tsx[2m > [22m[2mCategoryActionsSheet action 
+availability[2m > [22m[2moffers Restore and not Archive for an archived category
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/FastEntryScreen.test.tsx[2m > [22m[2mFastEntry exact leaf category choices[2m > 
+[22m[2mkeeps standalone leaves and child leaves in the order the data layer supplies
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/CreateWorkspaceForm.test.tsx[2m > [22m[2mCreateWorkspaceForm errors and busy 
+state[2m > [22m[2mkeeps fields and does not close when onCreate rejects
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/CategoryActionsSheet.test.tsx[2m > [22m[2mCategoryActionsSheet blocked Archive[2m 
+> [22m[2mdisables Archive and shows the block reason
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/FastEntryScreen.test.tsx[2m > [22m[2mFastEntry exact leaf category choices[2m > 
+[22m[2mreviews a child leaf with its full path
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/CreateWorkspaceForm.test.tsx[2m > [22m[2mCreateWorkspaceForm errors and busy 
+state[2m > [22m[2mdisables Cancel and ignores presses while saving
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/CategoryActionsSheet.test.tsx[2m > [22m[2mCategoryActionsSheet confirmation[2m > 
+[22m[2mconfirms Archive with the category name and writes only after confirmation
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/FastEntryScreen.test.tsx[2m > [22m[2mFastEntry exact leaf category choices[2m > 
+[22m[2masks for a leaf replacement when a stale selection is a parent category
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/CreateWorkspaceForm.test.tsx[2m > [22m[2mCreateWorkspaceForm errors and busy 
+state[2m > [22m[2mdisables the name input and ignores currency changes while saving
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/CategoryActionsSheet.test.tsx[2m > [22m[2mCategoryActionsSheet confirmation[2m > 
+[22m[2mconfirms Restore with the category name and writes only after confirmation
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/FastEntryScreen.test.tsx[2m > [22m[2mFastEntry repeat handoff[2m > [22m[2mstages 
+and lists a receipt while adding a transaction
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CategoryEditorScreen.test.tsx[2m > [22m[2mCategoryEditorScreen create mode[2m > 
+[22m[2mstarts from create defaults with no color control
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/CreateWorkspaceForm.test.tsx[2m > [22m[2mCreateWorkspaceForm currency picker[2m > 
+[22m[2muses the reporting currency label and the workspace number-format hint
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/CategoryActionsSheet.test.tsx[2m > [22m[2mCategoryActionsSheet confirmation[2m > 
+[22m[2mdoes not write when the confirmation is cancelled
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+ [32mÔ£ô[39m src/components/CreateWorkspaceForm.test.tsx [2m([22m[2m18 tests[22m[2m)[22m[32m 62[2mms[22m[39m
+[90mstderr[2m | src/components/CategoryActionsSheet.test.tsx[2m > [22m[2mCategoryActionsSheet busy state[2m > 
+[22m[2mshows a busy action and prevents duplicate writes while Archive is pending
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/FastEntryScreen.test.tsx[2m > [22m[2mFastEntry repeat handoff[2m > [22m[2mremoves 
+a staged receipt before submission
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/CategoryActionsSheet.test.tsx[2m > [22m[2mCategoryActionsSheet busy state[2m > 
+[22m[2mignores backdrop, Android back, and Cancel while a write is pending
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/CategoryActionsSheet.test.tsx[2m > [22m[2mCategoryActionsSheet failure 
+recovery[2m > [22m[2mshows an inline alert on Archive failure and Retry re-invokes Archive without confirming again
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/FastEntryScreen.test.tsx[2m > [22m[2mFastEntry repeat handoff[2m > [22m[2mpersists 
+staged receipts after the transaction is created
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/CategoryActionsSheet.test.tsx[2m > [22m[2mCategoryActionsSheet failure 
+recovery[2m > [22m[2mshows an inline alert on Restore failure and Retry re-invokes Restore without confirming again
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/CategoryActionsSheet.test.tsx[2m > [22m[2mCategoryActionsSheet failure 
+recovery[2m > [22m[2muses a fallback error message when the failure is not an Error
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CategoryEditorScreen.test.tsx[2m > [22m[2mCategoryEditorScreen create mode[2m > 
+[22m[2mrequires a category name and retains the draft after failure
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/CategoryActionsSheet.test.tsx[2m > [22m[2mCategoryActionsSheet success[2m > 
+[22m[2mcalls the success callback and closes once after a successful write
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/PaymentModesScreen.test.tsx[2m > [22m[2mPaymentModesScreen header[2m > 
+[22m[2mrenders no in-body title; the native header is the only title
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/CategoryActionsSheet.test.tsx[2m > [22m[2mCategoryActionsSheet dismissal[2m > 
+[22m[2mcloses on backdrop press without writing
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/CategoryActionsSheet.test.tsx[2m > [22m[2mCategoryActionsSheet dismissal[2m > 
+[22m[2mcloses on Android back without writing
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/CategoryActionsSheet.test.tsx[2m > [22m[2mCategoryActionsSheet dismissal[2m > 
+[22m[2mcloses on Cancel without writing
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CategoryEditorScreen.test.tsx[2m > [22m[2mCategoryEditorScreen create mode[2m > 
+[22m[2mrequires a parent for a subcategory and retains the entered name
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/CategoryActionsSheet.test.tsx[2m > [22m[2mCategoryActionsSheet accessibility[2m > 
+[22m[2mexposes the category heading as an accessible header and focuses it when opened
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/CategoryActionsSheet.test.tsx[2m > [22m[2mCategoryActionsSheet accessibility[2m > 
+[22m[2mdoes not move focus when the sheet is not visible
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CategoryEditorScreen.test.tsx[2m > [22m[2mCategoryEditorScreen create mode[2m > 
+[22m[2mcreates a category with icon and no color, then shows toast and returns
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/PaymentModesScreen.test.tsx[2m > [22m[2mPaymentModesScreen lifecycle[2m > 
+[22m[2mcreates a new payment mode with name and active state
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/components/CategoryActionsSheet.test.tsx[2m > [22m[2mCategoryActionsSheet accessibility[2m > 
+[22m[2mlabels the action, backdrop, and Cancel controls
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CategoryEditorScreen.test.tsx[2m > [22m[2mCategoryEditorScreen edit mode[2m > 
+[22m[2mloads the category, keeps type read-only, and has no color field
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/PaymentModesScreen.test.tsx[2m > [22m[2mPaymentModesScreen lifecycle[2m > 
+[22m[2medits a payment mode name
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CategoryEditorScreen.test.tsx[2m > [22m[2mCategoryEditorScreen edit mode[2m > 
+[22m[2mupdates the category without sending color, shows toast, and returns
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/PaymentModesScreen.test.tsx[2m > [22m[2mPaymentModesScreen lifecycle[2m > 
+[22m[2marchives a payment mode with confirmation and preserves history
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+ [32mÔ£ô[39m src/components/CategoryActionsSheet.test.tsx [2m([22m[2m18 tests[22m[2m)[22m[32m 77[2mms[22m[39m
+[90mstderr[2m | src/screens/CategoryEditorScreen.test.tsx[2m > [22m[2mCategoryEditorScreen parent rules[2m > 
+[22m[2moffers only eligible standalone same-type parents for a new subcategory
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/PaymentModesScreen.test.tsx[2m > [22m[2mPaymentModesScreen lifecycle[2m > 
+[22m[2msurfaces the persistence error when a payment mode with transactions cannot be archived
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CategoryEditorScreen.test.tsx[2m > [22m[2mCategoryEditorScreen parent rules[2m > 
+[22m[2mexcludes the edited category from its own parent choices
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/PaymentModesScreen.test.tsx[2m > [22m[2mPaymentModesScreen lifecycle[2m > 
+[22m[2mrequires valid name for creating a payment mode
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CategoryEditorScreen.test.tsx[2m > [22m[2mCategoryEditorScreen parent rules[2m > 
+[22m[2mkeeps the currently selected parent visible even when it has live children
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/PaymentModesScreen.test.tsx[2m > [22m[2mPaymentModesScreen lifecycle[2m > 
+[22m[2mfilters to show only active payment modes on the list
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CategoryEditorScreen.test.tsx[2m > [22m[2mCategoryEditorScreen parent rules[2m > 
+[22m[2mlocks placement and parent controls when the category has live children
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/PaymentModesScreen.test.tsx[2m > [22m[2mPaymentModesScreen lifecycle[2m > 
+[22m[2mshows archived payment modes with appropriate labeling
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CategoryEditorScreen.test.tsx[2m > [22m[2mCategoryEditorScreen parent rules[2m > 
+[22m[2mconfirms before moving a subcategory and updates without color only after confirmation
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CategoryEditorScreen.test.tsx[2m > [22m[2mCategoryEditorScreen loading and recovery 
+states[2m > [22m[2mshows loading while the category list is loading
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+ [32mÔ£ô[39m src/screens/PaymentModesScreen.test.tsx [2m([22m[2m8 tests[22m[2m)[22m[32m 69[2mms[22m[39m
+[90mstderr[2m | src/screens/CategoryEditorScreen.test.tsx[2m > [22m[2mCategoryEditorScreen loading and recovery 
+states[2m > [22m[2mshows a load failure with retry and recovers after retrying
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CategoryEditorScreen.test.tsx[2m > [22m[2mCategoryEditorScreen loading and recovery 
+states[2m > [22m[2mshows a missing-category recovery state and blocks save
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CategoryEditorScreen.test.tsx[2m > [22m[2mCategoryEditorScreen loading and recovery 
+states[2m > [22m[2mshows an archived-category recovery state and blocks save
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CategoryEditorScreen.test.tsx[2m > [22m[2mCategoryEditorScreen leaving, busy guard, 
+and failures[2m > [22m[2mkeeps the native back control visible
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CategoryEditorScreen.test.tsx[2m > [22m[2mCategoryEditorScreen leaving, busy guard, 
+and failures[2m > [22m[2masks before discarding when native back is used with unsaved changes
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CategoryEditorScreen.test.tsx[2m > [22m[2mCategoryEditorScreen leaving, busy guard, 
+and failures[2m > [22m[2mkeeps the draft when the discard prompt is cancelled
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CategoryEditorScreen.test.tsx[2m > [22m[2mCategoryEditorScreen leaving, busy guard, 
+and failures[2m > [22m[2mdoes not prompt on clean back and exits immediately
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CategoryEditorScreen.test.tsx[2m > [22m[2mCategoryEditorScreen leaving, busy guard, 
+and failures[2m > [22m[2mignores a second save tap in the same frame so the category saves once
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CategoryEditorScreen.test.tsx[2m > [22m[2mCategoryEditorScreen leaving, busy guard, 
+and failures[2m > [22m[2mshows a save failure inline with alert semantics and retains the draft
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+ [32mÔ£ô[39m src/screens/CategoryEditorScreen.test.tsx [2m([22m[2m21 tests[22m[2m)[22m[32m 123[2mms[22m[39m
+[90mstderr[2m | src/screens/ReconciliationScreen.test.tsx[2m > [22m[2mReconciliationScreen[2m > [22m[2mreviews 
+and saves a statement with no account activity
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/ReportDetailScreen.test.tsx[2m > [22m[2mReportDetailScreen journeys[2m > 
+[22m[2mrenders exact category values and navigates to the source transaction with report context
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/ReconciliationScreen.test.tsx[2m > [22m[2mReconciliationScreen[2m > [22m[2mmarks 
+matched activity and completes an exact match
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/ReportDetailScreen.test.tsx[2m > [22m[2mReportDetailScreen journeys[2m > 
+[22m[2mnavigates exact account rows to the matching source transaction
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/ReconciliationScreen.test.tsx[2m > [22m[2mReconciliationScreen[2m > 
+[22m[2mexplains a mismatch in plain language and leaves it open
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/FastEntryScreen.test.tsx[2m > [22m[2mFastEntry repeat handoff[2m > [22m[2mkeeps 
+the saved transaction and reports receipt persistence failure
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/ReconciliationScreen.test.tsx[2m > [22m[2mReconciliationScreen[2m > [22m[2mcancels 
+a separately-confirmed adjustment without posting
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/ReconciliationScreen.test.tsx[2m > [22m[2mReconciliationScreen[2m > [22m[2mposts 
+only after confirmation and requires a new snapshot for the separate journal
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+ [32mÔ£ô[39m src/screens/ReportDetailScreen.test.tsx [2m([22m[2m2 tests[22m[2m)[22m[32m 110[2mms[22m[39m
+[90mstderr[2m | src/screens/ReconciliationScreen.test.tsx[2m > [22m[2mReconciliationScreen[2m > [22m[2mkeeps 
+the review available after a failed save so it can be retried
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+ [32mÔ£ô[39m src/screens/ReconciliationScreen.test.tsx [2m([22m[2m6 tests[22m[2m)[22m[32m 95[2mms[22m[39m
+[90mstderr[2m | src/screens/GoalDetailScreen.test.tsx[2m > [22m[2mGoalDetailScreen[2m > [22m[2mrenders full 
+savings facts and preserves funding, edit, and archive actions
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+ [32mÔ£ô[39m src/data/sqliteRepository.test.ts [2m([22m[2m8 tests[22m[2m)[22m[33m 477[2mms[22m[39m
+[90mstderr[2m | src/screens/BudgetsScreen.test.tsx[2m > [22m[2mBudgetsScreen floating action button[2m > 
+[22m[2mrenders one FAB above the tab bar that navigates to FastEntry
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/GoalDetailScreen.test.tsx[2m > [22m[2mGoalDetailScreen[2m > [22m[2mrenders missing 
+goal and repository error recovery states
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/GoalDetailScreen.test.tsx[2m > [22m[2mGoalDetailScreen[2m > [22m[2mrenders missing 
+goal and repository error recovery states
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/GoalDetailScreen.test.tsx[2m > [22m[2mGoalDetailScreen[2m > [22m[2mrenders 
+insufficient debt history and target-reached states
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/GoalDetailScreen.test.tsx[2m > [22m[2mGoalDetailScreen[2m > [22m[2mrenders 
+insufficient debt history and target-reached states
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/GoalDetailScreen.test.tsx[2m > [22m[2mGoalDetailScreen[2m > [22m[2mshows archived 
+account recovery copy
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/GoalDetailScreen.test.tsx[2m > [22m[2mGoalDetailScreen[2m > [22m[2mrenders 
+available debt trend bars when the read model provides history
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/BudgetsScreen.test.tsx[2m > [22m[2mBudgetsScreen floating action button[2m > 
+[22m[2mpads scroll content so the last budget clears the FAB and tab bar
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/BudgetsScreen.test.tsx[2m > [22m[2mBudgetsScreen monitoring[2m > [22m[2mopens an 
+existing budget in the edit screen
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+ [32mÔ£ô[39m src/screens/GoalDetailScreen.test.tsx [2m([22m[2m5 tests[22m[2m)[22m[32m 46[2mms[22m[39m
+[90mstderr[2m | src/screens/BudgetsScreen.test.tsx[2m > [22m[2mBudgetsScreen monitoring[2m > [22m[2moffers 
+management from the empty state
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/BudgetsScreen.test.tsx[2m > [22m[2mBudgetsScreen monitoring[2m > [22m[2mshows 
+package-derived progress and visible rollover/status text
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/BudgetsScreen.test.tsx[2m > [22m[2mBudgetsScreen monitoring[2m > [22m[2mrenders 
+utilization from the read model and animates to its exact value once
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/BudgetsScreen.test.tsx[2m > [22m[2mBudgetsScreen available to spend[2m > 
+[22m[2mrenders the repository remaining-budget label with currency and the current period
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/BudgetsScreen.test.tsx[2m > [22m[2mBudgetsScreen available to spend[2m > 
+[22m[2mdoes not render the recent transactions list on Budgets
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/BudgetsScreen.test.tsx[2m > [22m[2mBudgetsScreen available to spend[2m > 
+[22m[2mshows an accessible loading state without an amount
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/BudgetsScreen.test.tsx[2m > [22m[2mBudgetsScreen available to spend[2m > 
+[22m[2mshows an error with a retry action that reloads the amount
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/BudgetsScreen.test.tsx[2m > [22m[2mBudgetsScreen available to spend[2m > 
+[22m[2moffers a backup restore hint instead of retry for non-retryable recovery
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/BudgetsScreen.test.tsx[2m > [22m[2mBudgetsScreen available to spend[2m > 
+[22m[2mexplains the empty state instead of showing a zero amount when no budget is active
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+ [32mÔ£ô[39m src/screens/BudgetsScreen.test.tsx [2m([22m[2m12 tests[22m[2m)[22m[32m 53[2mms[22m[39m
+[90mstderr[2m | src/screens/FastEntryScreen.test.tsx[2m > [22m[2mFastEntry repeat handoff[2m > [22m[2mprefills 
+the repeat draft and saves edited values through addTransaction
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/FastEntryScreen.test.tsx[2m > [22m[2mFastEntry repeat handoff[2m > [22m[2mkeeps 
+stale selections replaceable and explains archived choices
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/FastEntryScreen.test.tsx[2m > [22m[2mFastEntry repeat handoff[2m > [22m[2mkeeps 
+the repeat draft on persistence failure
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/FastEntryScreen.test.tsx[2m > [22m[2mFastEntry repeat handoff[2m > [22m[2mcancels 
+a repeat without calling addTransaction
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+ [32mÔ£ô[39m src/screens/FastEntryScreen.test.tsx [2m([22m[2m48 tests[22m[2m)[22m[33m 1315[2mms[22m[39m
+[90mstderr[2m | src/screens/CreditCardStatementsScreen.test.tsx[2m > [22m[2mCreditCardStatementsScreen[2m > 
+[22m[2mrenders immutable statement snapshots and repayment history
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/BudgetEditorScreen.test.tsx[2m > [22m[2mBudgetEditorScreen[2m > [22m[2mpre-fills 
+an existing budget and keeps scope fixed
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CreditCardStatementsScreen.test.tsx[2m > [22m[2mCreditCardStatementsScreen[2m > 
+[22m[2mshows empty states and reminder-unavailable messaging
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/CreditCardStatementsScreen.test.tsx[2m > [22m[2mCreditCardStatementsScreen[2m > 
+[22m[2mshows loading errors and retries statement loading
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/BudgetEditorScreen.test.tsx[2m > [22m[2mBudgetEditorScreen[2m > [22m[2mconfirms 
+discard and keeps the draft when cancelled
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+ [32mÔ£ô[39m src/screens/CreditCardStatementsScreen.test.tsx [2m([22m[2m3 tests[22m[2m)[22m[32m 31[2mms[22m[39m
+[90mstderr[2m | src/screens/BudgetEditorScreen.test.tsx[2m > [22m[2mBudgetEditorScreen[2m > [22m[2mpreserves 
+values and disables Save on repository failure
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/BudgetEditorScreen.test.tsx[2m > [22m[2mBudgetEditorScreen save feedback and native 
+back[2m > [22m[2mshows an inline duplicate-name error and keeps Save enabled
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/BudgetEditorScreen.test.tsx[2m > [22m[2mBudgetEditorScreen save feedback and native 
+back[2m > [22m[2mignores a second tap in the same frame so the budget saves once
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/BudgetEditorScreen.test.tsx[2m > [22m[2mBudgetEditorScreen save feedback and native 
+back[2m > [22m[2mshows success feedback and goes back after a successful save
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/BudgetEditorScreen.test.tsx[2m > [22m[2mBudgetEditorScreen save feedback and native 
+back[2m > [22m[2mruns the discard guard on native back when the form is dirty
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/BudgetEditorScreen.test.tsx[2m > [22m[2mBudgetEditorScreen archive action[2m > 
+[22m[2mis disabled with a reason while the draft is dirty
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/BudgetEditorScreen.test.tsx[2m > [22m[2mBudgetEditorScreen archive action[2m > 
+[22m[2mis disabled while saving
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/BudgetEditorScreen.test.tsx[2m > [22m[2mBudgetEditorScreen archive action[2m > 
+[22m[2mshows the archive confirmation with the disclosure and a destructive confirm
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/BudgetEditorScreen.test.tsx[2m > [22m[2mBudgetEditorScreen archive action[2m > 
+[22m[2marchives the budget after confirmation, refreshes, and goes back
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/BudgetEditorScreen.test.tsx[2m > [22m[2mBudgetEditorScreen archive action[2m > 
+[22m[2mdoes nothing when the archive confirmation is cancelled
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/BudgetEditorScreen.test.tsx[2m > [22m[2mBudgetEditorScreen archive action[2m > 
+[22m[2mshows the repository error and stays on the screen when archive fails
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+ [32mÔ£ô[39m src/screens/BudgetEditorScreen.test.tsx [2m([22m[2m13 tests[22m[2m)[22m[32m 107[2mms[22m[39m
+[90mstderr[2m | src/screens/AboutScreen.test.tsx[2m > [22m[2mAbout header[2m > [22m[2mrenders no in-body 
+title; the native header is the only title
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AboutScreen.test.tsx[2m > [22m[2mAbout[2m > [22m[2mshows the approved public name, 
+category, and tagline
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/screens/AboutScreen.test.tsx[2m > [22m[2mAbout[2m > [22m[2muses native Expo metadata and 
+bundled license data
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+ [32mÔ£ô[39m src/screens/AboutScreen.test.tsx [2m([22m[2m4 tests[22m[2m)[22m[32m 31[2mms[22m[39m
+[90mstderr[2m | src/hooks/useRepositoryData.test.tsx[2m > [22m[2museRepositoryData[2m > [22m[2mshares an 
+in-flight load so connected retries do not duplicate effects
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/hooks/useRepositoryData.test.tsx[2m > [22m[2museRepositoryData[2m > [22m[2mshares an 
+in-flight load so connected retries do not duplicate effects
+[22m[39mThe current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/hooks/useRepositoryData.test.tsx[2m > [22m[2museRepositoryData[2m > [22m[2mrecovers 
+successfully after a first transient load failure
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/hooks/useRepositoryData.test.tsx[2m > [22m[2museRepositoryData[2m > [22m[2mrecovers 
+successfully after a first transient load failure
+[22m[39mThe current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+Local data load failed Error: SELECT * FROM transactions
+    at [90mC:\KJDS\Pet Projects\Personal Expense and Budget 
+Tracker\Code\ExpenseTracker\apps\mobile\[39msrc\hooks\useRepositoryData.test.tsx:75:30
+    at file:///C:/KJDS/Pet%20Projects/Personal%20Expense%20and%20Budget%20Tracker/Code/ExpenseTracker/node_modules/[4m
+.pnpm[24m/@vitest+runner@3.2.7/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:155:11
+    at file:///C:/KJDS/Pet%20Projects/Personal%20Expense%20and%20Budget%20Tracker/Code/ExpenseTracker/node_modules/[4m
+.pnpm[24m/@vitest+runner@3.2.7/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:752:26
+    at file:///C:/KJDS/Pet%20Projects/Personal%20Expense%20and%20Budget%20Tracker/Code/ExpenseTracker/node_modules/[4m
+.pnpm[24m/@vitest+runner@3.2.7/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1897:20
+    at new Promise (<anonymous>)
+    at runWithTimeout (file:///C:/KJDS/Pet%20Projects/Personal%20Expense%20and%20Budget%20Tracker/Code/ExpenseTracker/n
+ode_modules/[4m.pnpm[24m/@vitest+runner@3.2.7/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1863:10)
+    at runTest (file:///C:/KJDS/Pet%20Projects/Personal%20Expense%20and%20Budget%20Tracker/Code/ExpenseTracker/node_mod
+ules/[4m.pnpm[24m/@vitest+runner@3.2.7/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1574:12)
+    at runSuite (file:///C:/KJDS/Pet%20Projects/Personal%20Expense%20and%20Budget%20Tracker/Code/ExpenseTracker/node_mo
+dules/[4m.pnpm[24m/@vitest+runner@3.2.7/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1729:8)
+    at runSuite (file:///C:/KJDS/Pet%20Projects/Personal%20Expense%20and%20Budget%20Tracker/Code/ExpenseTracker/node_mo
+dules/[4m.pnpm[24m/@vitest+runner@3.2.7/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1729:8)
+    at runFiles (file:///C:/KJDS/Pet%20Projects/Personal%20Expense%20and%20Budget%20Tracker/Code/ExpenseTracker/node_mo
+dules/[4m.pnpm[24m/@vitest+runner@3.2.7/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1787:3)
+The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/hooks/useRepositoryData.test.tsx[2m > [22m[2museRepositoryData[2m > [22m[2mrecovers 
+successfully after a first transient load failure
+[22m[39mThe current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/hooks/useRepositoryData.test.tsx[2m > [22m[2museRepositoryData[2m > [22m[2mrecovers 
+successfully after a first transient load failure
+[22m[39mThe current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/hooks/useRepositoryData.test.tsx[2m > [22m[2museRepositoryData[2m > [22m[2mkeeps a 
+permanent unsupported-schema failure non-retryable
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+The current testing environment is not configured to support act(...)
+
+[90mstderr[2m | src/hooks/useRepositoryData.test.tsx[2m > [22m[2museRepositoryData[2m > [22m[2mkeeps a 
+permanent unsupported-schema failure non-retryable
+[22m[39mThe current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+Local data load failed Error [UnsupportedSchemaError]: Database schema version 999 is newer
+    at [90mC:\KJDS\Pet Projects\Personal Expense and Budget 
+Tracker\Code\ExpenseTracker\apps\mobile\[39msrc\hooks\useRepositoryData.test.tsx:107:19
+    at file:///C:/KJDS/Pet%20Projects/Personal%20Expense%20and%20Budget%20Tracker/Code/ExpenseTracker/node_modules/[4m
+.pnpm[24m/@vitest+runner@3.2.7/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:155:11
+    at file:///C:/KJDS/Pet%20Projects/Personal%20Expense%20and%20Budget%20Tracker/Code/ExpenseTracker/node_modules/[4m
+.pnpm[24m/@vitest+runner@3.2.7/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:752:26
+    at file:///C:/KJDS/Pet%20Projects/Personal%20Expense%20and%20Budget%20Tracker/Code/ExpenseTracker/node_modules/[4m
+.pnpm[24m/@vitest+runner@3.2.7/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1897:20
+    at new Promise (<anonymous>)
+    at runWithTimeout (file:///C:/KJDS/Pet%20Projects/Personal%20Expense%20and%20Budget%20Tracker/Code/ExpenseTracker/n
+ode_modules/[4m.pnpm[24m/@vitest+runner@3.2.7/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1863:10)
+    at runTest (file:///C:/KJDS/Pet%20Projects/Personal%20Expense%20and%20Budget%20Tracker/Code/ExpenseTracker/node_mod
+ules/[4m.pnpm[24m/@vitest+runner@3.2.7/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1574:12)
+    at runSuite (file:///C:/KJDS/Pet%20Projects/Personal%20Expense%20and%20Budget%20Tracker/Code/ExpenseTracker/node_mo
+dules/[4m.pnpm[24m/@vitest+runner@3.2.7/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1729:8)
+    at runSuite (file:///C:/KJDS/Pet%20Projects/Personal%20Expense%20and%20Budget%20Tracker/Code/ExpenseTracker/node_mo
+dules/[4m.pnpm[24m/@vitest+runner@3.2.7/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1729:8)
+    at runFiles (file:///C:/KJDS/Pet%20Projects/Personal%20Expense%20and%20Budget%20Tracker/Code/ExpenseTracker/node_mo
+dules/[4m.pnpm[24m/@vitest+runner@3.2.7/node_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1787:3)
+The current testing environment is not configured to support act(...)
+
+ [32mÔ£ô[39m src/hooks/useRepositoryData.test.tsx [2m([22m[2m3 tests[22m[2m)[22m[32m 35[2mms[22m[39m
+ [32mÔ£ô[39m src/data/categories.test.ts [2m([22m[2m25 tests[22m[2m)[22m[32m 29[2mms[22m[39m
+ [32mÔ£ô[39m src/screens/entryForm.test.tsx [2m([22m[2m12 tests[22m[2m)[22m[32m 27[2mms[22m[39m
+ [32mÔ£ô[39m src/data/query.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 20[2mms[22m[39m
+ [32mÔ£ô[39m src/screens/AccountSummary.test.tsx [2m([22m[2m8 tests[22m[2m)[22m[32m 50[2mms[22m[39m
+ [32mÔ£ô[39m src/reminders/expenseReminderService.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 19[2mms[22m[39m
+[90mstderr[2m | src/App.navigation.test.tsx[2m > [22m[2mbottom navigation behavior[2m > [22m[2mshows retryable 
+database recovery copy and runs the retry action
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/App.navigation.test.tsx[2m > [22m[2mbottom navigation behavior[2m > [22m[2mrenders 
+permanent unsupported-schema failures without a retry control
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/App.navigation.test.tsx[2m > [22m[2mbottom navigation behavior[2m > [22m[2mrenders exactly 
+five primary tabs and updates the selected tab
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/App.navigation.test.tsx[2m > [22m[2mbottom navigation behavior[2m > [22m[2mkeeps tab 
+selection immediate and legible in reduced-motion mode
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/App.navigation.test.tsx[2m > [22m[2mbottom navigation behavior[2m > [22m[2mopens the 
+workspace switcher from the Workspace tab without selecting it
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/App.navigation.test.tsx[2m > [22m[2mbottom navigation behavior[2m > [22m[2mopens direct 
+root-stack routes and back navigation returns to Tabs
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/App.navigation.test.tsx[2m > [22m[2mbottom navigation behavior[2m > [22m[2mopens 
+ReportDetail in the native stack and Back returns to the Reports overview
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/App.navigation.test.tsx[2m > [22m[2mcategory editor route[2m > [22m[2mregisters 
+CategoryEditor for create mode with the New category title
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/App.navigation.test.tsx[2m > [22m[2mcategory editor route[2m > [22m[2mregisters 
+CategoryEditor with categoryId and the Edit category title
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/App.navigation.test.tsx[2m > [22m[2mdirty draft navigating to settings from the workspace 
+header[2m > [22m[2mshows Keep editing / Discard for a dirty draft and navigates to settings only after Discard
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+ [32mÔ£ô[39m src/App.navigation.test.tsx [2m([22m[2m14 tests[22m[2m)[22m[32m 90[2mms[22m[39m
+ [32mÔ£ô[39m src/screens/entryFormValidation.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 17[2mms[22m[39m
+[90mstderr[2m | src/hooks/useReportExport.test.tsx[2m > [22m[2museReportExport[2m > [22m[2mreports contextual 
+export success without changing report parameters
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+ [32mÔ£ô[39m src/data/displayFormat.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 13[2mms[22m[39m
+[90mstderr[2m | src/hooks/useReportExport.test.tsx[2m > [22m[2museReportExport[2m > [22m[2mkeeps cancellation 
+visible and cancels a pending export
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+[90mstderr[2m | src/hooks/useReportExport.test.tsx[2m > [22m[2museReportExport[2m > [22m[2mshows a recoverable 
+export failure and exposes retry
+[22m[39mreact-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+
+ [32mÔ£ô[39m src/hooks/useReportExport.test.tsx [2m([22m[2m3 tests[22m[2m)[22m[32m 27[2mms[22m[39m
+ [32mÔ£ô[39m src/screens/transactionFilters.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 13[2mms[22m[39m
+ [32mÔ£ô[39m src/screens/recurringTransactions.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+ [32mÔ£ô[39m src/data/accounts.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 11[2mms[22m[39m
+ [32mÔ£ô[39m src/data/reconciliation.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+ [32mÔ£ô[39m src/data/period.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+ [32mÔ£ô[39m src/reminders/reminderContract.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32mÔ£ô[39m src/data/money.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+ [32mÔ£ô[39m src/data/mediaBackup.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32mÔ£ô[39m src/screens/guidedImport.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+ [32mÔ£ô[39m src/data/receiptAttachmentStore.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m47 passed[39m[22m[90m (47)[39m
+[2m      Tests [22m [1m[32m572 passed[39m[22m[90m (572)[39m
+[2m   Start at [22m 22:39:46
+[2m   Duration [22m 7.52s[2m (transform 10.47s, setup 0ms, collect 35.64s, tests 6.51s, environment 10ms, prepare 16.03s)[22m
+

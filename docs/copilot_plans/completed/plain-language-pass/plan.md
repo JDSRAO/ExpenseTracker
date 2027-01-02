@@ -1,6 +1,6 @@
 # Full Plain-Language Pass
 
-**Status:** planned
+**Status:** completed
 
 ## Goal and user value
 
