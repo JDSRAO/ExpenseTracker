@@ -61,6 +61,7 @@ import { RecurringTransactionsScreen } from "./screens/RecurringTransactionsScre
 import { AboutScreen } from "./screens/AboutScreen";
 import { AccountEditorScreen } from "./screens/AccountEditorScreen";
 import { BudgetEditorScreen } from "./screens/BudgetEditorScreen";
+import { CategoryEditorScreen } from "./screens/CategoryEditorScreen";
 import { WorkspaceSettingsScreen } from "./screens/WorkspaceSettingsScreen";
 import { WorkspaceSwitcherSheet } from "./components/WorkspaceSwitcherSheet";
 import { FinanceProvider, useFinance } from "./state/FinanceProvider";
@@ -440,6 +441,13 @@ export function AppNavigation(): React.JSX.Element {
           component={BudgetEditorScreen}
           options={({ route }) => ({
             title: route.params.budgetId ? "Edit budget" : "New budget",
+          })}
+        />
+        <Stack.Screen
+          name="CategoryEditor"
+          component={CategoryEditorScreen}
+          options={({ route }) => ({
+            title: route.params.categoryId ? "Edit category" : "New category",
           })}
         />
         <Stack.Screen

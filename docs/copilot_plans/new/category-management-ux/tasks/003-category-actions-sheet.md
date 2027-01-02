@@ -1,6 +1,6 @@
 # 003 - Category actions sheet
 
-**Status:** pending
+**Status:** done
 
 Plan: [category-management-ux](../plan.md)
 

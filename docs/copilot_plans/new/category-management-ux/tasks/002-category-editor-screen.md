@@ -1,6 +1,6 @@
 # 002 - Dedicated category editor screen
 
-**Status:** pending
+**Status:** done
 
 Plan: [category-management-ux](../plan.md)
 

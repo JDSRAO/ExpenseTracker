@@ -101,6 +101,63 @@ describe("SqliteFinanceRepository entry category leaves", () => {
   });
 });
 
+describe("SqliteFinanceRepository category color and icon", () => {
+  it("creates a category without color and keeps its icon", async () => {
+    const repository = await openRepository();
+    const workspaceId = await repository.activeWorkspaceId();
+
+    await repository.createCategory({
+      workspaceId,
+      name: "Test Colorless",
+      type: "EXPENSE",
+      icon: "food",
+      active: true,
+    });
+
+    const created = (await repository.categories(workspaceId)).find(
+      (category) => category.name === "Test Colorless",
+    );
+    expect(created).toBeDefined();
+    expect(created).not.toHaveProperty("color");
+    expect(created?.icon).toBe("food");
+  });
+
+  it("preserves a stored color when an update omits color and persists icon changes", async () => {
+    const repository = await openRepository();
+    const workspaceId = await repository.activeWorkspaceId();
+    await repository.createCategory({
+      workspaceId,
+      name: "Test Colored",
+      type: "EXPENSE",
+      color: "#15803D",
+      icon: "food",
+      active: true,
+    });
+    const created = (await repository.categories(workspaceId)).find(
+      (category) => category.name === "Test Colored",
+    );
+    if (!created) throw new Error("Created category was not found.");
+
+    await repository.updateCategory({
+      id: created.id,
+      name: "Test Colored Renamed",
+      type: "EXPENSE",
+      parentId: "",
+      icon: "home",
+      active: true,
+    });
+
+    const updated = (await repository.categories(workspaceId)).find(
+      (category) => category.id === created.id,
+    );
+    expect(updated).toMatchObject({
+      name: "Test Colored Renamed",
+      color: "#15803D",
+      icon: "home",
+    });
+  });
+});
+
 describe("SqliteFinanceRepository workspace currency", () => {
   beforeEach(() => {
     vi.clearAllMocks();

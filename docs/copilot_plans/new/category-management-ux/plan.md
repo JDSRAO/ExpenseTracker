@@ -1,6 +1,6 @@
 # Category Search, Compact Rows, and Dedicated Editor
 
-**Status:** planned
+**Status:** completed
 
 ## Goal
 

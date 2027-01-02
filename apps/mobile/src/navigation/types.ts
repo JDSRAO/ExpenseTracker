@@ -77,6 +77,7 @@ export type RootStackParamList = {
   About: undefined;
   AccountEditor: { accountId?: string };
   BudgetEditor: { budgetId?: string };
+  CategoryEditor: { categoryId?: string };
   FastEntry:
     | { repeatDraft: RepeatDraft; initialType?: "expense" }
     | { repeatDraft?: undefined; initialType: "expense" }

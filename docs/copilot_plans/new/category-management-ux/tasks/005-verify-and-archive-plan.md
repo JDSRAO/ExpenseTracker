@@ -1,6 +1,6 @@
 # 005 - Verify and archive plan
 
-**Status:** pending
+**Status:** done
 
 Plan: [category-management-ux](../plan.md)
 

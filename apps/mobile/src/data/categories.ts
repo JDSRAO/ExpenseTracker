@@ -16,15 +16,6 @@ export const CATEGORY_FILTER_OPTIONS = [
   ...CATEGORY_TYPE_OPTIONS,
 ] as const;
 
-export const CATEGORY_COLOR_OPTIONS = [
-  { id: "#15803D", name: "Green" },
-  { id: "#1D4ED8", name: "Blue" },
-  { id: "#B45309", name: "Amber" },
-  { id: "#BE185D", name: "Pink" },
-  { id: "#6D28D9", name: "Violet" },
-  { id: "#C2410C", name: "Orange" },
-] as const;
-
 export const CATEGORY_ICON_OPTIONS = [
   { id: "food", name: "Food" },
   { id: "home", name: "Home" },
@@ -54,7 +45,6 @@ export type CategoryDraft = {
   type: Category["type"];
   placement: CategoryPlacement;
   parentId: string;
-  color: string;
   icon: string;
   active: boolean;
 };
@@ -146,6 +136,26 @@ function byTypeThenName(a: CategoryView, b: CategoryView): number {
   );
 }
 
+function categoryRow(
+  category: CategoryView,
+  section: CategoryRowSection,
+  indented: boolean,
+  categories: readonly CategoryView[],
+  nameById: ReadonlyMap<string, string>,
+): CategoryRow {
+  return {
+    category,
+    section,
+    indented,
+    roleLabel: categoryRoleLabel(category, categories),
+    parentName:
+      category.parentId === undefined
+        ? null
+        : (nameById.get(category.parentId) ?? null),
+    subcategoryCount: liveChildren(category, categories).length,
+  };
+}
+
 /**
  * Orders category rows for display: live parents and standalone categories by type
  * then name, each parent followed by its live subcategories, archived rows last.
@@ -168,17 +178,8 @@ export function buildCategoryRows(
     category: CategoryView,
     section: CategoryRowSection,
     indented: boolean,
-  ): CategoryRow => ({
-    category,
-    section,
-    indented,
-    roleLabel: categoryRoleLabel(category, categories),
-    parentName:
-      category.parentId === undefined
-        ? null
-        : (nameById.get(category.parentId) ?? null),
-    subcategoryCount: liveChildren(category, categories).length,
-  });
+  ): CategoryRow =>
+    categoryRow(category, section, indented, categories, nameById);
 
   live
     .filter((category) => !isGroupedChild(category))
@@ -207,6 +208,74 @@ export function categoryPath(
   if (category.parentId === undefined) return category.name;
   const parent = categories.find((candidate) => candidate.id === category.parentId);
   return parent ? `${parent.name} -> ${category.name}` : category.name;
+}
+
+/** Normalized search terms: trimmed, lowercased, and split on whitespace. */
+export function categorySearchTerms(query: string): readonly string[] {
+  const trimmed = query.trim().toLowerCase();
+  return trimmed.length === 0 ? [] : trimmed.split(/\s+/);
+}
+
+function categoryMatchesTerms(
+  category: CategoryView,
+  categories: readonly CategoryView[],
+  terms: readonly string[],
+): boolean {
+  if (terms.length === 0) return true;
+  const name = category.name.toLowerCase();
+  const path = categoryPath(category, categories).toLowerCase();
+  return terms.every((term) => name.includes(term) || path.includes(term));
+}
+
+/**
+ * Whether a category matches every search term. Terms are checked against the
+ * category name and full category path, so a parent name also matches its
+ * subcategories. A blank query matches every category.
+ */
+export function categoryMatchesSearch(
+  category: CategoryView,
+  categories: readonly CategoryView[],
+  query: string,
+): boolean {
+  return categoryMatchesTerms(category, categories, categorySearchTerms(query));
+}
+
+/**
+ * Rows for the category list with search and type filtering. A blank query
+ * preserves the hierarchy from buildCategoryRows. A non-blank query returns
+ * matching rows flat with archived rows last; the type filter combines with
+ * search. Role labels, parent names, and live subcategory counts always derive
+ * from the full category list so searching or filtering never changes archive
+ * rules.
+ */
+export function searchCategoryRows(
+  categories: readonly CategoryView[],
+  query: string,
+  typeFilter: CategoryTypeFilter = "ALL",
+): readonly CategoryRow[] {
+  const terms = categorySearchTerms(query);
+  if (terms.length === 0) return buildCategoryRows(categories, typeFilter);
+
+  const nameById = new Map(categories.map((c) => [c.id, c.name]));
+  const matches = categories.filter(
+    (category) =>
+      (typeFilter === "ALL" || category.type === typeFilter) &&
+      categoryMatchesTerms(category, categories, terms),
+  );
+  const active = matches
+    .filter((category) => !category.archived)
+    .sort(byTypeThenName);
+  const archived = matches
+    .filter((category) => category.archived)
+    .sort(byTypeThenName);
+  return [
+    ...active.map((category) =>
+      categoryRow(category, "active", false, categories, nameById),
+    ),
+    ...archived.map((category) =>
+      categoryRow(category, "archived", false, categories, nameById),
+    ),
+  ];
 }
 
 /**
@@ -318,7 +387,6 @@ export function validateCategoryDetails(
       name,
       type: draft.type,
       parentId: draft.placement === "SUBCATEGORY" ? draft.parentId : "",
-      color: draft.color,
       icon: draft.icon,
       active: draft.active,
     },

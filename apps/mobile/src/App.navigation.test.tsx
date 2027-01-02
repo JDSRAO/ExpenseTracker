@@ -25,6 +25,10 @@ const navigationMocks = vi.hoisted(() => ({
   navigate: vi.fn(),
 }));
 
+const stackMocks = vi.hoisted(() => ({
+  params: {} as Record<string, Record<string, unknown> | undefined>,
+}));
+
 const motionMocks = vi.hoisted(() => ({
   reduceMotion: false,
 }));
@@ -249,10 +253,21 @@ vi.mock("@react-navigation/native-stack", async () => {
         const screens = ReactModule.Children.toArray(children) as React.ReactElement<{
           name: string;
           component: React.ComponentType;
+          options?:
+            | { title?: string }
+            | ((args: {
+                route: { name: string; params: Record<string, unknown> };
+              }) => { title?: string });
         }>[];
         const [route, setRoute] = ReactModule.useState("Tabs");
         const active = screens.find((screen) => screen.props.name === route);
         const ActiveComponent = active?.props.component;
+        const routeParams = stackMocks.params[route] ?? {};
+        const rawOptions = active?.props.options;
+        const resolvedOptions =
+          typeof rawOptions === "function"
+            ? rawOptions({ route: { name: route, params: routeParams } })
+            : rawOptions;
         return ReactModule.createElement(
           Native.View,
           null,
@@ -267,6 +282,13 @@ vi.mock("@react-navigation/native-stack", async () => {
               ReactModule.createElement(Native.Text, null, `Open ${screen.props.name}`),
             ),
           ),
+          resolvedOptions?.title
+            ? ReactModule.createElement(
+                Native.Text,
+                { accessibilityLabel: `Stack title ${route}` },
+                resolvedOptions.title,
+              )
+            : null,
           route !== "Tabs"
             ? ReactModule.createElement(
                 Native.Pressable,
@@ -346,6 +368,7 @@ vi.mock("./screens/GoalsScreen", mockScreenModule("GoalsScreen"));
 vi.mock("./screens/RecurringTransactionsScreen", mockScreenModule("RecurringTransactionsScreen"));
 vi.mock("./screens/AboutScreen", mockScreenModule("AboutScreen"));
 vi.mock("./screens/AccountEditorScreen", mockScreenModule("AccountEditorScreen"));
+vi.mock("./screens/CategoryEditorScreen", mockScreenModule("CategoryEditorScreen"));
 vi.mock("./screens/BudgetEditorScreen", mockScreenModule("BudgetEditorScreen"));
 vi.mock("./screens/WorkspaceSettingsScreen", mockScreenModule("WorkspaceSettingsScreen"));
 vi.mock("./components/WorkspaceSwitcherSheet", async () => {
@@ -395,6 +418,7 @@ afterEach(() => {
   headerMocks.screenNavigate.mockReset();
   headerMocks.selectWorkspace.mockReset();
   headerMocks.createWorkspace.mockReset();
+  stackMocks.params = {};
   resetExpenseReminderNavigationForTests();
 });
 
@@ -643,6 +667,58 @@ describe("bottom navigation behavior", () => {
         item.props.accessibilityLabel === "Open Tabs",
       ),
     ).not.toHaveLength(0);
+  });
+});
+
+describe("category editor route", () => {
+  async function openCategoryEditor(
+    params: Record<string, unknown> | undefined,
+  ): Promise<void> {
+    stackMocks.params.CategoryEditor = params;
+    await act(async () => {
+      renderer = TestRenderer.create(<AppNavigation />);
+    });
+    await act(async () => {
+      renderer!.root
+        .findAll(
+          (item) => item.props.accessibilityLabel === "Open CategoryEditor",
+        )[0]
+        ?.props.onPress();
+    });
+  }
+
+  function stackTitle(): string {
+    return renderer!.root
+      .findAll(
+        (item) =>
+          String(item.type) === "Text" &&
+          item.props.accessibilityLabel === "Stack title CategoryEditor",
+      )
+      .flatMap((item) => item.children)
+      .filter((child): child is string => typeof child === "string")
+      .join("");
+  }
+
+  it("registers CategoryEditor for create mode with the New category title", async () => {
+    await openCategoryEditor(undefined);
+
+    expect(
+      renderer!.root.findAll(
+        (node) => node.props.children === "CategoryEditorScreen screen",
+      ).length,
+    ).toBeGreaterThan(0);
+    expect(stackTitle()).toBe("New category");
+  });
+
+  it("registers CategoryEditor with categoryId and the Edit category title", async () => {
+    await openCategoryEditor({ categoryId: "category-1" });
+
+    expect(
+      renderer!.root.findAll(
+        (node) => node.props.children === "CategoryEditorScreen screen",
+      ).length,
+    ).toBeGreaterThan(0);
+    expect(stackTitle()).toBe("Edit category");
   });
 });
 

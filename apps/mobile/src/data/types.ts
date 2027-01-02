@@ -494,7 +494,8 @@ export type UpdateCategoryInput = Omit<
 > & {
   id: string;
   parentId: string;
-  color: string;
+  /** Preserve the stored color when omitted. */
+  color?: string;
   icon: string;
 };
 

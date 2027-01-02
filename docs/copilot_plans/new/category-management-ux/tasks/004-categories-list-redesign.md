@@ -1,6 +1,6 @@
 # 004 - Categories list redesign
 
-**Status:** pending
+**Status:** done
 
 Plan: [category-management-ux](../plan.md)
 

@@ -3327,13 +3327,13 @@ export class SqliteFinanceRepository implements FinanceRepository {
       ...currentWithoutPresentation
     } = current;
     void previousParentId;
-    void previousColor;
     void previousIcon;
+    const color = input.color ?? previousColor;
     const category: Category = {
       ...currentWithoutPresentation,
       name: input.name.trim(),
       ...(input.parentId === "" ? {} : { parentId: input.parentId }),
-      color: input.color,
+      ...(color === undefined ? {} : { color }),
       icon: input.icon,
       active: input.active,
       updatedAt: timestamp,

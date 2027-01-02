@@ -1,6 +1,6 @@
 # 001 - Category data, search, and color contract
 
-**Status:** pending
+**Status:** done
 
 Plan: [category-management-ux](../plan.md)
 

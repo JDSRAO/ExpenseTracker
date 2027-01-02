@@ -2,89 +2,334 @@ import {
   AppText,
   Button,
   Card,
-  DropdownField,
   EmptyState,
   Field,
   Row,
   Screen,
   useTheme,
+  useToast,
 } from "@expense/ui";
-import { useCallback, useState } from "react";
-import { ActivityIndicator, Alert, ScrollView, View } from "react-native";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { useNavigation } from "@react-navigation/native";
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  AccessibilityInfo,
+  ActivityIndicator,
+  FlatList,
+  findNodeHandle,
+  Modal,
+  Pressable,
+  StyleSheet,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  CategoryActionsSheet,
+  type CategoryAction,
+} from "../components/CategoryActionsSheet";
 import { WorkspaceHeader } from "../components/WorkspaceHeader";
 import {
   archiveBlockReason,
-  buildCategoryRows,
-  CATEGORY_ACTIVE_OPTIONS,
-  CATEGORY_COLOR_OPTIONS,
   CATEGORY_FILTER_OPTIONS,
-  CATEGORY_ICON_OPTIONS,
-  CATEGORY_PLACEMENT_OPTIONS,
-  CATEGORY_TYPE_OPTIONS,
-  eligibleParentOptions,
-  validateCategoryDetails,
-  type CategoryDraft,
-  type CategoryDraftErrors,
-  type CategoryPlacement,
+  categoryPath,
+  searchCategoryRows,
   type CategoryRow,
   type CategoryTypeFilter,
-  type ValidCategoryDetails,
 } from "../data/categories";
 import type { CategoryView } from "../data/types";
 import { useRepositoryData } from "../hooks/useRepositoryData";
+import type { RootStackParamList } from "../navigation/types";
 import { useFinance } from "../state/FinanceProvider";
 
-function emptyDraft(): CategoryDraft {
-  return {
-    name: "",
-    type: "EXPENSE",
-    placement: "STANDALONE",
-    parentId: "",
-    color: CATEGORY_COLOR_OPTIONS[0].id,
-    icon: CATEGORY_ICON_OPTIONS[0].id,
-    active: true,
-  };
+type NativeViewRef = React.ComponentRef<typeof View>;
+
+// 44x44 pt minimum hit area for icon controls inside the search field.
+const trailingIconButtonStyle = {
+  minWidth: 44,
+  minHeight: 44,
+  alignItems: "center",
+  justifyContent: "center",
+  borderRadius: 22,
+} as const;
+
+function focusNode(view: NativeViewRef | null): void {
+  if (view === null) return;
+  try {
+    const handle = findNodeHandle(view);
+    if (handle) {
+      AccessibilityInfo.setAccessibilityFocus(handle);
+    }
+  } catch {
+    return;
+  }
 }
 
 function categoryTypeLabel(type: CategoryView["type"]): string {
   return type === "INCOME" ? "Income" : "Expense";
 }
 
+function categoryStateLabel(category: CategoryView): string {
+  return category.archived
+    ? "Archived"
+    : category.active
+      ? "Active"
+      : "Inactive";
+}
+
 function pluralSubcategories(count: number): string {
   return `${count} subcategor${count === 1 ? "y" : "ies"}`;
 }
 
-function rowSummary(row: CategoryRow): string {
-  if (row.parentName !== null) {
-    return `Subcategory of ${row.parentName}`;
-  }
-  if (row.subcategoryCount > 0) {
-    return `${row.roleLabel} · ${pluralSubcategories(row.subcategoryCount)}`;
-  }
-  return row.roleLabel;
+function filterLabel(typeFilter: CategoryTypeFilter): string {
+  return (
+    CATEGORY_FILTER_OPTIONS.find((option) => option.id === typeFilter)?.name ??
+    "All categories"
+  );
+}
+
+function rowContextLine(
+  row: CategoryRow,
+  categories: readonly CategoryView[],
+  searching: boolean,
+): string {
+  const { category } = row;
+  const identity = searching
+    ? category.parentId !== undefined
+      ? categoryPath(category, categories)
+      : row.roleLabel
+    : row.parentName !== null
+      ? `Subcategory of ${row.parentName}`
+      : row.subcategoryCount > 0
+        ? `${row.roleLabel} · ${pluralSubcategories(row.subcategoryCount)}`
+        : row.roleLabel;
+  return `${identity} · ${categoryTypeLabel(category.type)} · ${categoryStateLabel(category)}`;
+}
+
+function CategoryListRow({
+  row,
+  categories,
+  searching,
+  onEdit,
+  onActions,
+}: {
+  row: CategoryRow;
+  categories: readonly CategoryView[];
+  searching: boolean;
+  onEdit: (category: CategoryView) => void;
+  onActions: (category: CategoryView) => void;
+}): React.JSX.Element {
+  const { theme } = useTheme();
+  const { category } = row;
+  const contextLine = rowContextLine(row, categories, searching);
+  const accessibilityLabel = `${category.name}, ${contextLine}`;
+  const rowText = (
+    <>
+      <AppText variant="heading">{category.name}</AppText>
+      <AppText variant="caption">{contextLine}</AppText>
+    </>
+  );
+
+  return (
+    <View
+      testID={`category-row-${category.id}`}
+      style={{ marginLeft: row.indented ? theme.spacing.lg : 0 }}
+    >
+      <Card>
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "flex-start",
+            gap: theme.spacing.sm,
+          }}
+        >
+          {category.archived ? (
+            <View
+              accessible
+              accessibilityLabel={accessibilityLabel}
+              style={{ flex: 1, gap: 2 }}
+            >
+              {rowText}
+            </View>
+          ) : (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={accessibilityLabel}
+              accessibilityHint="Opens edit category"
+              onPress={() => onEdit(category)}
+              style={{
+                flex: 1,
+                minHeight: 44,
+                justifyContent: "center",
+                gap: 2,
+              }}
+            >
+              {rowText}
+            </Pressable>
+          )}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`More actions for ${category.name}`}
+            onPress={() => onActions(category)}
+            style={{
+              minWidth: 44,
+              minHeight: 44,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <MaterialCommunityIcons
+              name="dots-vertical"
+              size={24}
+              color={theme.colors.text}
+              accessible={false}
+            />
+          </Pressable>
+        </View>
+      </Card>
+    </View>
+  );
+}
+
+function Choice({
+  label,
+  selected,
+  onPress,
+}: {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+}): React.JSX.Element {
+  const { theme } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${selected ? "Selected: " : ""}${label}`}
+      accessibilityState={{ selected }}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        minHeight: 48,
+        justifyContent: "center",
+        borderRadius: theme.radius.pill,
+        borderWidth: 1,
+        borderColor: selected ? theme.colors.primary : theme.colors.border,
+        backgroundColor: selected
+          ? theme.colors.surfaceStrong
+          : theme.colors.surface,
+        paddingHorizontal: theme.spacing.md,
+        opacity: pressed ? 0.8 : 1,
+      })}
+    >
+      <AppText variant="caption">
+        {selected ? "✓ " : ""}
+        {label}
+      </AppText>
+    </Pressable>
+  );
+}
+
+function CategoryFilterSheet({
+  visible,
+  selectedFilter,
+  onSelect,
+  onClose,
+}: {
+  visible: boolean;
+  selectedFilter: CategoryTypeFilter;
+  onSelect: (typeFilter: CategoryTypeFilter) => void;
+  onClose: () => void;
+}): React.JSX.Element {
+  const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
+  const [reduceMotion, setReduceMotion] = useState(false);
+  const headingRef = useRef<NativeViewRef>(null);
+
+  useEffect(() => {
+    let active = true;
+    void AccessibilityInfo.isReduceMotionEnabled().then((enabled) => {
+      if (active) {
+        setReduceMotion(enabled);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (visible) {
+      focusNode(headingRef.current);
+    }
+  }, [visible]);
+
+  return (
+    <Modal
+      animationType={reduceMotion ? "none" : "slide"}
+      transparent
+      visible={visible}
+      onRequestClose={onClose}
+    >
+      <View style={{ flex: 1, justifyContent: "flex-end" }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Dismiss category filter"
+          onPress={onClose}
+          style={[
+            StyleSheet.absoluteFill,
+            { backgroundColor: "rgba(0,0,0,0.4)" },
+          ]}
+        />
+        <View
+          accessibilityViewIsModal
+          style={{
+            backgroundColor: theme.colors.background,
+            borderTopLeftRadius: theme.radius.lg,
+            borderTopRightRadius: theme.radius.lg,
+            paddingTop: theme.spacing.lg,
+            paddingBottom: Math.max(insets.bottom, theme.spacing.lg),
+            paddingHorizontal: theme.spacing.lg,
+            gap: theme.spacing.md,
+          }}
+        >
+          <Row>
+            <View
+              ref={headingRef}
+              accessible
+              accessibilityRole="header"
+              accessibilityLabel="Filter categories"
+              style={{ flex: 1, minHeight: 44, justifyContent: "center" }}
+            >
+              <AppText variant="heading">Filter categories</AppText>
+            </View>
+            <Button label="Close" variant="secondary" onPress={onClose} />
+          </Row>
+          <View style={{ gap: theme.spacing.sm }}>
+            {CATEGORY_FILTER_OPTIONS.map((option) => (
+              <Choice
+                key={option.id}
+                label={option.name}
+                selected={option.id === selectedFilter}
+                onPress={() => onSelect(option.id as CategoryTypeFilter)}
+              />
+            ))}
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
 }
 
 export function CategoriesScreen(): React.JSX.Element {
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { repository, workspaceId, refreshToken, refresh } = useFinance();
   const { theme } = useTheme();
+  const { showToast } = useToast();
+  const [search, setSearch] = useState("");
+  const searchInputRef = useRef<React.ComponentRef<typeof Field>>(null);
   const [typeFilter, setTypeFilter] = useState<CategoryTypeFilter>("ALL");
-  const [formOpen, setFormOpen] = useState(false);
-  const [editing, setEditing] = useState<CategoryView | null>(null);
-  const [draft, setDraft] = useState<CategoryDraft>(emptyDraft);
-  const [fieldErrors, setFieldErrors] = useState<CategoryDraftErrors>({});
-  const [saving, setSaving] = useState(false);
-  const [formError, setFormError] = useState("");
-  const [archiveError, setArchiveError] = useState<{
-    categoryId: string;
-    message: string;
-  } | null>(null);
-  const [archivingId, setArchivingId] = useState<string | null>(null);
-  const [unarchivingId, setUnarchivingId] = useState<string | null>(null);
-  const [unarchiveError, setUnarchiveError] = useState<{
-    categoryId: string;
-    message: string;
-  } | null>(null);
-  const [successMessage, setSuccessMessage] = useState("");
+  const [filterSheetOpen, setFilterSheetOpen] = useState(false);
+  const [actionCategoryId, setActionCategoryId] = useState<string | null>(null);
 
   const load = useCallback(
     () => repository.categories(workspaceId),
@@ -92,499 +337,233 @@ export function CategoriesScreen(): React.JSX.Element {
   );
   const { data, loading, error, retry } = useRepositoryData(load, refreshToken);
 
-  const openCreateForm = (): void => {
-    setEditing(null);
-    setDraft(emptyDraft());
-    setFieldErrors({});
-    setFormError("");
-    setSuccessMessage("");
-    setFormOpen(true);
+  const categories: readonly CategoryView[] = data ?? [];
+  const initialLoading = loading && data === null;
+  const showSearch = !error && !initialLoading && categories.length > 0;
+  const searching = search.trim().length > 0;
+  const rows: readonly CategoryRow[] = showSearch
+    ? searchCategoryRows(categories, search, typeFilter)
+    : [];
+  const actionCategory =
+    actionCategoryId === null
+      ? null
+      : (categories.find((category) => category.id === actionCategoryId) ??
+        null);
+
+  // Clearing the search keeps focus in the input so the user can type a new query.
+  const clearSearch = (): void => {
+    setSearch("");
+    searchInputRef.current?.focus();
   };
 
-  const openEditForm = (category: CategoryView): void => {
-    setEditing(category);
-    setDraft({
-      name: category.name,
-      type: category.type,
-      placement: category.parentId === undefined ? "STANDALONE" : "SUBCATEGORY",
-      parentId: category.parentId ?? "",
-      color: category.color ?? CATEGORY_COLOR_OPTIONS[0].id,
-      icon: category.icon ?? CATEGORY_ICON_OPTIONS[0].id,
-      active: category.active,
-    });
-    setFieldErrors({});
-    setFormError("");
-    setSuccessMessage("");
-    setFormOpen(true);
+  const showAllCategories = (): void => {
+    setTypeFilter("ALL");
   };
 
-  const closeForm = (): void => {
-    setFormOpen(false);
-    setEditing(null);
-    setFieldErrors({});
-    setFormError("");
+  const openEditCategory = (category: CategoryView): void => {
+    navigation.navigate("CategoryEditor", { categoryId: category.id });
   };
 
-  const updateDraft = <K extends keyof CategoryDraft>(
-    key: K,
-    value: CategoryDraft[K],
-  ): void => {
-    setDraft((current) => ({ ...current, [key]: value }));
-    setFieldErrors((current) => ({ ...current, [key]: undefined }));
-    setFormError("");
+  const openCreateCategory = (): void => {
+    navigation.navigate("CategoryEditor", {});
   };
 
-  const chooseType = (type: CategoryDraft["type"]): void => {
-    // A parent choice belongs to one type, so changing type clears it.
-    setDraft((current) => ({ ...current, type, parentId: "" }));
-    setFieldErrors({});
-    setFormError("");
+  const openActions = (category: CategoryView): void => {
+    setActionCategoryId(category.id);
   };
 
-  const choosePlacement = (placement: CategoryPlacement): void => {
-    setDraft((current) => ({
-      ...current,
-      placement,
-      parentId: placement === "STANDALONE" ? "" : current.parentId,
-    }));
-    setFieldErrors({});
-    setFormError("");
+  const archiveCategory = async (category: CategoryView): Promise<void> => {
+    await repository.archiveCategory(category.id);
   };
 
-  const persistCategory = async (value: ValidCategoryDetails): Promise<void> => {
-    setSaving(true);
-    setFormError("");
-    setSuccessMessage("");
-    try {
-      if (editing === null) {
-        await repository.createCategory({
-          workspaceId,
-          ...value,
-        });
-        setSuccessMessage("Category created and saved on this device.");
-      } else {
-        await repository.updateCategory({
-          id: editing.id,
-          ...value,
-        });
-        setSuccessMessage("Category updated and saved on this device.");
-      }
-      closeForm();
-      refresh();
-    } catch (cause) {
-      setFormError(
-        cause instanceof Error
-          ? `${cause.message} Review the details and retry.`
-          : "The category could not be saved. Check the details and retry.",
-      );
-    } finally {
-      setSaving(false);
-    }
+  const restoreCategory = async (category: CategoryView): Promise<void> => {
+    await repository.unarchiveCategory(category.id);
   };
 
-  const saveCategory = async (): Promise<void> => {
-    const result = validateCategoryDetails(draft);
-    if (!result.valid) {
-      setFieldErrors(result.errors);
-      setFormError("Check the highlighted category details and try again.");
-      return;
-    }
-
-    if (editing !== null && result.value.parentId !== (editing.parentId ?? "")) {
-      // Reparenting changes where the category appears; confirm before saving.
-      const target =
-        result.value.parentId === ""
-          ? "a standalone category"
-          : `under ${categories.find((item) => item.id === result.value.parentId)?.name ?? "the selected parent"}`;
-      Alert.alert(
-        `Move ${editing.name}?`,
-        `${editing.name} will move to ${target}. Transaction history and its category labels stay unchanged.`,
-        [
-          { text: "Cancel", style: "cancel" },
-          {
-            text: "Move category",
-            onPress: () => void persistCategory(result.value),
-          },
-        ],
-      );
-      return;
-    }
-
-    await persistCategory(result.value);
-  };
-
-  const archive = async (category: CategoryView): Promise<void> => {
-    setArchivingId(category.id);
-    setArchiveError(null);
-    setSuccessMessage("");
-    try {
-      await repository.archiveCategory(category.id);
-      setSuccessMessage(
-        `${category.name} archived. Historical transaction labels remain available.`,
-      );
-      refresh();
-    } catch (cause) {
-      setArchiveError({
-        categoryId: category.id,
-        message:
-          cause instanceof Error
-            ? cause.message
-            : "The category could not be archived.",
-      });
-    } finally {
-      setArchivingId(null);
-    }
-  };
-
-  const confirmArchive = (category: CategoryView): void => {
-    Alert.alert(
-      `Archive ${category.name}?`,
-      "The category will be hidden from new activity. Existing transaction history and its category label will remain unchanged.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Archive category",
-          style: "destructive",
-          onPress: () => void archive(category),
-        },
-      ],
+  const handleActionSuccess = (action: CategoryAction): void => {
+    refresh();
+    showToast(
+      action === "archive" ? "Category archived" : "Category restored",
     );
   };
 
-  const unarchive = async (category: CategoryView): Promise<void> => {
-    setUnarchivingId(category.id);
-    setUnarchiveError(null);
-    setSuccessMessage("");
-    try {
-      await repository.unarchiveCategory(category.id);
-      setSuccessMessage(
-        `${category.name} restored. It is available for new activity again.`,
-      );
-      refresh();
-    } catch (cause) {
-      setUnarchiveError({
-        categoryId: category.id,
-        message:
-          cause instanceof Error
-            ? cause.message
-            : "The category could not be restored.",
-      });
-    } finally {
-      setUnarchivingId(null);
-    }
-  };
+  const listHeader = (
+    <View style={{ gap: theme.spacing.md }}>
+      <AppText variant="caption">
+        Manage income and expense categories on this device. Editing a seeded
+        default is supported; category types stay fixed to preserve history.
+      </AppText>
 
-  const confirmUnarchive = (category: CategoryView): void => {
-    Alert.alert(
-      `Restore ${category.name}?`,
-      "The category will be available for new activity again. Historical transaction labels stay unchanged.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Restore category",
-          onPress: () => void unarchive(category),
-        },
-      ],
-    );
-  };
+      <Button
+        label="Add category"
+        accessibilityLabel="Add a new category"
+        onPress={openCreateCategory}
+      />
 
-  const categories = data ?? [];
-  const rows = buildCategoryRows(categories, typeFilter);
-  const parentChoices = eligibleParentOptions({
-    categories,
-    type: draft.type,
-    editingId: editing?.id ?? null,
-    selectedParentId: draft.parentId,
-  });
-  const editingBlockers =
-    editing === null ? 0 : categories.filter((item) => item.parentId === editing.id && !item.archived).length;
+      {initialLoading ? (
+        <ActivityIndicator
+          accessibilityLabel="Loading categories"
+          style={{ margin: 24 }}
+        />
+      ) : null}
+
+      {error ? (
+        <Card>
+          <EmptyState
+            title="Categories unavailable"
+            description={`${error} Your saved category data has not been changed.`}
+          />
+          <Button label="Retry loading categories" onPress={retry} />
+        </Card>
+      ) : null}
+
+      {!initialLoading && !error && data !== null && categories.length === 0 ? (
+        <EmptyState
+          title="No categories"
+          description="Create an income or expense category to organize future transactions."
+        />
+      ) : null}
+
+      {showSearch && rows.length === 0 ? (
+        <EmptyState
+          title="No matching categories"
+          description={
+            searching
+              ? "Try a different search or adjust the category filter."
+              : "Show all categories to see every category."
+          }
+          action={
+            <Row style={{ justifyContent: "center", flexWrap: "wrap" }}>
+              {searching ? (
+                <Button
+                  label="Clear search"
+                  variant="secondary"
+                  onPress={clearSearch}
+                />
+              ) : null}
+              {typeFilter !== "ALL" ? (
+                <Button
+                  label="Show all categories"
+                  variant="secondary"
+                  onPress={showAllCategories}
+                />
+              ) : null}
+            </Row>
+          }
+        />
+      ) : null}
+    </View>
+  );
 
   return (
     <Screen padded={false}>
-      <ScrollView
-        contentContainerStyle={{
-          padding: theme.spacing.lg,
-          paddingBottom: theme.spacing.xl,
-          gap: theme.spacing.md,
+      <View
+        style={{
+          flex: 1,
+          paddingHorizontal: theme.spacing.lg,
+          paddingTop: theme.spacing.lg,
         }}
-        keyboardShouldPersistTaps="handled"
       >
         <WorkspaceHeader />
-        <AppText variant="caption">
-          Manage income and expense categories on this device. Editing a seeded
-          default is supported; category types stay fixed to preserve history.
-        </AppText>
-
-        {successMessage ? (
-          <AppText accessibilityRole="alert" color={theme.colors.primary}>
-            {successMessage}
-          </AppText>
-        ) : null}
-
-        {error ? (
-          <Card>
-            <EmptyState
-              title="Categories unavailable"
-              description={`${error} Your saved category data has not been changed.`}
-            />
-            <Button label="Retry loading categories" onPress={retry} />
-          </Card>
-        ) : null}
-
-        <Button
-          label="Add category"
-          accessibilityLabel="Add a new category"
-          onPress={openCreateForm}
-        />
-
-        {formOpen ? (
-          <Card
-            accessibilityLabel={
-              editing ? "Edit category form" : "New category form"
-            }
-          >
-            <AppText variant="heading" accessibilityRole="header">
-              {editing ? "Edit category" : "New category"}
-            </AppText>
+        {showSearch ? (
+          <View style={{ marginBottom: theme.spacing.sm }}>
             <Field
-              label="Category name"
-              value={draft.name}
-              onChangeText={(value) => updateDraft("name", value)}
-              placeholder="For example, Travel"
-              maxLength={60}
-              returnKeyType="next"
-              {...(fieldErrors.name === undefined
-                ? {}
-                : { error: fieldErrors.name })}
-            />
-            {editing === null ? (
-              <DropdownField
-                label="Category type"
-                options={CATEGORY_TYPE_OPTIONS}
-                selectedId={draft.type}
-                onSelect={(type) =>
-                  chooseType(type as CategoryDraft["type"])
-                }
-              />
-            ) : (
-              <View>
-                <AppText variant="caption">Category type</AppText>
-                <AppText>{categoryTypeLabel(draft.type)}</AppText>
-                <AppText variant="caption">
-                  Type cannot be changed after creation, to preserve history.
-                </AppText>
-              </View>
-            )}
-            {editingBlockers > 0 ? (
-              <AppText variant="caption">
-                {`This category has ${pluralSubcategories(editingBlockers)}. Reparent or archive them before changing its placement.`}
-              </AppText>
-            ) : (
-              <>
-                <DropdownField
-                  label="Category placement"
-                  options={CATEGORY_PLACEMENT_OPTIONS}
-                  selectedId={draft.placement}
-                  onSelect={(placement) =>
-                    choosePlacement(placement as CategoryPlacement)
-                  }
-                />
-                {draft.placement === "SUBCATEGORY" ? (
-                  parentChoices.length === 0 && draft.parentId === "" ? (
-                    <AppText variant="caption" color={theme.colors.danger}>
-                      {`No standalone ${draft.type.toLowerCase()} categories are available to be a parent. Create one first, or choose Standalone category.`}
-                    </AppText>
-                  ) : (
-                    <>
-                      <DropdownField
-                        label="Parent category"
-                        options={parentChoices}
-                        selectedId={draft.parentId}
-                        emptyMessage="Choose a parent category"
-                        onSelect={(parentId) =>
-                          updateDraft("parentId", parentId)
-                        }
+              ref={searchInputRef}
+              label="Search categories or parents"
+              value={search}
+              onChangeText={setSearch}
+              placeholder="Search categories"
+              returnKeyType="search"
+              trailing={
+                <View style={{ flexDirection: "row", alignItems: "center" }}>
+                  {search.length > 0 ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Clear search"
+                      onPress={clearSearch}
+                      style={trailingIconButtonStyle}
+                    >
+                      <MaterialCommunityIcons
+                        name="close-circle"
+                        size={20}
+                        color={theme.colors.muted}
+                        accessible={false}
                       />
-                      {fieldErrors.parentId ? (
-                        <AppText
-                          accessibilityRole="alert"
-                          color={theme.colors.danger}
-                        >
-                          {fieldErrors.parentId}
-                        </AppText>
-                      ) : null}
-                    </>
-                  )
-                ) : null}
-              </>
-            )}
-            <DropdownField
-              label="Category color"
-              options={CATEGORY_COLOR_OPTIONS}
-              selectedId={draft.color}
-              onSelect={(color) => updateDraft("color", color)}
+                    </Pressable>
+                  ) : null}
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Filter categories, currently ${filterLabel(typeFilter)}`}
+                    accessibilityState={{ selected: typeFilter !== "ALL" }}
+                    onPress={() => setFilterSheetOpen(true)}
+                    style={[
+                      trailingIconButtonStyle,
+                      typeFilter !== "ALL"
+                        ? { backgroundColor: theme.colors.surfaceStrong }
+                        : null,
+                    ]}
+                  >
+                    <MaterialCommunityIcons
+                      name={typeFilter !== "ALL" ? "filter" : "filter-outline"}
+                      size={22}
+                      color={
+                        typeFilter !== "ALL"
+                          ? theme.colors.primary
+                          : theme.colors.muted
+                      }
+                      accessible={false}
+                    />
+                  </Pressable>
+                </View>
+              }
             />
-            <DropdownField
-              label="Category icon"
-              options={CATEGORY_ICON_OPTIONS}
-              selectedId={draft.icon}
-              onSelect={(icon) => updateDraft("icon", icon)}
-            />
-            <DropdownField
-              label="Category activity"
-              options={CATEGORY_ACTIVE_OPTIONS}
-              selectedId={draft.active ? "active" : "inactive"}
-              onSelect={(active) => updateDraft("active", active === "active")}
-            />
-            {formError ? (
-              <AppText accessibilityRole="alert" color={theme.colors.danger}>
-                {formError}
-              </AppText>
-            ) : null}
-            <View style={{ gap: theme.spacing.sm }}>
-              <Button
-                label={
-                  editing ? "Save category changes" : "Create category"
-                }
-                busy={saving}
-                onPress={() => void saveCategory()}
-              />
-              <Button
-                label="Cancel"
-                variant="secondary"
-                disabled={saving}
-                onPress={closeForm}
-              />
-            </View>
-          </Card>
+          </View>
         ) : null}
-
-        <DropdownField
-          label="Show categories"
-          options={CATEGORY_FILTER_OPTIONS}
-          selectedId={typeFilter}
-          onSelect={(type) => setTypeFilter(type as CategoryTypeFilter)}
+        <FlatList
+          testID="categories-list"
+          style={{ flex: 1 }}
+          data={rows}
+          keyExtractor={(row) => row.category.id}
+          renderItem={({ item }) => (
+            <CategoryListRow
+              row={item}
+              categories={categories}
+              searching={searching}
+              onEdit={openEditCategory}
+              onActions={openActions}
+            />
+          )}
+          ListHeaderComponent={listHeader}
+          contentContainerStyle={{
+            paddingBottom: theme.spacing.xl,
+            gap: theme.spacing.sm,
+          }}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
         />
+      </View>
 
-        {loading ? (
-          <ActivityIndicator
-            accessibilityLabel="Loading categories"
-            style={{ margin: 24 }}
-          />
-        ) : null}
+      <CategoryFilterSheet
+        visible={filterSheetOpen}
+        selectedFilter={typeFilter}
+        onSelect={(next) => {
+          setTypeFilter(next);
+          setFilterSheetOpen(false);
+        }}
+        onClose={() => setFilterSheetOpen(false)}
+      />
 
-        {!loading && !error && rows.length === 0 ? (
-          <EmptyState
-            title="No categories"
-            description="Create an income or expense category to organize future transactions."
-          />
-        ) : null}
-
-        {rows.map((row) => {
-          const { category } = row;
-          const stateLabel = category.archived
-            ? "Archived"
-            : category.active
-              ? "Active"
-              : "Inactive";
-          const blockReason = archiveBlockReason(category, categories);
-          const roleLabel = row.roleLabel;
-          return (
-            <View
-              key={category.id}
-              style={{ marginLeft: row.indented ? theme.spacing.lg : 0 }}
-            >
-              <Card
-                accessibilityLabel={`${category.name}, ${roleLabel}, ${categoryTypeLabel(category.type)}, ${stateLabel}`}
-              >
-                <Row>
-                  <AppText variant="heading">{category.name}</AppText>
-                  <View
-                    accessibilityLabel={`Category color ${category.color ?? "not selected"}`}
-                    accessible
-                    style={{
-                      width: 24,
-                      height: 24,
-                      borderRadius: 12,
-                      backgroundColor: category.color ?? theme.colors.muted,
-                    }}
-                  />
-                </Row>
-                <AppText variant="caption">
-                  {rowSummary(row)} · {categoryTypeLabel(category.type)} ·{" "}
-                  {stateLabel}
-                </AppText>
-                <AppText variant="caption">
-                  Icon:{" "}
-                  {CATEGORY_ICON_OPTIONS.find(
-                    (option) => option.id === category.icon,
-                  )?.name ?? category.icon ?? "Not selected"}
-                </AppText>
-                {category.archived ? (
-                  <View style={{ gap: theme.spacing.sm }}>
-                    <AppText variant="caption">
-                      Archived categories stay available for historical
-                      transaction labels.
-                    </AppText>
-                    {unarchiveError?.categoryId === category.id ? (
-                      <AppText
-                        accessibilityRole="alert"
-                        color={theme.colors.danger}
-                      >
-                        {unarchiveError.message} You can retry restoring this
-                        category.
-                      </AppText>
-                    ) : null}
-                    <Button
-                      label="Restore category"
-                      variant="secondary"
-                      accessibilityLabel={`Restore ${category.name}`}
-                      busy={unarchivingId === category.id}
-                      onPress={() => confirmUnarchive(category)}
-                    />
-                  </View>
-                ) : (
-                  <View style={{ gap: theme.spacing.sm }}>
-                    <Button
-                      label="Edit category"
-                      variant="secondary"
-                      accessibilityLabel={`Edit ${category.name}`}
-                      onPress={() => openEditForm(category)}
-                    />
-                    {archiveError?.categoryId === category.id ? (
-                      <>
-                        <AppText
-                          accessibilityRole="alert"
-                          color={theme.colors.danger}
-                        >
-                          {archiveError.message} You can retry archiving this
-                          category.
-                        </AppText>
-                        <Button
-                          label="Retry archive"
-                          variant="danger"
-                          onPress={() => confirmArchive(category)}
-                        />
-                      </>
-                    ) : null}
-                    {blockReason ? (
-                      <AppText variant="caption">{blockReason}</AppText>
-                    ) : null}
-                    <Button
-                      label="Archive category"
-                      variant="danger"
-                      accessibilityLabel={`Archive ${category.name}`}
-                      disabled={blockReason !== null}
-                      busy={archivingId === category.id}
-                      onPress={() => confirmArchive(category)}
-                    />
-                  </View>
-                )}
-              </Card>
-            </View>
-          );
-        })}
-      </ScrollView>
+      {actionCategory ? (
+        <CategoryActionsSheet
+          visible
+          category={actionCategory}
+          archiveBlockReason={archiveBlockReason(actionCategory, categories)}
+          onClose={() => setActionCategoryId(null)}
+          onArchive={archiveCategory}
+          onRestore={restoreCategory}
+          onActionSuccess={handleActionSuccess}
+        />
+      ) : null}
     </Screen>
   );
 }

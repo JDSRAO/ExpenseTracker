@@ -6,6 +6,7 @@ import {
   categoryReferenceStatus,
   entryCategoryOptions,
   eligibleParentOptions,
+  searchCategoryRows,
   validateCategoryDetails,
 } from "./categories";
 
@@ -125,6 +126,111 @@ describe("buildCategoryRows", () => {
   });
 });
 
+describe("searchCategoryRows", () => {
+  it("matches category names", () => {
+    const rows = searchCategoryRows(catalog, "salary", "ALL");
+    expect(rows.map((row) => row.category.id)).toEqual(["salary"]);
+  });
+
+  it("matches parent names and full category paths", () => {
+    expect(
+      searchCategoryRows(catalog, "bills", "ALL").map(
+        (row) => row.category.id,
+      ),
+    ).toEqual(["bills", "electricity"]);
+    expect(
+      searchCategoryRows(catalog, "bills -> electricity", "ALL").map(
+        (row) => row.category.id,
+      ),
+    ).toEqual(["electricity"]);
+  });
+
+  it("normalizes trimmed, case-insensitive, multi-term queries", () => {
+    expect(
+      searchCategoryRows(catalog, "  BILLS   Elec  ", "ALL").map(
+        (row) => row.category.id,
+      ),
+    ).toEqual(["electricity"]);
+    expect(
+      searchCategoryRows(catalog, "FOOD dining", "ALL").map(
+        (row) => row.category.id,
+      ),
+    ).toEqual(["food"]);
+  });
+
+  it("preserves hierarchy for blank or whitespace-only queries", () => {
+    expect(searchCategoryRows(catalog, "", "ALL")).toEqual(
+      buildCategoryRows(catalog, "ALL"),
+    );
+    expect(searchCategoryRows(catalog, "   \t ", "ALL")).toEqual(
+      buildCategoryRows(catalog, "ALL"),
+    );
+    expect(searchCategoryRows(catalog, "  ", "EXPENSE")).toEqual(
+      buildCategoryRows(catalog, "EXPENSE"),
+    );
+  });
+
+  it("returns flat results with archived rows last", () => {
+    const rows = searchCategoryRows(catalog, "e", "ALL");
+    expect(rows.map((row) => row.category.name)).toEqual([
+      "Electricity",
+      "Travel",
+      "Old fee",
+    ]);
+    expect(rows.every((row) => row.indented === false)).toBe(true);
+    expect(rows.map((row) => row.section)).toEqual([
+      "active",
+      "active",
+      "archived",
+    ]);
+  });
+
+  it("combines search with the type filter", () => {
+    expect(
+      searchCategoryRows(catalog, "bills", "EXPENSE").map(
+        (row) => row.category.id,
+      ),
+    ).toEqual(["bills", "electricity"]);
+    expect(searchCategoryRows(catalog, "bills", "INCOME")).toEqual([]);
+    expect(
+      searchCategoryRows(catalog, "a", "INCOME").map(
+        (row) => row.category.id,
+      ),
+    ).toEqual(["salary"]);
+    expect(
+      searchCategoryRows(catalog, "a", "EXPENSE").map(
+        (row) => row.category.id,
+      ),
+    ).toEqual(["travel"]);
+  });
+
+  it("returns no rows when nothing matches", () => {
+    expect(searchCategoryRows(catalog, "zzz", "ALL")).toEqual([]);
+  });
+
+  it("uses full category data for roles, counts, and archive blockers while searching and filtering", () => {
+    const rows = searchCategoryRows(catalog, "electricity", "EXPENSE");
+    expect(rows.map((row) => row.category.id)).toEqual(["electricity"]);
+    expect(rows[0]).toMatchObject({
+      indented: false,
+      roleLabel: "Subcategory",
+      parentName: "Bills",
+      subcategoryCount: 0,
+    });
+
+    const billsRows = searchCategoryRows(catalog, "bills", "EXPENSE");
+    expect(
+      billsRows.find((row) => row.category.id === "bills"),
+    ).toMatchObject({
+      roleLabel: "Parent category",
+      subcategoryCount: 1,
+    });
+    expect(archiveBlockReason(bills, catalog)).toBe(
+      "Archive is blocked until its 1 subcategory is reparented or archived.",
+    );
+  });
+});
+
 describe("eligibleParentOptions", () => {
   it("offers only standalone categories of the same type that have no live children", () => {
     const options = eligibleParentOptions({
@@ -176,10 +282,26 @@ describe("validateCategoryDetails placement", () => {
     name: "Gym",
     type: "EXPENSE" as const,
     parentId: "",
-    color: "#15803D",
     icon: "health",
     active: true,
   };
+
+  it("omits color from the saved value and retains the icon", () => {
+    const result = validateCategoryDetails({
+      ...base,
+      placement: "STANDALONE",
+    });
+    expect(result.valid).toBe(true);
+    if (!result.valid) return;
+    expect(result.value).toEqual({
+      name: "Gym",
+      type: "EXPENSE",
+      parentId: "",
+      icon: "health",
+      active: true,
+    });
+    expect(result.value).not.toHaveProperty("color");
+  });
 
   it("requires a parent for a subcategory", () => {
     const result = validateCategoryDetails({
