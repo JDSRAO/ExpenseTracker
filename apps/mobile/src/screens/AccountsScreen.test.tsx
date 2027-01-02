@@ -50,9 +50,12 @@ vi.mock("@react-navigation/native", () => ({
   useNavigation: () => ({ navigate: mocks.navigate }),
 }));
 
-vi.mock("@react-navigation/bottom-tabs", () => ({
-  useBottomTabBarHeight: () => 64,
-}));
+vi.mock("@react-navigation/bottom-tabs", async () => {
+  const ReactModule = await import("react");
+  return {
+    BottomTabBarHeightContext: ReactModule.createContext<number | undefined>(64),
+  };
+});
 
 vi.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 24, right: 0, bottom: 34, left: 0 }),
